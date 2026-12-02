@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>World Rates · Sovereign yields</title>
+<style>
+:root{font:16px/1.5 system-ui;color:#132e3c;background:#f6f5ef}body{max-width:1050px;margin:auto;padding:3vw}header{border-bottom:3px solid #173f48;padding:1rem 0;letter-spacing:.15em;color:#235950}h1{font:clamp(2.5rem,6vw,5rem)/1.05 Georgia;margin:2rem 0}main{border-top:1px solid #95aaa7;padding-top:1rem}select{font:inherit;padding:.4rem;margin-right:1rem}section{background:white;padding:1.5rem;margin:1rem 0;border:1px solid #c7d2cb}strong{font-size:2.1rem}table{width:100%;border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid #dde2df;padding:.6rem}a{color:#176459}svg{width:100%;height:auto}footer{font-size:.9rem}#status{color:#815414}
+</style><header>WORLD RATES</header><h1>Sovereign yields</h1><main><label>Market <select id="market"></select></label><label>Observation <select id="day"></select></label><p id="status" role="status"></p><section><h2 id="title"></h2><strong id="spread"></strong><div>10-year minus 2-year spread</div><table><thead><tr><th>Maturity</th><th>Benchmark yield</th></tr></thead><tbody></tbody></table></section><section><h2>Yield history</h2><label>Maturity <select id="tenor"></select></label><div id="chart"></div></section><footer id="source"></footer></main>
+<script id="dataset" type="application/json"><!--DATA--></script><script>
+const data=JSON.parse(document.querySelector('#dataset').textContent), el=id=>document.getElementById(id);
+function options(select,values){select.replaceChildren(...values.map(v=>new Option(v,v)))}
+options(el('market'),Object.keys(data));
+function updateMarket(){
+ const market=el('market').value, entry=data[market];
+ options(el('day'),entry.rows.map(r=>r.date).reverse());
+ options(el('tenor'),market==='Canada'?[2,5,10]:[2,5,10,30]);el('tenor').value='10';render()
+}
+function render(){
+ const name=el('market').value, entry=data[name], row=entry.rows.find(r=>r.date===el('day').value), latest=entry.rows.at(-1);
+ const flags=[];if(!entry.available)flags.push('Source unavailable at last refresh');if(!latest)flags.push('No observations available');
+ if(latest && Date.now()-Date.parse(latest.date)>7*86400000)flags.push('Stale observations');
+ el('status').textContent=flags.join(' · ');el('title').textContent=name+' benchmark curve';
+ const y=row?.yields||{}, bp=y[2]!=null && y[10]!=null?Math.round((y[10]-y[2])*100):null;
+ el('spread').textContent=bp===null?'Unavailable':bp+' bp'+(bp<0?' · inverted':'');
+ const body=document.querySelector('tbody');body.replaceChildren();
+ for(const option of el('tenor').options){const maturity=option.value,tr=body.insertRow();tr.insertCell().textContent=maturity+' years';tr.insertCell().textContent=y[maturity]==null?'Missing':y[maturity].toFixed(2)+'%'}
+ const series=entry.rows.filter(r=>row&&r.date<=row.date), maturity=el('tenor').value;
+ const points=series.filter(r=>r.yields[maturity]!=null),chart=el('chart');chart.replaceChildren();
+ if(points.length){
+ const values=points.map(r=>r.yields[maturity]), lo=Math.min(...values), hi=Math.max(...values),start=Date.parse(series[0].date),end=Date.parse(series.at(-1).date);
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 800 170');svg.setAttribute('role','img');svg.setAttribute('aria-label',maturity+' year yield history');
+ let path='',join=false;for(const r of series){const v=r.yields[maturity];if(v==null){join=false;continue}const x=10+780*(Date.parse(r.date)-start)/Math.max(1,end-start), py=150-130*(v-lo)/Math.max(.01,hi-lo);path+=(join?' L':' M')+x+' '+py;join=true;const c=document.createElementNS(ns,'circle');c.setAttribute('cx',x);c.setAttribute('cy',py);c.setAttribute('r',3);c.setAttribute('fill','#19745f');const t=document.createElementNS(ns,'title');t.textContent=r.date+' · '+v.toFixed(2)+'%';c.append(t);svg.append(c)}
+ const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke','#19745f');line.setAttribute('stroke-width',2);svg.prepend(line);chart.append(svg,document.createTextNode(points[0].date+' to '+points.at(-1).date+' · Range '+lo.toFixed(2)+'% to '+hi.toFixed(2)+'%'))}else chart.textContent='No observations for this maturity';
+ const a=document.createElement('a');a.href=entry.url;a.textContent=entry.source;el('source').replaceChildren(a,document.createTextNode(' · Latest observation '+(latest?.date||'unavailable')+' · Last successful retrieval '+(entry.fetched||'unavailable')+' · Spreads calculated from published yields.'))
+}
+el('market').onchange=updateMarket;el('day').onchange=el('tenor').onchange=render;updateMarket()
+</script></html>
