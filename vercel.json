@@ -1,4 +1,1 @@
-{
-  "buildCommand": "python3 refresh.py && mkdir -p dist && cp preview.html dist/index.html",
-  "outputDirectory": "dist"
-}
+{"buildCommand":"python3 build_site.py","outputDirectory":"dist","rewrites":[{"source":"/((?!.*\\.).*)","destination":"/index.html"}]}
