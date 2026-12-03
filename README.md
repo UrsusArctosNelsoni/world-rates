@@ -1,18 +1,15 @@
-# World Rates
+# World Government Bonds
 
-Run `python3 refresh.py` with Python 3.9+ and open `preview.html` in a browser. Re-run the command to update the observations. No server, API key, or Python packages are required. Run `python3 -m unittest` for the outage tests.
+[Protected Vercel preview](https://world-rates-git-feature-bon-7a9525-ursusarctosnelsonis-projects.vercel.app/) · [Connection guide](CONNECTIONS.md) · [Credit feed setup](CREDIT.md) · [Reference data audit](audit/data-map.md)
 
-Select a market and observation date to inspect the curve. Change maturity to plot its history through that date. Hover a point for its observation. The preview works offline after a successful refresh. Each market retains its last good data independently. A warning appears if the latest observation is over seven calendar days old.
+The overview opens country curves and tenor histories. Country comparisons, domestic and cross-border spreads, inversion tables, policy changes and independently calculated forecasts use the dates and maturities available from each provider. The Connections page lists actual coverage in the current deployment.
+
+## Local build
+
+Use Python 3.9 or later. Run `python3 build_site.py` to refresh the observations and build `dist/`. The application and build require only Python's standard library and a modern browser. Serve `dist/` with a static HTTP server that falls back to `index.html` for application routes. Vercel reads the build command, output directory and rewrite from `vercel.json`. The preview branch is `feature/bond-observatory`.
+
+Run `python3 -m unittest discover` to test the source adapters and outage behavior. The optional Playwright tests take desktop and mobile screenshots and exercise chart controls. Install Playwright and Chromium for that step. Use `python3 qa/capture.py --help` and `python3 qa/interactions.py --help` for the capture options. Keep reference screenshots outside the repository.
 
 ## Integration
 
-Import `observations(market)` from `sources.py` for dated percentage yields by maturity in years. The renderer and snapshot generator are separate from the data adapter. US Treasury constant maturities and Canadian benchmark bond yields use different methodologies. The spread is 100 times the difference between the same day's 10-year and 2-year yields. Missing tenors are excluded from calculations.
-
-## Data
-
-| Provider | Coverage and history | Frequency and cost | Display terms |
-|---|---|---|---|
-| Federal Reserve Board H.15 via FRED CSV | US 2, 5, 10, 30 years. Combined feed begins in 1962. Individual series start later. App retains 90 available dates. | Daily, free | FRED tags the 10-year series public domain and requests citation. Attribute the Board and FRED. [Series notes](https://fred.stlouisfed.org/series/DGS10) |
-| Bank of Canada Valet | Canadian 2-, 5-, 10-year benchmarks. App requests 90 recent observations. Earliest available history not verified. | Business daily, free | Credit the Bank, identify modifications, observe third-party exceptions, and provide the required notice before resale. [Terms](https://www.bankofcanada.ca/terms/) |
-
-See REFERENCE.md for the reference-site findings.
+The modules under `web/` render the portal. The router loads yield, policy, geographic and credit JSON snapshots and passes the same data context to the global, drilldown and secondary page modules. `sources.py` and the individual provider modules retrieve benchmark observations; `policy_sources.py` handles central bank targets and `credit_sources.py` validates optional rights-cleared credit feeds. Reuse the adapters or the generated snapshots in the larger finance application. The app requires no Equity Terminal components.

@@ -3,3 +3,5 @@ observations.json
 preview.html
 .env*
 screenshots/
+
+dist/
