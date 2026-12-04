@@ -27,8 +27,9 @@ const iso = {
   Argentina:'AR',Australia:'AU',Austria:'AT',Bahrain:'BH',Bangladesh:'BD',Belgium:'BE',Botswana:'BW',Brazil:'BR',Bulgaria:'BG',Canada:'CA',Chile:'CL',China:'CN',Colombia:'CO',Croatia:'HR',Cyprus:'CY',Czechia:'CZ','Czech Republic':'CZ',Denmark:'DK',Egypt:'EG',Estonia:'EE',Finland:'FI',France:'FR',Germany:'DE',Greece:'GR','Hong Kong':'HK',Hungary:'HU',Iceland:'IS',India:'IN',Indonesia:'ID',Ireland:'IE',Israel:'IL',Italy:'IT',Japan:'JP',Jordan:'JO',Kazakhstan:'KZ',Kenya:'KE',Latvia:'LV',Lithuania:'LT',Luxembourg:'LU',Malaysia:'MY',Malta:'MT',Mauritius:'MU',Mexico:'MX',Morocco:'MA',Namibia:'NA',Netherlands:'NL','New Zealand':'NZ',Nigeria:'NG',Norway:'NO',Pakistan:'PK',Peru:'PE',Philippines:'PH',Poland:'PL',Portugal:'PT',Qatar:'QA',Romania:'RO',Russia:'RU','Saudi Arabia':'SA',Serbia:'RS',Singapore:'SG',Slovakia:'SK',Slovenia:'SI','South Africa':'ZA','South Korea':'KR',Korea:'KR',Spain:'ES','Sri Lanka':'LK',Sweden:'SE',Switzerland:'CH',Taiwan:'TW',Thailand:'TH',Turkey:'TR','Türkiye':'TR',Uganda:'UG',Ukraine:'UA','United Kingdom':'GB','United States':'US',Venezuela:'VE',Vietnam:'VN',Zambia:'ZM','Euro area':'EU'
 };
 const aliases = {'United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
+export function countryCode(name){return iso[name] || iso[aliases[name]];}
 function flag(name){
-  const code=iso[name];
+  const code=countryCode(name);
   return code?'<span class="flag flag-'+code+'" aria-hidden="true"></span>':'';
 }
 function countryCell(name,href){
