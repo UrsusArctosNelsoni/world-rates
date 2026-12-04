@@ -214,6 +214,15 @@ function cdsPage(ctx,markets){
   });
   return chart+'<section class="after-chart">'+(!markets.some(m=>m.quotes.length)?info('<b>Five-year CDS feed unavailable.</b> Quote history requires a display-licensed source. '+link('/connections/','Data connections')):'')+table(['Country','S&P','5Y CDS','Var 1m','Var 6m','PD (*)','Date'],records,{groups:[['',1],['Rating',1],['5 Years Credit Default Swaps',5]],order:2})+footnote('(*) Indicative annual default probability uses a 40% recovery assumption and spread divided by loss given default.')+'</section>'+resources('Credit default swaps','A credit default swap transfers credit exposure in exchange for a premium. Compare quotes only when their reference entity, currency, tenor and contract terms match.');
 }
+function policyMove(authority,previous,current){
+  const lower=delta(current[1],previous[1]),upper=delta(current[2],previous[2]);
+  const amount=n=>'<b class="'+(n>0?'pos':n<0?'neg':'')+'">'+(n>0?'+':'')+n+' bp</b>';
+  const name=escape(authority),result=' to <b>'+escape(target(current))+'</b>.';
+  if(lower===upper){
+    return name+(lower>0?' increased':' decreased')+' its policy target by '+amount(lower)+result;
+  }
+  return name+' changed its policy target range (lower bound '+amount(lower)+', upper bound '+amount(upper)+')'+result;
+}
 function news(markets){
   const items=[],seen=new Set();
   for(const m of markets){
@@ -222,7 +231,7 @@ function news(markets){
       if(r[1]===p[1]&&r[2]===p[2])continue;
       const authority=m.policy.authority||m.name,id=authority+'|'+r.join('|');
       if(seen.has(id))continue;seen.add(id);
-      items.push([r[0],escape(authority)+' changed its policy target to <b>'+escape(target(r))+'</b>.']);
+      items.push([r[0],policyMove(authority,p,r)]);
     }
   }
   const latest=maxDate(markets.map(m=>m.policyLast?.[0])),since=latest?dateBack(latest,30):'';
