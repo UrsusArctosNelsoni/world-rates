@@ -83,6 +83,11 @@ async function main() {
   }
   const ctx = {app,names,yields:normalize(yields),rates:normalize(rates),geography,
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
+  if (document.body.dataset.workspace === 'rates') {
+    const {openWorkspace} = await import('./world-rates.js');
+    openWorkspace(ctx);
+    return;
+  }
   const path = location.pathname;
   const section = path.split('/').filter(Boolean)[0] || '';
   if (renderSecondary(ctx,path) || renderDetail(ctx,path) || renderGlobal(ctx,section)) return;

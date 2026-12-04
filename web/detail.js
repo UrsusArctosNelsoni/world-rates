@@ -136,7 +136,7 @@ function drawChart(plot,series,mode,unit){
   svg.onpointermove=pointer;svg.onpointerdown=pointer;svg.onpointerleave=hide;plot.onblur=hide;plot.onfocus=()=>inspect(active);
   plot.onkeydown=e=>{if(e.key==='Escape')hide();if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();inspect(active+(e.key==='ArrowLeft'?-1:1));}};
 }
-function setupCurve(host,title,series,subtitle='Government Bonds'){
+export function setupCurve(host,title,series,subtitle='Government Bonds'){
   host.className='detail-chart';host.innerHTML='<div class="dc-heading">'+esc(title)+'</div><div class="dc-subtitle">'+esc(subtitle)+'</div><div class="dc-plot"></div><div class="dc-legend"></div>';
   const validSeries=series.filter(s=>s.points.length);
   const enabled=new Set(validSeries.map(s=>s.name));const plot=host.querySelector('.dc-plot'),legend=host.querySelector('.dc-legend');
@@ -248,7 +248,7 @@ function countryPage(ctx,k){
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   page(ctx,title,hero,sections,info);
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');
-  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=d?atLag(rows,day,d):current;return {name,date:old?.date,color:COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(curvePoints(current).length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+latestCountryTable(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
+  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=d?atLag(rows,day,d):current;return {name,date:old?.date,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(curvePoints(current).length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+latestCountryTable(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
 }
 function historyPage(ctx,k,t){
   const n=ctx.names[k],rows=ctx.rows(k),series=seriesFor(rows,t),last=series.at(-1),title=n+' '+termName(t).replace(/\b\w/g,c=>c.toUpperCase())+' Bond',all=tenors(rows);
@@ -281,7 +281,7 @@ function detailDirectory(ctx,type) {
   if(type==='country-comparison')form='<form id="pair-picker" class="dt-selection"><label>Country <select name="first">'+options+'</select></label><label>Compare with <select name="second">'+options+'</select></label><button type="submit">Compare</button></form>';
   document.title=header+' | World Government Bonds';
   ctx.app.innerHTML='<div class="detail-page"><h1>'+header+'</h1>'+form+'<label>Find a market <input id="market-query" type="search"></label>'+table(['Country','Maturities'],rows)+'</div>';
-  if(form){const picker=ctx.app.querySelector('#pair-picker');picker.elements.second.selectedIndex=Math.min(1,markets.length-1);picker.onsubmit=e=>{e.preventDefault();location.href=compareURL(picker.elements.first.value,picker.elements.second.value);};}
+  if(form){const picker=ctx.app.querySelector('#pair-picker');picker.elements.second.selectedIndex=Math.min(1,markets.length-1);picker.onsubmit=e=>{e.preventDefault();const path=compareURL(picker.elements.first.value,picker.elements.second.value);location.href=ctx.routeURL?ctx.routeURL(path):path;};}
   const query=ctx.app.querySelector('#market-query');query.oninput=()=>ctx.app.querySelectorAll('tbody tr').forEach(row=>{row.hidden=!row.cells[0].textContent.toLowerCase().includes(query.value.trim().toLowerCase());});sortTables(ctx.app);
 }
 export function renderDetail(context,path=location.pathname){
