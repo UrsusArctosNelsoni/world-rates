@@ -1,4 +1,5 @@
 """Build a dependency-free site for Vercel or any static HTTP server."""
+from datetime import datetime, timezone
 import json
 import shutil
 from pathlib import Path
@@ -16,11 +17,14 @@ if __name__ == '__main__':
     shutil.copy(ROOT/'audit/data-map.md',dist/'connections.md')
     policy_file = dist/'policy.json'
     previous = json.loads(policy_file.read_text()) if policy_file.exists() else {}
-    rates = policy_snapshot(previous)
+    policy_checks = {}
+    rates = policy_snapshot(previous, checks=policy_checks)
     policy_file.write_text(json.dumps(rates,separators=(',',':')))
     credit_file = dist/'credit.json'
     previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
     credit = build_credit()
+    credit['policyChecks'] = policy_checks
+    credit['checkedAt'] = datetime.now(timezone.utc).isoformat()
     for kind in ('ratings', 'cds'):
         if credit['status'][kind] == 'unavailable' and previous_credit.get(kind):
             credit[kind] = previous_credit[kind]
