@@ -160,10 +160,10 @@ function connectionHealth(available, day, windowDays, checkedAt, discontinued=fa
   if(available===false)return ['Down',day?'Refresh failed. Cached observations are shown.':'Refresh failed. Check the source or connection.'];
   if(!day)return ['Down','No validated observations are available.'];
   if(discontinued)return ['Stale','Publisher discontinued this series.'];
-  if(available!==true||!Number.isFinite(Date.parse(checkedAt)))return ['Unknown','No verified refresh time.'];
+  if(available!==true||!Number.isFinite(Date.parse(checkedAt)))return ['Down','No verified refresh time.'];
   if(Date.now()-Date.parse(checkedAt)>4*MS_DAY)return ['Stale','Last successful refresh was over four days ago. Check the preview rebuild.'];
   const age=Math.floor(Date.now()/MS_DAY)-Math.floor(Date.parse(day)/MS_DAY);
-  if(!Number.isFinite(age)||age<0)return ['Unknown','Observation date could not be verified.'];
+  if(!Number.isFinite(age)||age<0)return ['Down','Observation date could not be verified.'];
   if(windowDays&&age>windowDays)return ['Stale','Latest observation exceeds the '+windowDays+'-day freshness window.'];
   return ['OK','Refresh succeeded.'];
 }
@@ -173,8 +173,7 @@ function connections(ctx) {
   const counts={};
   const status=([label,reason])=>{
     counts[label]=(counts[label]||0)+1;
-    const cls={OK:'pos',Down:'neg',Stale:'warn'}[label]||'';
-    return ['<strong class="'+cls+'">'+safe(label)+'</strong>',safe(reason)];
+    return ['<strong data-connection-status="'+safe(label)+'">'+safe(label)+'</strong>',safe(reason)];
   };
   const markets=(data,isPolicy)=>{
     const rows=entries(data).map(([name,s])=>{
@@ -192,22 +191,49 @@ function connections(ctx) {
   };
   const yields=markets(ctx.yields,false),policy=markets(ctx.rates,true);
   const checks=entries(ctx.credit.policyChecks||{}).map(([name,ok])=>[safe(name),...status(connectionHealth(ok,checked?.slice(0,10),0,checked).map((v,i)=>!ok&&i===1?'Provider check failed. Market rows may use another provider or cached data.':v))]);
+  if(!checks.length)checks.push(['Policy checks',...status(['Down','Provider check results could not be loaded.'])]);
   const credit=['ratings','cds'].map(kind=>{
     const state=ctx.credit.status?.[kind],rows=Object.values(ctx.credit[kind]||{}).flat();
     const day=rows.reduce((d,r)=>r.date>d?r.date:d,'');
     let health;
     if(state==='unconfigured')health=['Setup needed','Connect a licensed '+(kind==='cds'?'CDS':'ratings')+' feed.'];
-    else if(!state)health=['Unknown','Credit feed status could not be loaded.'];
+    else if(!state)health=['Down','Credit feed status could not be loaded.'];
     else health=connectionHealth(state==='available',day,kind==='cds'?7:0,checked);
     if(state==='empty')health=['Down','Provider returned no validated observations.'];
     return [kind==='cds'?'Sovereign CDS':'Credit ratings',...status(health),safe(day||'—')];
   });
-  const summary=['OK','Stale','Down','Setup needed','Unknown'].filter(k=>counts[k]).map(k=>counts[k]+' '+k).join(' · ');
+  const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
+  const filters=[['All',total],['Needs attention',total-(counts.OK||0)],
+    ...['OK','Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
+  const summary='<div class="connection-filters" role="group" aria-label="Filter connections by status">'+filters.map(([label,n])=>
+    '<button type="button" data-filter="'+label+'" '+(label!=='All'&&label!=='Needs attention'?'data-connection-status="'+label+'" ':'')+
+    'aria-pressed="'+(label==='All')+'">'+label+' ('+n+')</button>').join('')+'</div>';
   const checkedText=checked?checked.replace('T',' ').slice(0,19)+' UTC':'Unavailable';
-  heading(ctx,'Data connections','<p><b>'+safe(summary)+'</b></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
+  heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+
-    '<h2>Policy provider checks</h2>'+(checks.length?table(['Connection','Status','Details'],checks):note('Provider check results unavailable.'))+
+    '<h2>Policy provider checks</h2>'+table(['Connection','Status','Details'],checks)+
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
     panels([['/connections.md','Reference endpoints and calculations'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/feature/bond-observatory/CONNECTIONS.md','Build and provider configuration'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/feature/bond-observatory/CREDIT.md','Credit feed configuration'],['/review/index.html','App screenshots and visual review'],['/explorer.html','Audit and compact explorer']]));
+  const buttons=ctx.app.querySelectorAll('.connection-filters button');
+  for(const button of buttons)button.onclick=()=>{
+    const filter=button.dataset.filter;
+    let visible=0;
+    for(const panel of ctx.app.querySelectorAll('.sec-scroll')){
+      let matching=0;
+      for(const row of panel.querySelectorAll('tbody tr')){
+        const label=row.querySelector('[data-connection-status]').dataset.connectionStatus;
+        const show=filter==='All'||filter===label||(filter==='Needs attention'&&label!=='OK');
+        row.hidden=!show;
+        if(show)matching++;
+      }
+      panel.hidden=matching===0;
+      panel.previousElementSibling.hidden=panel.hidden;
+      visible+=matching;
+    }
+    for(const other of buttons)other.setAttribute('aria-pressed',String(other===button));
+    const empty=ctx.app.querySelector('#connection-empty');
+    empty.hidden=visible!==0;
+    empty.textContent=visible?'':'No connections match '+filter+'.';
+  };
 }
