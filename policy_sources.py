@@ -107,6 +107,33 @@ def _direct(country, download):
     return _series(values,url=US_TARGET,source='Federal Reserve via FRED',nationalSource='Federal Reserve',
                    authority=country,kind='target range',rights='https://fred.stlouisfed.org/series/DFEDTARU')
 
+# Dated official decisions that postdate the BIS daily release. Never extend a
+# rate to the build date. A newer or same-day BIS observation takes precedence.
+DECISIONS = {
+    'India': ('2026-12-04', 5.50, 6.00, 'https://www.rbi.org.in/scripts/FS_PressRelease.aspx?prid=64116'),
+    'South Korea': ('2026-11-26', 3.00, 3.25, 'https://www.bok.or.kr/eng/bbs/E0000627/view.do?menuNo=400022&nttId=11067085'),
+    'Morocco': ('2026-09-22', 2.25, 2.25, 'https://www.bkam.ma/en/content/download/851045/9186654/CdP_ConseilBAM_T3_2026_En.pdf'),
+}
+
+def apply_published_decisions(series, today=None):
+    today = today or date.today()
+    for country, (day, before, after, release) in DECISIONS.items():
+        entry = series.get(country)
+        if not entry or not entry.get('available') or not entry.get('rows'):
+            continue
+        previous = entry['rows'][-1]
+        if day <= previous[0] or day > today.isoformat() or previous[1:] != [before, before]:
+            continue
+        entry['rows'].append([day, after, after])
+        if before != after:
+            bp = round((after - before) * 100, 4)
+            entry['lastChange'] = dict(date=day, lowerBp=bp, upperBp=bp)
+        entry['historySourceUrl'] = entry['url']
+        entry['url'] = release
+        entry['source'] = entry['nationalSource']
+        entry['notice'] = 'Latest observation from the dated central bank decision. Earlier observations from BIS.'
+        entry['stale'] = (today - date.fromisoformat(day)).days > 14
+
 def policy_snapshot(previous=None, download=_download, checks=None):
     """Refresh series independently; retain explicitly marked prior data during outages."""
     result = {name:dict(entry,available=False) for name,entry in (previous or {}).items()}
@@ -129,4 +156,5 @@ def policy_snapshot(previous=None, download=_download, checks=None):
             if series:
                 result[country]=series
                 checks[country+" direct"] = True
+    apply_published_decisions(result)
     return result
