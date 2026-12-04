@@ -72,7 +72,7 @@ function ratingPage(ctx,k,name) {
     const selected=entries.filter(r=>r.agency===agency);
     const points=selected.map(r=>[r.date,scale.length-scale.indexOf(r.grade),r.grade]).filter(p=>p[1]<=scale.length);
     ctx.app.querySelector('#grade-chart').innerHTML=pointChart(points,'',{step:true,title:agency+' ratings',axisLabel:v=>scale[scale.length-Math.round(v)]||''});
-    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action'],selected.slice().reverse().map(r=>[safe(r.date),safe(r.grade),safe(r.outlook),safe(r.action)]))+sourceCitation(selected.at(-1));
+    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action'],selected.slice().reverse().map(r=>[safe(r.date),safe(r.grade),safe(r.outlook||'—'),safe(r.action||'—')]))+sourceCitation(selected.at(-1));
     for(const b of ctx.app.querySelectorAll('#rating-agencies button'))b.setAttribute('aria-pressed',String(b.textContent===agency));
   }
   for(const label of agencies){const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>{agency=label;show();};ctx.app.querySelector('#rating-agencies').append(btn);}show();
@@ -200,6 +200,7 @@ function connections(ctx) {
     else if(!state)health=['Down','Credit feed status could not be loaded.'];
     else health=connectionHealth(state==='available',day,kind==='cds'?7:0,checked);
     if(state==='empty')health=['Down','Provider returned no validated observations.'];
+    if(kind==='ratings'&&ctx.credit.ratingsCoverage)health[1]+=' '+ctx.credit.ratingsCoverage;
     return [kind==='cds'?'Sovereign CDS':'Credit ratings',...status(health),safe(day||'—')];
   });
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
