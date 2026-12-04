@@ -12,7 +12,18 @@ a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted
 .snapshot{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 12px}.snapshot a,.panel,.detail-stage,.detail-intro,.detail-indicators,.world-chart,.bond-tablewrap,.secondary{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px}
 .snapshot a{color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:.06em}.snapshot b{display:block;color:var(--fg);font-size:23px}
 .board{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:12px;align-items:start}.panel{min-width:0}.panel-title{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.panel-title select{margin-bottom:5px}
-#app :is(.after-chart,.page-copy,.event-list,.detail-stage,.secondary h2){margin:14px 0;padding-top:12px}.detail-stage{scroll-margin-top:50px}.detail-page{color:var(--fg);font:inherit}.detail-toc a{display:inline-block;font-size:12px}.detail-intro,.detail-indicators,.world-chart,.dc-tooltip,.detail-chart,.summary-box{color:var(--fg)}
+#app :is(.after-chart,.page-copy,.event-list,.detail-stage,.secondary h2){margin:14px 0;padding-top:12px}.detail-stage{scroll-margin-top:50px}.detail-page{color:var(--fg);font:inherit}.detail-toc a {
+  display:block;
+  width:100%;
+  padding:9px 10px;
+  border-top:1px solid var(--line);
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.detail-toc a:hover,.detail-toc a:focus-visible {
+  background:#172231;
+  color:var(--accent);
+}.detail-intro,.detail-indicators,.world-chart,.dc-tooltip,.detail-chart,.summary-box{color:var(--fg)}
 #app :is(.detail-chart,.dc-menu,.dc-menu-panel,.dc-tooltip,.sec-hero,.sec-help,.sec-empty,.sec-note,.summary-box,.hint,.reference-note,.cross-link,.sec-links a,.dc-mini,.chart-tip,.chart-actions ul){background:var(--card);color:var(--fg);border-color:var(--line)}
 #app :is(.dc-subtitle,.dc-status,.detail-source,.source-foot,.asof,.note,.chart-date,.sec-links small,.detail-intro small,.detail-intro time,.geo-credit),.chart-source{color:var(--muted);font:12px/1.5 inherit;font-size:12px}
 #app .dc-heading{color:var(--fg);font:600 14px/1.4 inherit;font-family:inherit}
