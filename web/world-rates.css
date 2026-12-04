@@ -39,3 +39,17 @@ a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted
 #app th button{border:0;background:transparent}.rate-tabs a:hover,#app button:hover{color:var(--accent)}
 #app button[aria-pressed=true]{background:#352b1a;color:#ffc260;border-color:#785925}.legend-bands span{color:#172331}.chart-source{margin:10px 0 0}.detail-page p{margin:10px 0}
 @media(max-width:800px){.board{grid-template-columns:1fr}.snapshot{grid-template-columns:repeat(2,1fr)}.rate-tabs a{padding:10px}.workspace-strip{flex-wrap:wrap;gap:6px}.workspace-strip label{font-size:11px}.workspace-strip select{max-width:140px}.workspace-strip>a:last-child{font-size:10px}.terminal-head strong{font-size:18px}#app{width:calc(100% - 20px)}}
+
+/* Keep native controls legible in every workspace panel and menu. */
+body[data-workspace="rates"] select,
+body[data-workspace="rates"] select option,
+body[data-workspace="rates"] select optgroup {
+  color-scheme: dark;
+  background-color: #0b1018;
+  color: #eef1f5;
+  border-color: #344255;
+}
+body[data-workspace="rates"] select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
