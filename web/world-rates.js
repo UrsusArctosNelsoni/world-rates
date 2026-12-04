@@ -1,5 +1,5 @@
 import {setupCurve, renderDetail} from './detail.js';
-import {renderGlobal} from './global.js';
+import {countryCode, renderGlobal} from './global.js';
 import {renderSecondary} from './secondary.js';
 
 const root='/world-rates.html';
@@ -13,6 +13,22 @@ const sections=[
 ];
 function link(label,path){
   const a=document.createElement('a');a.textContent=label;a.href=url(path);return a;
+}
+function countryOption(name){
+  const code=countryCode(name);
+  if(!code)return name;
+  return Array.from(code,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' '+name;
+}
+function flagLabels(container){
+  for(const el of container.querySelectorAll('td a, .sec-directory a, select option')){
+    const name=el.textContent.trim(),code=countryCode(name);
+    if(!code)continue;
+    if(el.tagName==='OPTION'){el.textContent=countryOption(name);continue;}
+    if(el.querySelector('.flag')||el.previousElementSibling?.classList.contains('flag'))continue;
+    const icon=document.createElement('span');
+    icon.className='flag flag-'+code;icon.setAttribute('aria-hidden','true');
+    el.prepend(icon);
+  }
 }
 function dashboard(ctx){
   ctx.app.innerHTML='<h1>World Rates</h1><div class="snapshot"></div><div class="board"><section class="panel"><div class="panel-title"><h2>Sovereign yield curves</h2><select aria-label="Chart market"></select></div><div id="benchmark-chart"></div><p class="chart-source"></p></section><section class="panel"><div class="panel-title"><h2>Daily benchmarks</h2></div><table><thead><tr><th>Market</th><th>10Y yield</th><th>10Y − 2Y</th></tr></thead><tbody></tbody></table></section></div>';
@@ -52,13 +68,14 @@ export function openWorkspace(ctx){
   for(const [label,target] of sections){const a=link(label,target);if(target===path)a.setAttribute('aria-current','page');nav.append(a);}
   document.querySelector('#feeds').href=url('/connections/');
   const picker=document.querySelector('#market');picker.add(new Option('Select country…',''));
-  for(const [key,n] of Object.entries(ctx.names).sort((a,b)=>a[1].localeCompare(b[1])))picker.add(new Option(n,key));
+  for(const [key,n] of Object.entries(ctx.names).sort((a,b)=>a[1].localeCompare(b[1])))picker.add(new Option(countryOption(n),key));
   if(path.startsWith('/country/'))picker.value=path.split('/')[2];
   picker.onchange=()=>{if(picker.value)location.href=url('/country/'+picker.value+'/');};
-  if(path==='/'){dashboard(ctx);return;}
+  if(path==='/'){dashboard(ctx);flagLabels(ctx.app);return;}
   const route=path==='/markets/'?'':path.split('/').filter(Boolean)[0];
   function keepWorkspace(node){
     if(!node.querySelectorAll)return;
+    flagLabels(node);
     const selector='a[href^="/"],select[data-navigate] option[value^="/"]';
     for(const el of [...(node.matches?.(selector)?[node]:[]),...node.querySelectorAll(selector)]){
       const attr=el.tagName.toLowerCase()==='option'?'value':'href',value=el.getAttribute(attr);
