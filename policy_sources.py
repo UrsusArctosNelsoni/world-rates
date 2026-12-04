@@ -107,14 +107,17 @@ def _direct(country, download):
     return _series(values,url=US_TARGET,source='Federal Reserve via FRED',nationalSource='Federal Reserve',
                    authority=country,kind='target range',rights='https://fred.stlouisfed.org/series/DFEDTARU')
 
-def policy_snapshot(previous=None, download=_download):
+def policy_snapshot(previous=None, download=_download, checks=None):
     """Refresh series independently; retain explicitly marked prior data during outages."""
     result = {name:dict(entry,available=False) for name,entry in (previous or {}).items()}
+    checks = {} if checks is None else checks
+    checks.update({name: False for name in ('BIS policy rates', 'United States direct', 'Canada direct')})
     with ThreadPoolExecutor(3) as pool:
         bulk = pool.submit(lambda:parse_bis(download(BIS_BULK)))
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
         try:
             result.update(bulk.result())
+            checks["BIS policy rates"] = True
         except SOURCE_ERRORS as error:
             logging.warning('BIS policy feed unavailable: %s', error)
         for country, future in direct.items():
@@ -125,4 +128,5 @@ def policy_snapshot(previous=None, download=_download):
                 continue
             if series:
                 result[country]=series
+                checks[country+" direct"] = True
     return result
