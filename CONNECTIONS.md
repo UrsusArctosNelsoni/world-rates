@@ -1,0 +1,44 @@
+# How the preview is connected
+
+The pipeline is **official provider → build adapter → normalized JSON → browser view**. Vercel runs `python3 build_site.py` for a preview deployment. The Python build reaches the publishers. The browser loads same-origin snapshots and calculates charts and comparisons. Dates displayed on the market pages refer to the underlying observations. A deployment keeps its data until another build. There is no paid infrastructure or scheduled refresh.
+
+Open [/connections/](https://world-rates-git-feature-bon-7a9525-ursusarctosnelsonis-projects.vercel.app/connections/) for the actual market names, source links, observation dates, frequency and maturities in the deployed build. A country appearing in the navigation can have policy data, yield data, both or neither.
+
+## Government yields
+
+| Provider | Series and methodology | Frequency and use |
+|---|---|---|
+| US Department of the Treasury | Daily nominal Treasury par yield curve, annual files identified through the rates manifest, including fractional-month bills where published | Daily US curve. Cite the US Treasury. [Treasury manifest](https://home.treasury.gov/api/rates/manifest.json) |
+| Bank of Canada | Valet BD.CDN.*YR.DQ.YLD benchmark bonds | Business-daily Canadian curve. Credit the Bank, indicate changes and respect the third-party exceptions and notice for paid services. [Terms](https://www.bankofcanada.ca/terms/) |
+| Japan Ministry of Finance | Japanese government bond constant-maturity yield history | Daily curve including long maturities. Source attribution must accompany displays. [MOF interest-rate data](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/index.htm) |
+| Deutsche Bundesbank | BBSIS federal securities term structure, par yields derived using annual coupons | Daily German fitted par curve. [Statistics](https://www.bundesbank.de/en/statistics/time-series-and-real-time-data) |
+| Reserve Bank of Australia | F2 nominal government benchmark yields interpolated at 2, 3, 5 and 10 years | Daily Australian curve. Use the RBA series-specific source attribution. [Statistical tables](https://www.rba.gov.au/statistics/tables/) |
+| Norges Bank | GOVT_GENERIC_RATES government benchmark maturities | Daily Norwegian bill/bond rates for securities nearest each residual maturity. [Open data](https://data.norges-bank.no/) |
+| Sveriges Riksbank | SWEA government bond series. Provider metadata identifies underlying Refinitiv observations. | Daily where available. An independently labeled ECB monthly benchmark can substitute during rate limiting. [SWEA API](https://www.riksbank.se/en-gb/statistics/interest-rates-and-exchange-rates/retrieving-interest-rates-and-exchange-rates-via-api/) |
+| Bank of England | Database nominal par gilt yields IUDSNPY, IUDMNPY and IUDLNPY | Daily UK fitted 5-, 10- and 20-year yields. Contains Bank of England Database information licensed under the Open Government Licence v3.0. [Terms](https://www.bankofengland.co.uk/legal) |
+| ECB | IRS convergence benchmark, one representative long-term national government bond yield per participating market | Monthly averages. Dates identify the reference month. No full curve is inferred from a single benchmark. [ECB Data Portal](https://data.ecb.europa.eu/) |
+| OECD via FRED | Long-term national benchmarks in the IRLTLT01 family | Monthly observations, dated at month end. Exact series and source conditions are in [the source note](ASIA-BENCHMARKS.md). |
+
+`sources.py` contains the requests, source identifiers, date windows, numeric units and frequency classification. Missing values stay missing. Negative rates are valid. Data adapters retain independent histories; an identical maturity label does not make a fitted par rate and a traded benchmark identical. Treasury, FRED and ECB identifiers describe the chosen series. The reference's own vendor contracts and exact prices were unavailable.
+
+## Policy rates and changes
+
+The BIS bulk data file supplies national policy instruments. The US Federal Reserve target band and Bank of Canada overnight target are also fetched directly. The euro area and member-state displays identify the common authority. Daily series can be disseminated weekly, and a discontinued rate can have an older last observation. Rate changes are derived from the published history. For use of BIS statistics, credit the BIS and national source and observe the conditions on further dissemination. [BIS dataset](https://data.bis.org/topics/CBPOL) · [Terms of permitted use](https://data.bis.org/help/legal)
+
+## Calculations and charts
+
+- Curve overlays select observations on or before their labeled comparison dates. Missing maturities and lookbacks stay unavailable. Tenor histories and chart tooltips use the observations actually supplied.
+- Spreads are 100 times the difference between two yields expressed in percentage points. Daily comparisons require matching observation dates. Mixed monthly/daily comparisons use aligned monthly means; consult the view for the comparison period.
+- Historical and simulated prices are calculations with assumptions shown in the view. They are not a bond-level trade-price feed.
+- The forecast screen uses an independent trend calculation. It fits the preceding year of available observations to elapsed calendar days and projects from the latest value to four quarter ends. At least 60 daily or nine monthly observations are required. The reference describes a trend-following algorithm but does not disclose its fitted parameters.
+- Natural Earth outlines supply geography. Missing country observations remain uncolored. No commercial chart service is required.
+
+## Credit and other missing coverage
+
+The ratings and five-year CDS views support optional licensed records and provide source/status details for empty feeds. To connect them, use [CREDIT.md](CREDIT.md). Set the normalized HTTPS export URLs and any bearer tokens only in Vercel's Preview environment, then rebuild. No credentials are required for the public yield and policy adapters. Do not send secrets in chat or commit them to git.
+
+China's CDS and yield data, global agency rating histories and other uncovered markets need separately verified data and redistribution rights. A China spread stays blank when its government benchmark is absent. The [reference data map](audit/data-map.md) distinguishes observed browser endpoints, visible credits, and inferred or unverified methodology. The reference's advertising and proprietary feeds are not embedded.
+
+## Outages
+
+A previously populated local build can reuse an adapter's dated cache. A clean deployment can have fewer available markets if publishers are down or rate-limiting requests. Inspect the live Connections page and deployment logs. Coverage depends on the retrieved snapshot; a successful HTML build alone does not establish that all providers returned observations.

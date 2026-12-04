@@ -1,0 +1,103 @@
+import {renderGlobal} from './global.js';
+import {renderDetail} from './detail.js';
+import {renderSecondary} from './secondary.js';
+
+const app = document.querySelector('#app');
+const navigation = [
+  ['Inverted Curves','inverted-yield-curves'], ['Spread','spread-historical-data'],
+  ['Credit Ratings','world-credit-ratings'], ['Central Bank Rates','central-bank-rates'],
+  ['Sovereign CDS','sovereign-cds'], ['News','latest-news']
+];
+
+function makeLink(text, href) {
+  const link = document.createElement('a');
+  link.textContent = text;
+  link.href = href;
+  return link;
+}
+
+const nav = document.querySelector('#nav');
+if (nav && !nav.querySelector('a')) {
+  navigation.forEach(([name, slug]) => nav.append(makeLink(name, '/' + slug + '/')));
+}
+const footer = document.querySelector('#pages');
+if (footer && !footer.querySelector('a')) {
+  const title = document.createElement('strong');
+  title.textContent = 'Pages';
+  footer.append(title);
+  navigation.forEach(([name, slug]) => footer.append(makeLink(name, '/' + slug + '/')));
+  footer.append(makeLink('Glossary', '/glossary/'), makeLink('Data connections', '/connections/'));
+}
+const menu = document.querySelector('#menu');
+if (menu && nav) {
+  function toggleMenu(open) {
+    nav.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', String(open));
+  }
+  menu.addEventListener('click', () => toggleMenu(!nav.classList.contains('open')));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('open')) {
+      toggleMenu(false);
+      menu.focus();
+    }
+  });
+}
+
+async function readData(file, fallback) {
+  try {
+    const response = await fetch('/' + file + '.json');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return await response.json();
+  } catch (error) {
+    console.warn(file + ' data unavailable', error.message);
+    return fallback;
+  }
+}
+
+const aliases = {
+  'Czechia':'czech-republic','Czech Republic':'czech-republic',
+  'Türkiye':'turkey','Korea':'south-korea','Korea, Republic of':'south-korea',
+  'United States of America':'united-states','Russian Federation':'russia'
+};
+function slug(name) {
+  return aliases[name] || name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+}
+
+async function main() {
+  const [yields, rates, geography, credit, inventory] = await Promise.all([
+    readData('yields',{}), readData('policy',{}), readData('map',[]),
+    readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[])
+  ]);
+  const names = Object.fromEntries(inventory.map(name => [slug(name),name]));
+  // Prefer the identifier used by the primary yield adapter when labels differ.
+  for (const records of [credit.cds,credit.ratings,rates,yields]) {
+    for (const label of Object.keys(records || {})) {
+      const key = slug(label);
+      if (label === key && names[key]) continue;
+      names[key] = label;
+    }
+  }
+  function normalize(records) {
+    return Object.fromEntries(Object.entries(records || {}).map(([key,value]) => [names[slug(key)] || key,value]));
+  }
+  const ctx = {app,names,yields:normalize(yields),rates:normalize(rates),geography,
+    credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
+  if (document.body.dataset.workspace === 'rates') {
+    const {openWorkspace} = await import('./world-rates.js');
+    openWorkspace(ctx);
+    return;
+  }
+  const path = location.pathname;
+  const section = path.split('/').filter(Boolean)[0] || '';
+  if (renderSecondary(ctx,path) || renderDetail(ctx,path) || renderGlobal(ctx,section)) return;
+  app.replaceChildren();
+  const title = document.createElement('h1');
+  title.textContent = 'Page unavailable';
+  app.append(title,makeLink('World Government Bonds','/'));
+}
+main().catch(error => {
+  app.textContent = 'This view could not load. ';
+  app.append(makeLink('Return to the overview','/'));
+  console.error(error);
+});

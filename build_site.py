@@ -1,0 +1,31 @@
+"""Build a dependency-free site for Vercel or any static HTTP server."""
+from datetime import datetime, timezone
+import json
+import shutil
+from pathlib import Path
+from credit_sources import build_credit
+from policy_sources import policy_snapshot
+from refresh import main as refresh
+
+ROOT = Path(__file__).resolve().parent
+if __name__ == '__main__':
+    refresh()
+    dist = ROOT/'dist'
+    shutil.copytree(ROOT/'web', dist, dirs_exist_ok=True)
+    shutil.copy(ROOT/'preview.html',dist/'explorer.html')
+    shutil.copy(ROOT/'observations.json',dist/'yields.json')
+    shutil.copy(ROOT/'audit/data-map.md',dist/'connections.md')
+    policy_file = dist/'policy.json'
+    previous = json.loads(policy_file.read_text()) if policy_file.exists() else {}
+    policy_checks = {}
+    rates = policy_snapshot(previous, checks=policy_checks)
+    policy_file.write_text(json.dumps(rates,separators=(',',':')))
+    credit_file = dist/'credit.json'
+    previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
+    credit = build_credit()
+    credit['policyChecks'] = policy_checks
+    credit['checkedAt'] = datetime.now(timezone.utc).isoformat()
+    for kind in ('ratings', 'cds'):
+        if credit['status'][kind] == 'unavailable' and previous_credit.get(kind):
+            credit[kind] = previous_credit[kind]
+    credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))

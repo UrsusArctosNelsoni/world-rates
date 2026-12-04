@@ -1,0 +1,22 @@
+# China and OECD benchmarks
+
+## China
+
+China’s National Financial Regulatory Administration displays the ChinaBond Government Bond Yield Curve for onshore RMB treasury securities, with 3M, 6M, 1Y, 3Y, 5Y, 7Y, 10Y and 30Y tenors. It identifies China Central Depository & Clearing (CCDC) as producer. ChinaBond’s methodology describes end-of-day dissemination through its DQ financial terminal and authorized distributors and public display of selected representative curves. A grant covering reuse of historical and current yields in this app was not verified. Obtain a CCDC or authorized distributor agreement covering the applicable tenors, retention, web display and derived spreads before attaching that daily series. Comparison should use matching trading dates and show the observation date. [NFRA reference](https://www.nfra.gov.cn/en/view/pages/zztp.html) · [CCDC methodology and distribution](https://www.chinabond.com.cn/zzsj/zzsj_zzjgcp/zzjgcp_cpdt/cpdt_cpbz/cpbz_gzsm_ath/202312/P020260313508212819484.pdf)
+
+## OECD monthly observations
+
+OECD (2026), *Main Economic Indicators: Interest Rates, Long-Term Government Bond Yields, 10-Year Main Benchmark*, via FRED, Federal Reserve Bank of St. Louis (reviewed 3 December 2026). The public series pages identify OECD as source and mark the data “Copyrighted: Citation Required.” OECD's data terms permit extraction, embedding and distribution with attribution subject to series-specific restrictions. Retain dataset, source URL and access date in derivative uses and require downstream licensees to carry the same acknowledgment. [OECD data terms, section 3](https://www.oecd.org/en/about/terms-conditions.html)
+
+| Country | Series |
+|---|---|
+| South Korea | [IRLTLT01KRM156N](https://fred.stlouisfed.org/series/IRLTLT01KRM156N) |
+| India | [INDIRLTLT01STM](https://fred.stlouisfed.org/series/INDIRLTLT01STM) |
+| Chile | [IRLTLT01CLM156N](https://fred.stlouisfed.org/series/IRLTLT01CLM156N) |
+| Israel | [IRLTLT01ILM156N](https://fred.stlouisfed.org/series/IRLTLT01ILM156N) |
+| Mexico | [IRLTLT01MXM156N](https://fred.stlouisfed.org/series/IRLTLT01MXM156N) |
+| New Zealand | [IRLTLT01NZM156N](https://fred.stlouisfed.org/series/IRLTLT01NZM156N) |
+| South Africa | [IRLTLT01ZAM156N](https://fred.stlouisfed.org/series/IRLTLT01ZAM156N) |
+| Switzerland | [IRLTLT01CHM156N](https://fred.stlouisfed.org/series/IRLTLT01CHM156N) |
+
+Each value represents a monthly period, encoded in this app using its final calendar date. The 10-year point alone does not establish a yield curve. Preserve the published frequency when comparing markets. The matching FRED identifiers for China, Colombia and Brazil did not return a series on the review date. The Icelandic series stopped in August 2022; these feeds are omitted.

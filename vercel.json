@@ -1,0 +1,26 @@
+{
+  "buildCommand": "python3 build_site.py",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/review/",
+      "destination": "/review/index.html"
+    },
+    {
+      "source": "/bond-historical-data/:country/:tenor",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/bond-forecast/:country/:tenor",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/spread/:pair",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!.*\\.).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

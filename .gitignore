@@ -1,0 +1,7 @@
+__pycache__/
+observations.json
+preview.html
+.env*
+screenshots/
+
+dist/

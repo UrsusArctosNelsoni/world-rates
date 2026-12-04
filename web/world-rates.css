@@ -1,0 +1,55 @@
+:root{color-scheme:dark;--bg:#070b12;--card:#0d141e;--line:#25303d;--muted:#a1acb9;--fg:#eef1f5;--accent:#ff9d00;font-family:Consolas,"Liberation Mono",monospace;background:var(--bg);color:var(--fg)}
+body{background:var(--bg);color:var(--fg);font:13px/1.48 Consolas,"Liberation Mono",monospace}
+.terminal-head,.workspace-strip,.rate-tabs{padding:0 max(14px,calc((100% - 1732px)/2));border-bottom:1px solid var(--line);background:#080a0d}
+.terminal-head,.workspace-strip{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.terminal-head{min-height:51px;background:#020304}.terminal-head strong{font-size:22px;letter-spacing:.025em}.terminal-head em{color:var(--accent);font-style:normal}
+a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted);font-size:12px}
+.workspace-strip{justify-content:flex-start;min-height:44px}.workspace-name{background:var(--accent);color:#110c04;padding:13px 16px;font-weight:bold}.workspace-strip label{display:flex;align-items:center;gap:8px;color:var(--muted)}.workspace-strip>a:last-child{margin-left:auto}
+.rate-tabs{display:flex;gap:0;overflow:auto;position:sticky;top:0;z-index:9}
+.rate-tabs a{display:block;padding:12px 14px;color:var(--muted);font:600 12px/1.3 inherit;font-size:12px;text-transform:uppercase;border-bottom:2px solid transparent}.rate-tabs [aria-current]{color:var(--accent);border-color:var(--accent)}
+#app{width:calc(100% - 28px);max-width:1732px;margin:16px auto 32px}
+#app h1,#app h2,#app h3{font-family:inherit;letter-spacing:0;color:var(--fg)}#app h1{font-size:21px;margin:0 0 14px}#app h2{color:var(--accent);font-size:14px;letter-spacing:.06em;text-transform:uppercase;margin:12px 0}
+.snapshot{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 12px}.snapshot a,.panel,.detail-stage,.detail-intro,.detail-indicators,.world-chart,.bond-tablewrap,.secondary{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px}
+.snapshot a{color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:.06em}.snapshot b{display:block;color:var(--fg);font-size:23px}
+.board{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:12px;align-items:start}.panel{min-width:0}.panel-title{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.panel-title select{margin-bottom:5px}
+#app :is(.after-chart,.page-copy,.event-list,.detail-stage,.secondary h2){margin:14px 0;padding-top:12px}.detail-stage{scroll-margin-top:50px}.detail-page{color:var(--fg);font:inherit}.detail-toc a {
+  display:block;
+  width:100%;
+  padding:9px 10px;
+  border-top:1px solid var(--line);
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.detail-toc a:hover,.detail-toc a:focus-visible {
+  background:#172231;
+  color:var(--accent);
+}.detail-intro,.detail-indicators,.world-chart,.dc-tooltip,.detail-chart,.summary-box{color:var(--fg)}
+#app :is(.detail-chart,.dc-menu,.dc-menu-panel,.dc-tooltip,.sec-hero,.sec-help,.sec-empty,.sec-note,.summary-box,.hint,.reference-note,.cross-link,.sec-links a,.dc-mini,.chart-tip,.chart-actions ul){background:var(--card);color:var(--fg);border-color:var(--line)}
+#app :is(.dc-subtitle,.dc-status,.detail-source,.source-foot,.asof,.note,.chart-date,.sec-links small,.detail-intro small,.detail-intro time,.geo-credit),.chart-source{color:var(--muted);font:12px/1.5 inherit;font-size:12px}
+#app .dc-heading{color:var(--fg);font:600 14px/1.4 inherit;font-family:inherit}
+#app .dc-plot svg text,#app .sec-chart text{fill:#a4b1c0;font-family:Consolas,monospace}
+#app .dc-plot line:not([visibility]),#app .sec-chart line{stroke:#293543}
+#app .dc-plot path[stroke="#2b80bf"]{stroke:var(--accent)}
+#app .dc-plot path[stroke="#162bcd"]{stroke:#65b6fb}
+#app .detail-chart{font-family:inherit}.dc-tooltip{border:1px solid var(--line)}
+#app :is(table,.dt-table){font:12px/1.45 Consolas,monospace;color:var(--fg)}#app :is(th,td){border-color:var(--line);padding:7px}
+#app th{color:var(--muted);background:#101822;text-transform:uppercase;font-size:11px}
+#app tbody tr:hover td{background:#172231}.inverse-cell{background:#442a31}.flat-cell{background:#40351f}.pos,.dt-positive{color:#38d6a2}.neg,.dt-negative{color:#ff7884}
+#app button,select,input{background:#111923;color:#d7dee8;border:1px solid #344255;border-radius:5px;padding:4px 7px;font:inherit}
+#app th button{border:0;background:transparent}.rate-tabs a:hover,#app button:hover{color:var(--accent)}
+#app button[aria-pressed=true]{background:#352b1a;color:#ffc260;border-color:#785925}.legend-bands span{color:#172331}.chart-source{margin:10px 0 0}.detail-page p{margin:10px 0}
+@media(max-width:800px){.board{grid-template-columns:1fr}.snapshot{grid-template-columns:repeat(2,1fr)}.rate-tabs a{padding:10px}.workspace-strip{flex-wrap:wrap;gap:6px}.workspace-strip label{font-size:11px}.workspace-strip select{max-width:140px}.workspace-strip>a:last-child{font-size:10px}.terminal-head strong{font-size:18px}#app{width:calc(100% - 20px)}}
+
+/* Keep native controls legible in every workspace panel and menu. */
+body[data-workspace="rates"] select,
+body[data-workspace="rates"] select option,
+body[data-workspace="rates"] select optgroup {
+  color-scheme: dark;
+  background-color: #0b1018;
+  color: #eef1f5;
+  border-color: #344255;
+}
+body[data-workspace="rates"] select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
