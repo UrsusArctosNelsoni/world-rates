@@ -59,7 +59,7 @@ function ratingPage(ctx,k,name) {
   let agency=agencies.find(a=>latest(a))||agencies[0];
   heading(ctx,name+' Credit Rating',hero(k,name,'Credit ratings · summary')+
     table(['Rating Agency','Rating','Outlook','Last Update','Action'],agencies.map(s=>{const r=latest(s);return [safe(s),safe(r?.grade||'—'),safe(r?.outlook||'—'),safe(r?.date||'—'),safe(r?.action||'—')];}))+
-    (entries.length?'':note('Rating observations require an authorized agency feed.'))+
+    (entries.length?'':note('No dated rating observation is available for this country.'))+
     help('What is a credit rating?','A sovereign credit rating is an agency’s opinion of the government’s credit risk. An outlook indicates the possible direction of a future rating change.')+
     '<h2>'+safe(name)+': Long-term Rating Scales Comparison</h2>'+
     table(['Grade','S&P','Moody’s','Fitch','DBRS'],[
@@ -72,7 +72,7 @@ function ratingPage(ctx,k,name) {
     const selected=entries.filter(r=>r.agency===agency);
     const points=selected.map(r=>[r.date,scale.length-scale.indexOf(r.grade),r.grade]).filter(p=>p[1]<=scale.length);
     ctx.app.querySelector('#grade-chart').innerHTML=pointChart(points,'',{step:true,title:agency+' ratings',axisLabel:v=>scale[scale.length-Math.round(v)]||''});
-    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action'],selected.slice().reverse().map(r=>[safe(r.date),safe(r.grade),safe(r.outlook||'—'),safe(r.action||'—')]))+sourceCitation(selected.at(-1));
+    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action','Source'],selected.slice().reverse().map(r=>[safe(r.date),safe(r.grade),safe(r.outlook||'—'),safe(r.action||'—'),validLink(r.url)?a(r.url,r.source):safe(r.source)]));
     for(const b of ctx.app.querySelectorAll('#rating-agencies button'))b.setAttribute('aria-pressed',String(b.textContent===agency));
   }
   for(const label of agencies){const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>{agency=label;show();};ctx.app.querySelector('#rating-agencies').append(btn);}show();

@@ -4,7 +4,8 @@ import json
 import shutil
 from pathlib import Path
 from credit_sources import build_credit
-from poland_ratings import refresh_poland
+from public_ratings import refresh_public
+from sources import MARKETS
 from policy_sources import policy_snapshot
 from refresh import main as refresh
 
@@ -24,12 +25,13 @@ if __name__ == '__main__':
     credit_file = dist/'credit.json'
     previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
     credit = build_credit()
-    refresh_poland(credit)
+    countries = set(json.loads((dist/'inventory.json').read_text())) | set(MARKETS) | set(rates)
+    refresh_public(credit, countries, previous_credit)
     credit['policyChecks'] = policy_checks
     credit['checkedAt'] = datetime.now(timezone.utc).isoformat()
     for kind in ('ratings', 'cds'):
         if credit['status'][kind] == 'unavailable' and previous_credit.get(kind):
-            if kind == 'ratings' and credit.get('ratingsCoverage') != previous_credit.get('ratingsCoverage'):
+            if kind == 'ratings' and (credit.get('publicRatingSnapshot') or credit.get('ratingsCoverage') != previous_credit.get('ratingsCoverage')):
                 continue
             credit[kind] = previous_credit[kind]
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))

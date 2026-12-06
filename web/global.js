@@ -26,7 +26,7 @@ const maxDate = dates=>dates.filter(Boolean).sort().at(-1);
 const iso = {
   Argentina:'AR',Australia:'AU',Austria:'AT',Bahrain:'BH',Bangladesh:'BD',Belgium:'BE',Botswana:'BW',Brazil:'BR',Bulgaria:'BG',Canada:'CA',Chile:'CL',China:'CN',Colombia:'CO',Croatia:'HR',Cyprus:'CY',Czechia:'CZ','Czech Republic':'CZ',Denmark:'DK',Egypt:'EG',Estonia:'EE',Finland:'FI',France:'FR',Germany:'DE',Greece:'GR','Hong Kong':'HK',Hungary:'HU',Iceland:'IS',India:'IN',Indonesia:'ID',Ireland:'IE',Israel:'IL',Italy:'IT',Japan:'JP',Jordan:'JO',Kazakhstan:'KZ',Kenya:'KE',Latvia:'LV',Lithuania:'LT',Luxembourg:'LU',Malaysia:'MY',Malta:'MT',Mauritius:'MU',Mexico:'MX',Morocco:'MA',Namibia:'NA',Netherlands:'NL','New Zealand':'NZ',Nigeria:'NG',Norway:'NO',Pakistan:'PK',Peru:'PE',Philippines:'PH',Poland:'PL',Portugal:'PT',Qatar:'QA',Romania:'RO',Russia:'RU','Saudi Arabia':'SA',Serbia:'RS',Singapore:'SG',Slovakia:'SK',Slovenia:'SI','South Africa':'ZA','South Korea':'KR',Korea:'KR',Spain:'ES','Sri Lanka':'LK',Sweden:'SE',Switzerland:'CH',Taiwan:'TW',Thailand:'TH',Turkey:'TR','Türkiye':'TR',Uganda:'UG',Ukraine:'UA','United Kingdom':'GB','United States':'US',Venezuela:'VE',Vietnam:'VN',Zambia:'ZM','Euro area':'EU'
 };
-const aliases = {'United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
+const aliases = {'Macedonia':'North Macedonia','United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
 export function countryCode(name){return iso[name] || iso[aliases[name]];}
 function flag(name){
   const code=countryCode(name);
@@ -101,7 +101,7 @@ function latestRating(m,agency){return m.ratings.filter(r=>r.agency===agency).at
 function ratingCell(m,agency){
   const r=latestRating(m,agency);if(!r)return empty();
   const dir=(r.outlook||'').toLowerCase();const dot=dir==='positive'||dir==='negative'?' <span class="'+(dir==='positive'?'pos':'neg')+'" title="'+escape(dir+' outlook')+'">●</span>':'';
-  return cell(link(m.ratingUrl,r.grade)+dot,r.grade);
+  return cell('<a href="'+escape(m.ratingUrl)+'" title="'+escape(asDate(r.date)+' · '+r.source)+'">'+escape(r.grade)+'</a>'+dot,r.grade);
 }
 function policyChange(m){
   if(m.policy.lastChange)return m.policy.lastChange;
@@ -115,7 +115,7 @@ function info(text){return '<div class="reference-note">'+text+'</div>';}
 function resources(title,body){return '<div class="page-copy"><h2>'+escape(title)+'</h2><p>'+escape(body)+'</p></div>';}
 function band(v){return !numeric(v)?'#fff':v<=150?'#c9f37e':v<=300?'#f2eb80':'#ef919a';}
 function ratingBand(grade){
-  if(!grade)return '#fff';const token=grade.toUpperCase().replace(/\s/g,'');
+  if(!grade||grade==='NR')return '#fff';const token=grade.toUpperCase().replace(/\s*\((?:high|low)\)/gi,'').replace(/\s/g,'');
   if(/^AAA/.test(token))return '#13a390';
   if(/^AA|^A[123+–-]?$/.test(token))return '#c4efc1';
   if(/^BBB|^BAA/.test(token))return '#fff0a0';
@@ -196,9 +196,11 @@ function policyPage(markets){
 function ratingsPage(ctx,markets,agency){
   const legend={title:agency+' Ratings',bands:[['AAA','#159b87'],['AA–A','#d3f5cd'],['BBB','#fff4a7'],['BB–B','#ffb54d'],['CCC to D','#ef7777']]};
   const toolbar='<div class="agency-list"><span>Agencies:</span>'+agencies.map(a=>'<button aria-pressed="'+(agency===a)+'" data-agency="'+escape(a)+'">'+escape(a)+'</button>').join('')+'</div>';
-  const chart=mapView(ctx,markets,agency+' – World Credit Ratings',m=>{const r=latestRating(m,agency);return {label:r?r.grade+(r.outlook?' · '+r.outlook:''):'Rating unavailable',color:ratingBand(r?.grade),url:m.ratingUrl};},legend,maxDate(markets.map(m=>latestRating(m,agency)?.date)));
+  const chart=mapView(ctx,markets,agency+' – World Credit Ratings',m=>{const r=latestRating(m,agency);return {label:r?(r.grade==='NR'?'NR (withdrawn or unrated)':r.grade)+(r.outlook?' · '+r.outlook:'')+' · '+asDate(r.date):'Rating unavailable',color:ratingBand(r?.grade),url:m.ratingUrl};},legend,maxDate(markets.map(m=>latestRating(m,agency)?.date)));
   const has=markets.some(m=>m.ratings.length);
-  return toolbar+chart+'<section class="after-chart">'+info((has?'':'<b>Ratings feed unavailable.</b> ' )+'Agency ratings and outlooks are shown only for licensed observations. <span class="pos">●</span> indicates a positive outlook and <span class="neg">●</span> a negative outlook.')+table(['Country',...agencies],markets.map(m=>[countryCell(m.name,m.ratingUrl),...agencies.map(a=>ratingCell(m,a))]))+footnote('Select a country for its agency rating history.')+'</section>'+resources('Credit ratings','Credit ratings are assessments of an issuer’s ability to meet its financial obligations. The agency and publication date are needed to interpret each rating.');
+  const snapshot=ctx.credit.publicRatingSnapshot;
+  const provenance=snapshot ? 'Dated observations compiled by '+link('https://en.wikipedia.org/wiki/Special:PermanentLink/'+encodeURIComponent(snapshot.revision),'Wikipedia contributors')+' and adapted under '+link('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')+'. Row dates can be older than the last download. '+escape(ctx.credit.ratingsCoverage)+' ' : '';
+  return toolbar+chart+'<section class="after-chart">'+info((has?'':'<b>Ratings feed unavailable.</b> ' )+provenance+'A dash means no dated observation was supplied. <span class="pos">●</span> indicates a positive outlook and <span class="neg">●</span> a negative outlook.')+table(['Country',...agencies],markets.map(m=>[countryCell(m.name,m.ratingUrl),...agencies.map(a=>ratingCell(m,a))]))+footnote('Select a country for its agency rating history.')+'</section>'+resources('Credit ratings','Credit ratings are assessments of an issuer’s ability to meet its financial obligations. The agency and publication date are needed to interpret each rating.');
 }
 function cdsPage(ctx,markets){
   const legend={title:'5 Years Credit Default Swaps',bands:[['up to 100','#dcfadd'],['up to 300','#fff9bd'],['more','#ffdddd']]};
@@ -239,7 +241,7 @@ function news(markets){
   const renderItems=entries=>'<ul class="event-list">'+entries.map(([d,text])=>'<li><time>'+escape(asDate(d))+'</time> · '+text+'</li>').join('')+'</ul>';
   const ratingItems=[];for(const m of markets)for(const r of m.ratings)if(r.action)ratingItems.push([r.date,link(m.ratingUrl,m.name)+' · '+escape(r.agency+' '+r.action+' · '+r.grade)]);
   const referenceDate=maxDate(ratingItems.map(x=>x[0]));const recent=referenceDate?ratingItems.filter(x=>x[0]>=dateBack(referenceDate,30)).sort((a,b)=>b[0].localeCompare(a[0])):[];
-  return '<p><b>Recent central bank rate changes and credit rating actions</b> for the markets covered by the available feeds.</p><p>The policy list covers the thirty days through the latest policy observation.</p><h2>Central Bank Rates Variations</h2>'+(list.length?renderItems(list):info('No policy-rate changes in the latest observation window.'))+'<div class="cross-link">'+link('/central-bank-rates/','World Central Bank Rates')+'</div><h2>Credit Ratings Variations</h2>'+(recent.length?renderItems(recent):info('No licensed rating actions available.'))+'<div class="cross-link">'+link('/world-credit-ratings/','World Countries Credit Ratings')+'</div>';
+  return '<p><b>Recent central bank rate changes and credit rating actions</b> for the markets covered by the available feeds.</p><p>The policy list covers the thirty days through the latest policy observation.</p><h2>Central Bank Rates Variations</h2>'+(list.length?renderItems(list):info('No policy-rate changes in the latest observation window.'))+'<div class="cross-link">'+link('/central-bank-rates/','World Central Bank Rates')+'</div><h2>Credit Ratings Variations</h2>'+(recent.length?renderItems(recent):info('No dated rating actions are available.'))+'<div class="cross-link">'+link('/world-credit-ratings/','World Countries Credit Ratings')+'</div>';
 }
 export function renderGlobal(ctx,route=''){
   if(!Object.hasOwn(routes,route))return false;

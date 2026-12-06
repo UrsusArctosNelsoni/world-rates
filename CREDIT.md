@@ -1,6 +1,10 @@
 # Sovereign ratings and CDS
 
-## Free connection on the preview
+## Free connections on the preview
+
+The nightly build reads the four dated sovereign ratings tables in [List of countries by credit rating](https://en.wikipedia.org/wiki/List_of_countries_by_credit_rating). Wikipedia contributors compile the grades. This is secondary-source coverage and individual rows can lag agency releases. The parser preserves each listed date, normalizes native grade notation and withdrawals, and leaves missing grades and outlooks empty. No action history is inferred from a current observation. The country view links each row to its source. A custom export takes precedence over both public sources.
+
+The compiled data snapshot and normalized adaptation are attributed to Wikipedia contributors and shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its revision and retrieval date are in `data/public-ratings.json`. On a network or format failure the build uses the prior available snapshot or the bundled copy, and reports the live compilation check as Down. These notes describe the compilation license. Direct agency datasets and reports have their own terms.
 
 When no custom ratings export is configured, the build checks the Polish Ministry of Finance’s [Rating Polski dataset](https://dane.gov.pl/pl/dataset/813) for the latest historical workbook. The [catalog metadata](https://api.dane.gov.pl/1.4/datasets/813) lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app extracts long-term foreign-currency grades from the ministry’s annual table, carries grades only through years explicitly marked unchanged, and uses year-end or the resource date for a partial year. These dates identify snapshots. The ministry workbook does not provide daily actions or outlooks. A configured ratings export takes precedence.
 
@@ -27,4 +31,4 @@ The envelope has integer `version` 1, a human-readable `source` attribution, pub
 
 **CDS observation:** supply `country`, `entity` (sovereign reference entity identifier), `date`, `tenorYears` (number 5), `currency` (uppercase three-letter currency code), `clause` (document convention), `unit` (bp) and nonnegative, finite numeric `bps`. Supply a single consistent quote convention per country, including the same entity, currency and documentation clause across the history. Supply a running spread; an upfront price is a different quote measure. Publish provider-attributed observations and their dates. A five-year tenor alone does not determine a default-probability model.
 
-The adapter retains the provider's reported date. It sorts observations and collapses exact duplicates, rejects inconsistent same-day observations or mixed CDS contracts, and excludes fields outside the public display schema. The custom-export importer makes no request for an unset URL. The build then checks the public Polish workbook if the ratings URL is unset. `python -m unittest test_credit_sources` exercises validation and isolation using local synthetic fixtures.
+The adapter retains the provider's reported date. It sorts observations and collapses exact duplicates, rejects inconsistent same-day observations or mixed CDS contracts, and excludes fields outside the public display schema. The custom-export importer makes no request for an unset URL. With no ratings URL, the build checks both the public compilation and the Polish workbook. `python -m unittest test_credit_sources test_public_ratings` exercises validation, fallback and isolation using local fixtures.
