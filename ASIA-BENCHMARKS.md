@@ -20,3 +20,5 @@ OECD (2026), *Main Economic Indicators: Interest Rates, Long-Term Government Bon
 | Switzerland | [IRLTLT01CHM156N](https://fred.stlouisfed.org/series/IRLTLT01CHM156N) |
 
 Each value represents a monthly period, encoded in this app using its final calendar date. The 10-year point alone does not establish a yield curve. Preserve the published frequency when comparing markets. The matching FRED identifiers for China, Colombia and Brazil did not return a series on the review date. The Icelandic series stopped in August 2022; these feeds are omitted.
+
+For Chile and New Zealand, the build first reads the FRED CSV. If it fails, the build reads the same monthly series from FRED’s full observations table and checks its series ID, units, frequency and final period. If both live downloads fail, a clean build can display the dated snapshot with a **Down** status. [Chile observations](https://fred.stlouisfed.org/data/IRLTLT01CLM156N.txt) · [New Zealand observations](https://fred.stlouisfed.org/data/IRLTLT01NZM156N.txt)

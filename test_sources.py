@@ -11,7 +11,7 @@ class OfficialSourceTests(unittest.TestCase):
         import gzip, json
         from refresh import ROOT
         seeds = json.loads(gzip.decompress((ROOT/'data'/'yield-fallback.json.gz').read_bytes()))
-        self.assertEqual(set(seeds), {'United States','United Kingdom','Canada'})
+        self.assertEqual(set(seeds), {'United States','United Kingdom','Canada','Chile','New Zealand'})
         seed = seeds['United States']
         self.assertEqual(len(seed['rows']), 500)
         def offline(_):
