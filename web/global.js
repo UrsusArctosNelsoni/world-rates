@@ -104,7 +104,7 @@ function ratingCell(m,agency){
   return cell('<a href="'+escape(m.ratingUrl)+'" title="'+escape(asDate(r.date)+' · '+r.source)+'">'+escape(r.grade)+'</a>'+dot,r.grade);
 }
 function policyChange(m){
-  if(m.policy.lastChange)return m.policy.lastChange;
+  if(Object.hasOwn(m.policy,'lastChange'))return m.policy.lastChange;
   for(let i=m.policyRows.length-1;i>0;i--){
     const r=m.policyRows[i],p=m.policyRows[i-1];
     if(r[1]!==p[1]||r[2]!==p[2])return {date:r[0],lowerBp:delta(r[1],p[1]),upperBp:delta(r[2],p[2])};
@@ -185,13 +185,26 @@ function inversions(markets){
   const top='<div class="bond-tablewrap"><table><thead><tr class="group"><th colspan="3">Yield Curves</th></tr><tr><th>Totally inverted</th><th>Partially inverted</th><th>Mildly inverted</th></tr></thead><tbody><tr>'+buckets.map(l=>'<td class="market-stack">'+(l.length?l.join('<br>'):'—')+'</td>').join('')+'</tr></tbody></table></div>';
   return info('A yield curve is <b>inverted</b> when a longer maturity yields less than a shorter maturity. Each country appears in its strongest observed inversion category.')+top+resources('In-Depth Analysis of Domestic Spreads','The table compares the 10-year and 2-year, 5-year and 2-year, and 2-year and 1-year yields. A negative value is highlighted; a dash indicates insufficient observations.')+table(['Country','10Y vs 2Y Spread','5Y vs 2Y Spread','2Y vs 1Y Spread'],list.map(m=>[countryCell(m.name,m.countryUrl),...pairs.map(([a,b])=>spreadCell(m,a,m,b,true))]),{groups:[['',1],['Long vs Short Term',1],['Mid vs Short Term',1],['Short Term',1]],order:1});
 }
-function policyPage(markets){
+function localDay(now=new Date()){
+  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+}
+function nextDecisionCell(policy,today){
+  const calendar=policy.decisionCalendar;
+  if(policy.discontinued)return cell('Historical series',null,'blank');
+  const day=calendar?.dates.find(date=>date>=today);
+  if(!day)return cell('Date unavailable',null,'blank');
+  const days=Math.round((Date.parse(day+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+  const countdown=days===0?'Today':days===1?'1 day to go':days+' days to go';
+  const title='Official decision calendar · schedule checked '+asDate(calendar.asOf);
+  return cell('<a href="'+escape(calendar.url)+'" title="'+escape(title)+'">'+escape(asDate(day))+'</a> · '+countdown,day);
+}
+function policyPage(markets,today=localDay()){
   const records=markets.filter(m=>m.policyLast).map(m=>{
     const r=m.policyLast,ch=policyChange(m),signed=n=>n>0?'+'+n:String(n);
     const change=ch?(ch.lowerBp===ch.upperBp?signed(ch.lowerBp):signed(ch.lowerBp)+' / '+signed(ch.upperBp))+' bp':'—';
-    return [countryCell(m.name,m.countryUrl),cell(m.policy.discontinued?'Historical · '+target(r):target(r)+(m.policy.stale?' <small class="warn">stale</small>':'')+(m.policy.available===false?' <small class="warn">cached</small>':''),(r[1]+r[2])/2),cell(escape(change),ch?.upperBp??null,ch?.upperBp>0?'pos':ch?.upperBp<0?'neg':''),cell(ch?escape(asDate(ch.date)):'—',ch?.date??null)];
+    return [countryCell(m.name,m.countryUrl),cell(m.policy.discontinued?'Historical · '+target(r):target(r)+(m.policy.stale?' <small class="warn">stale</small>':'')+(m.policy.available===false?' <small class="warn">cached</small>':''),(r[1]+r[2])/2),cell(escape(change),ch?.upperBp??null,ch?.upperBp>0?'pos':ch?.upperBp<0?'neg':''),cell(ch?escape(asDate(ch.date)):'—',ch?.date??null),nextDecisionCell(m.policy,today)];
   });
-  return info('The <b>Central Bank Rate</b> is the monetary policy target set by the central bank. The table shows its latest level, most recent observed change and change date.')+table(['Country','Central Bank Rate','Variation','Period'],records)+footnote('A date is shown only when a policy change is known from source history.')+resources('Implementation','Central banks set a policy target or target range. Different countries may use different instruments, and European monetary union members share a monetary authority.');
+  return info('The <b>Central Bank Rate</b> is the monetary policy target set by the central bank. Last change is the date the rate moved in the published series. Next decision is the scheduled announcement date.')+table(['Country','Central Bank Rate','Variation','Last change','Next decision'],records)+footnote('Days to go uses your local calendar date. Select a decision date to open the central bank’s schedule. A bank can hold, raise or cut its rate at the meeting.')+resources('Implementation','Central banks set a policy target or target range. Different countries may use different instruments, and European monetary union members share a monetary authority.');
 }
 function ratingsPage(ctx,markets,agency){
   const legend={title:agency+' Ratings',bands:[['AAA','#159b87'],['AA–A','#d3f5cd'],['BBB','#fff4a7'],['BB–B','#ffb54d'],['CCC to D','#ef7777']]};
@@ -263,5 +276,13 @@ export function renderGlobal(ctx,route=''){
     wireSorting(ctx.app);bindMap(ctx.app);
     for(const button of ctx.app.querySelectorAll('[data-agency]'))button.onclick=()=>{agency=button.dataset.agency;draw();ctx.app.querySelector('[data-agency][aria-pressed=true]')?.focus();};
   }
-  draw();return true;
+  draw();
+  if(route==='central-bank-rates'){
+    let renderedDay=localDay();
+    const update=()=>{const day=localDay();if(day!==renderedDay){renderedDay=day;draw();}};
+    const timer=setInterval(update,60000);
+    document.addEventListener('visibilitychange',update);
+    window.addEventListener('pagehide',event=>{if(!event.persisted){clearInterval(timer);document.removeEventListener('visibilitychange',update);}});
+  }
+  return true;
 }

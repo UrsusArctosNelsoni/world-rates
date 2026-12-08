@@ -44,3 +44,9 @@ China's CDS and yield data, global agency rating histories and other uncovered m
 ## Outages
 
 A previously populated local build can reuse an adapter's dated cache. A clean deployment can have fewer available markets if publishers are down or rate-limiting requests. Inspect the live Connections page and deployment logs. Coverage depends on the retrieved snapshot; a successful HTML build alone does not establish that all providers returned observations.
+
+## Policy decision dates
+
+The policy table shows the observation date of the last target change and the next scheduled announcement. Euro-area members use the ECB calendar. The countdown compares the bank’s published date with the viewer’s local calendar date, including across daylight-saving transitions. The date stays marked Today through that calendar day.
+
+Each preview build checks the rolling calendars supported by `decision_calendars.py`. Other authorities, and sources that cannot be reached or parsed, use the source-linked published dates in `data/decision-calendars.json`. The date link’s tooltip shows when the schedule was checked. Extend the saved schedules when a bank publishes another calendar. A row with no future verified date shows Date unavailable.

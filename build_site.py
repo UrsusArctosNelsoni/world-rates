@@ -4,6 +4,7 @@ import json
 import shutil
 from pathlib import Path
 from credit_sources import build_credit
+from decision_calendars import attach_calendars
 from public_ratings import refresh_public
 from sources import MARKETS
 from policy_sources import policy_snapshot
@@ -21,6 +22,7 @@ if __name__ == '__main__':
     previous = json.loads(policy_file.read_text()) if policy_file.exists() else {}
     policy_checks = {}
     rates = policy_snapshot(previous, checks=policy_checks)
+    attach_calendars(rates)
     policy_file.write_text(json.dumps(rates,separators=(',',':')))
     credit_file = dist/'credit.json'
     previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
