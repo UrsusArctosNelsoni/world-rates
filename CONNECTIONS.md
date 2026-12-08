@@ -1,6 +1,6 @@
 # How the preview is connected
 
-The pipeline is **official provider → build adapter → normalized JSON → browser view**. Vercel runs `python3 build_site.py` for a preview deployment. The Python build reaches the publishers. The browser loads same-origin snapshots and calculates charts and comparisons. Dates displayed on the market pages refer to the underlying observations. A deployment keeps its data until another build. There is no paid infrastructure or scheduled refresh.
+The pipeline is **official provider → build adapter → normalized JSON → browser view**. Vercel runs `python3 build_site.py` for a preview deployment. The Python build reaches the publishers. The browser loads same-origin snapshots and calculates charts and comparisons. Dates displayed on the market pages refer to the underlying observations. A deployment keeps its data until another build. The scheduled GitHub workflow triggers a fresh Vercel preview build.
 
 Open [/connections/](https://world-rates-git-feature-bon-7a9525-ursusarctosnelsonis-projects.vercel.app/connections/) for the actual market names, source links, observation dates, frequency and maturities in the deployed build. A country appearing in the navigation can have policy data, yield data, both or neither.
 
@@ -23,7 +23,9 @@ Open [/connections/](https://world-rates-git-feature-bon-7a9525-ursusarctosnelso
 
 ## Policy rates and changes
 
-The BIS bulk data file supplies national policy instruments. The US Federal Reserve target band and Bank of Canada overnight target are also fetched directly. The euro area and member-state displays identify the common authority. Daily series can be disseminated weekly, and a discontinued rate can have an older last observation. Rate changes are derived from the published history. For use of BIS statistics, credit the BIS and national source and observe the conditions on further dissemination. [BIS dataset](https://data.bis.org/topics/CBPOL) · [Terms of permitted use](https://data.bis.org/help/legal)
+Japan’s yield adapter combines the ministry’s historical CSV with its [current-month file](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv) on each build.
+
+The BIS bulk data file supplies national policy instruments. Each build also reads the dated policy-rate indicator from [Banco de la República](https://totoro.banrep.gov.co/estadisticas-economicas/faces/pages/Buscador.xhtml) and the daily key-rate chart from [Bank Al-Maghrib](https://www.bkam.ma/en). Newer national observations extend the policy histories. Argentina’s discontinued daily BIS series retains its final observation date. The US Federal Reserve target band and Bank of Canada overnight target are also fetched directly. The euro area and member-state displays identify the common authority. Daily series can be disseminated weekly, and a discontinued rate can have an older last observation. Rate changes are derived from the published history. For use of BIS statistics, credit the BIS and national source and observe the conditions on further dissemination. [BIS dataset](https://data.bis.org/topics/CBPOL) · [Terms of permitted use](https://data.bis.org/help/legal)
 
 ## Calculations and charts
 

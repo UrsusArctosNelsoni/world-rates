@@ -159,7 +159,7 @@ export function renderSecondary(ctx,path) {
 function connectionHealth(available, day, windowDays, checkedAt, discontinued=false) {
   if(available===false)return ['Down',day?'Refresh failed. Cached observations are shown.':'Refresh failed. Check the source or connection.'];
   if(!day)return ['Down','No validated observations are available.'];
-  if(discontinued)return ['Stale','Publisher discontinued this series.'];
+  if(discontinued)return ['Stale','Publisher discontinued this series. The nightly refresh still checks for newer observations.'];
   if(available!==true||!Number.isFinite(Date.parse(checkedAt)))return ['Down','No verified refresh time.'];
   if(Date.now()-Date.parse(checkedAt)>4*MS_DAY)return ['Stale','Last successful refresh was over four days ago. Check the preview rebuild.'];
   const age=Math.floor(Date.now()/MS_DAY)-Math.floor(Date.parse(day)/MS_DAY);

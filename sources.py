@@ -3,6 +3,7 @@ import calendar
 import csv
 import io
 import json
+from itertools import chain
 import math
 from collections import defaultdict
 from datetime import date, datetime
@@ -22,7 +23,8 @@ DE_SERIES = '+'.join(f'R{y:02}XX' for y in DE_TERMS)
 US = 'https://home.treasury.gov/api/rates/manifest.json'
 TREASURY_ARCHIVE = '/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-'
 CA = 'https://www.bankofcanada.ca/valet/observations/' + ','.join(CA_SERIES) + '/json?start_date=' + LONG_START.isoformat()
-JP = 'https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv'
+JP_ARCHIVE = 'https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv'
+JP = 'https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv'
 NO = 'https://data.norges-bank.no/api/data/GOVT_GENERIC_RATES/B..?format=csv&startPeriod=' + START.isoformat()
 SE_API = 'https://api.riksbank.se/swea/v1/Observations/'
 AU = 'https://www.rba.gov.au/statistics/tables/csv/f2-data.csv'
@@ -74,7 +76,7 @@ def metadata(market):
 
 def download(url):
     with urlopen(url, timeout=65) as response:
-        return response.read().decode('utf-8-sig')
+        return response.read().decode('cp932' if url == JP else 'utf-8-sig')
 
 def number(value):
     if value is None or value in ('', '-', '.', 'NA', 'N/A'):
@@ -202,6 +204,12 @@ def european_benchmark(code):
 def observations(market):
     if market == 'United States':
         return treasury_observations()
+    if market == 'Japan':
+        archive = read_japan(download(JP_ARCHIVE))
+        current = list(read_japan(download(JP)))
+        if not current:
+            raise ValueError('No dated rows in the current Japanese yield file')
+        return normalize(chain(archive, current), LONG_START)
     if market in oecd_yields.MARKETS:
         return oecd_yields.observations(market)
     if market == 'United Kingdom':

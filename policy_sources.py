@@ -8,6 +8,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from urllib.request import urlopen
+from http.client import HTTPException
+
+import policy_daily
 
 BIS_BULK = 'https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip'
 BIS_RIGHTS = 'https://data.bis.org/help/legal'
@@ -24,7 +27,7 @@ EURO_JOINED = {
 }
 DISPLAY_NAMES = {'Korea':'South Korea','Türkiye':'Turkey','Hong Kong SAR':'Hong Kong',
                  'Czechia':'Czech Republic'}
-SOURCE_ERRORS = (OSError, ValueError, KeyError, IndexError, csv.Error, zipfile.BadZipFile)
+SOURCE_ERRORS = (OSError, HTTPException, ValueError, KeyError, IndexError, csv.Error, zipfile.BadZipFile)
 
 def _download(url):
     with urlopen(url, timeout=45) as response:
@@ -134,14 +137,50 @@ def apply_published_decisions(series, today=None):
         entry['notice'] = 'Latest observation from the dated central bank decision. Earlier observations from BIS.'
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
+NATIONAL = {
+    'Colombia': ('Banco de la República', policy_daily.CO_URL, policy_daily.colombia),
+    'Morocco': ('Bank Al-Maghrib', policy_daily.MA_URL, policy_daily.morocco),
+}
+
+
+def extend_policy(history, observations, country):
+    """Append only newer national observations. Keep BIS history and verified change dates."""
+    name, url, _ = NATIONAL[country]
+    base = (history or {}).get('rows', [])
+    cutoff = base[-1][0] if base else ''
+    if history and history.get('available') and observations[-1][0] <= cutoff:
+        return history
+    if observations[-1][0] < cutoff:
+        return history
+    new_rows = [row for row in observations if row[0] > cutoff]
+    # Revalidate the last cached row when the national source supplies the same date.
+    if not new_rows:
+        base = base[:-1]
+        new_rows = [observations[-1]]
+    result = _series([*base, *new_rows], source=name, nationalSource=name,
+                     url=url, authority=country, kind='policy rate')
+    change = result['lastChange']
+    if change and change['date'] == new_rows[0][0] and base:
+        gap = date.fromisoformat(change['date']) - date.fromisoformat(base[-1][0])
+        if gap.days > 1:
+            result['lastChange'] = None  # Two separated quotes do not date a decision.
+    if not change and history and base and list(new_rows[-1][1:]) == list(base[-1][1:]):
+        result['lastChange'] = history.get('lastChange')
+    if base:
+        result['historySourceUrl'] = history.get('historySourceUrl', history.get('url'))
+    result['notice'] = 'Latest dated observation from the national central bank.'
+    return result
+
+
 def policy_snapshot(previous=None, download=_download, checks=None):
     """Refresh series independently; retain explicitly marked prior data during outages."""
     result = {name:dict(entry,available=False) for name,entry in (previous or {}).items()}
     checks = {} if checks is None else checks
     checks.update({name: False for name in ('BIS policy rates', 'United States direct', 'Canada direct')})
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(5) as pool:
         bulk = pool.submit(lambda:parse_bis(download(BIS_BULK)))
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
+        national = {country:pool.submit(download, spec[1]) for country,spec in NATIONAL.items()}
         try:
             result.update(bulk.result())
             checks["BIS policy rates"] = True
@@ -156,5 +195,17 @@ def policy_snapshot(previous=None, download=_download, checks=None):
             if series:
                 result[country]=series
                 checks[country+" direct"] = True
-    apply_published_decisions(result)
+        apply_published_decisions(result)
+        for country, future in national.items():
+            try:
+                observations = NATIONAL[country][2](future.result(), date.today())
+                result[country] = extend_policy(result.get(country), observations, country)
+                checks[country+" direct"] = True
+            except SOURCE_ERRORS as error:
+                checks[country+" direct"] = False
+                cached = (previous or {}).get(country, {})
+                recent = result.get(country, {}).get('rows', [])
+                if cached.get('rows') and (not recent or cached['rows'][-1][0] > recent[-1][0]):
+                    result[country] = dict(cached, available=False)
+                logging.warning('%s national policy source unavailable: %s', country, error)
     return result
