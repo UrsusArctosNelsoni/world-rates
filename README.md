@@ -6,10 +6,16 @@ The overview opens country curves and tenor histories. Country comparisons, dome
 
 ## Local build
 
-Use Python 3.9 or later. Run `python3 build_site.py` to refresh the observations and build `dist/`. The application and build require only Python's standard library and a modern browser. Serve `dist/` with a static HTTP server that falls back to `index.html` for application routes. Vercel reads the build command, output directory and rewrite from `vercel.json`. The preview branch is `feature/bond-observatory`.
+Use Python 3.9 or later. Run `python3 build_site.py` to refresh the observations and build `dist/`. The app runs in a modern browser. To refresh the IMF fiscal appendix from its PDF, install Poppler or run `python3 -m pip install -r requirements-structural.txt` in a virtual environment. A build without either reader can still serve the dated April 2026 fallback. Serve `dist/` with a static HTTP server that falls back to `index.html` for application routes. Vercel reads the build command, output directory and rewrite from `vercel.json`. The preview branch is `feature/bond-observatory`.
 
 Run `python3 -m unittest discover` to test the source adapters and outage behavior. The optional Playwright tests take desktop and mobile screenshots and exercise chart controls. Install Playwright and Chromium for that step. Use `python3 qa/capture.py --help` and `python3 qa/interactions.py --help` for the capture options. Keep reference screenshots outside the repository.
 
 ## Integration
 
 The modules under `web/` render the portal. The router loads yield, policy, geographic and credit JSON snapshots and passes the same data context to the global, drilldown and secondary page modules. `sources.py` and the individual provider modules retrieve benchmark observations; `policy_sources.py` handles central bank targets and `credit_sources.py` validates optional rights-cleared credit feeds. Reuse the adapters or the generated snapshots in the larger finance application. The app requires no Equity Terminal components.
+
+## Economic Environment
+
+Open **World Rates → Economic Environment**, select an economy, then choose Balance of payments, International investment position or Fragility indicators. Each chart has an observations table, source, unit, frequency and retrieval status. Country, indicator and frequency can be shared in the URL. Quarterly coverage varies by series.
+
+The existing Vercel build refreshes these feeds whenever it builds the app. To refresh just the new section locally, run `python3 economy_build.py`. The build writes an index plus one JSON file per country under `dist/economy/`. The terminal downloads the selected country's file on demand. The render module is `web/economy.js`; the build adapters are independent of the terminal UI.

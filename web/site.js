@@ -65,9 +65,22 @@ function slug(name) {
 }
 
 async function main() {
-  const [yields, rates, geography, credit, inventory] = await Promise.all([
+  const terminal=document.body.dataset.workspace==='rates';
+  const path=terminal ? new URLSearchParams(location.search).get('view') || '/' : location.pathname;
+  if(terminal && path.split('/')[1]==='economic-environment'){
+    const economy=await readData('economy/index',{countries:{}});
+    const names=Object.fromEntries(Object.entries(economy.countries).map(([key,entry])=>[key,entry.name]));
+    if(!Object.keys(names).length){
+      for(const name of await readData('inventory',[]))names[slug(name)]=name;
+    }
+    const {openWorkspace}=await import('./world-rates.js');
+    openWorkspace({app,names,economy});
+    return;
+  }
+  const [yields, rates, geography, credit, inventory, economy] = await Promise.all([
     readData('yields',{}), readData('policy',{}), readData('map',[]),
-    readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[])
+    readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[]),
+    path==='/connections/' ? readData('economy/index',{feeds:{}}) : null
   ]);
   const names = Object.fromEntries(inventory.map(name => [slug(name),name]));
   // Prefer the identifier used by the primary yield adapter when labels differ.
@@ -81,14 +94,13 @@ async function main() {
   function normalize(records) {
     return Object.fromEntries(Object.entries(records || {}).map(([key,value]) => [names[slug(key)] || key,value]));
   }
-  const ctx = {app,names,yields:normalize(yields),rates:normalize(rates),geography,
+  const ctx = {app,names,economy,yields:normalize(yields),rates:normalize(rates),geography,
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
   if (document.body.dataset.workspace === 'rates') {
     const {openWorkspace} = await import('./world-rates.js');
     openWorkspace(ctx);
     return;
   }
-  const path = location.pathname;
   const section = path.split('/').filter(Boolean)[0] || '';
   if (renderSecondary(ctx,path) || renderDetail(ctx,path) || renderGlobal(ctx,section)) return;
   app.replaceChildren();

@@ -50,3 +50,17 @@ A previously populated local build can reuse an adapter's dated cache. A clean d
 The policy table shows the observation date of the last target change and the next scheduled announcement. Euro-area members use the ECB calendar. The countdown compares the bank’s published date with the viewer’s local calendar date, including across daylight-saving transitions. The date stays marked Today through that calendar day.
 
 Each preview build checks the rolling calendars supported by `decision_calendars.py`. Other authorities, and sources that cannot be reached or parsed, use the source-linked published dates in `data/decision-calendars.json`. The date link’s tooltip shows when the schedule was checked. Extend the saved schedules when a bank publishes another calendar. A row with no future verified date shows Date unavailable.
+
+## Economic Environment
+
+Each build requests the providers directly without API keys. The source panel shows the check time, country coverage and failures. Annual and quarterly periods refer to the economic observations. A build date does not advance a source's observation date. If a feed fails, a build with an earlier output available retains its observations and flags the failure. A clean build can show missing data. An earlier published structural forecast is marked Stale and carries its edition.
+
+| Source | Coverage and transformations |
+| --- | --- |
+| [IMF Balance of Payments](https://data.imf.org/en/datasets/IMF.STA:BOP) and [International Investment Position](https://data.imf.org/en/datasets/IMF.STA:IIP) | Annual data from 2000 and a recent quarterly window. USD billions. BOP measures flows and IIP measures positions. Worksheet-style growth-seeking and yield-seeking flows and the financial account excluding reserve transactions have method notes. |
+| [World Development Indicators](https://databank.worldbank.org/source/world-development-indicators) | Annual GDP, current account/GDP, reserves/GDP, three-year average inflation and short-term external debt/reserves. The World Bank debt measure is a proxy for the course measure. Net IIP/GDP matches a year-end IMF position with GDP for the same calendar year. |
+| [IMF WEO](https://data.imf.org/en/datasets/IMF.RES:WEO) and [Fiscal Monitor](https://data.imf.org/en/datasets/IMF.FAD:FM) | WEO fiscal balance and gross debt stop at each series' last actual year. The adjusted primary balance is an IMF estimate. Gross financing needs and projected interest minus growth carry the forecast edition and horizon from the published fiscal appendix. |
+| [BIS credit gaps](https://data.bis.org/topics/CREDIT_GAPS) and [debt service ratios](https://data.bis.org/topics/DSR) | Quarterly private nonfinancial sector indicators. The DSR gap requires 80 consecutive reported quarters to calculate its trailing mean. |
+| [World Bank quarterly public sector debt](https://www.worldbank.org/en/programs/debt-statistics/qpsd) | Foreign-currency and nonresident-held shares require corresponding numerator and denominator for the same country, quarter and government sector. Coverage depends on reporting. |
+
+The country directory includes territories and the euro area. A country can have observations from only some providers. Missing pairs, withheld values and unreported periods stay empty. The course workbooks are reference material and are not distributed with the app.

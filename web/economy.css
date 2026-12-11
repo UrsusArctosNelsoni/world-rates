@@ -1,0 +1,36 @@
+.econ-workspace{color:var(--fg,#eef1f5);min-width:0}
+.econ-workspace .econ-sections,.econ-workspace .econ-frequency{display:flex;flex-wrap:wrap;gap:5px}
+.econ-workspace .econ-sections{padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid var(--line,#25303d)}
+#app .econ-sections button,#app .econ-frequency button{padding:6px 11px;font-size:12px}
+.econ-board{display:grid;grid-template-columns:minmax(250px,.83fr) minmax(0,1.7fr);gap:12px;align-items:start}
+.econ-panel,.econ-feeds{min-width:0;border:1px solid var(--line,#25303d);border-radius:10px;background:var(--card,#0d141e);padding:14px}
+#app .econ-panel h2{margin:0 0 13px;padding-bottom:10px;border-bottom:1px solid var(--line,#25303d)}
+.econ-indicators{display:grid;gap:1px}
+#app button.econ-indicator{width:100%;border:0;border-left:2px solid transparent;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left;padding:9px 8px;background:transparent}
+#app button.econ-indicator:hover{background:#172231}
+#app button.econ-indicator[aria-pressed=true]{background:#221e19;border-left-color:var(--accent,#ff9d00);color:#ffbd5d}
+.econ-series-name{overflow-wrap:anywhere}.econ-stat{text-align:right;display:grid;gap:2px;font-variant-numeric:tabular-nums}.econ-stat small,.econ-muted,.econ-method,.econ-figure figcaption{color:var(--muted,#a1acb9);font-size:12px}
+.econ-meta{display:flex;flex-wrap:wrap;gap:10px 25px;padding:12px 0;margin:4px 0}
+.econ-meta dt{font-size:11px;color:var(--muted,#a1acb9);text-transform:uppercase;letter-spacing:.04em}
+.econ-meta dd{margin:1px 0;color:var(--fg,#eef1f5);overflow-wrap:anywhere}
+.econ-meta dd a{color:#ffc266}
+.econ-warning,.econ-feed-notice{color:#ffc266}.econ-feed-notice{margin:0 0 12px;padding:8px 11px;border-left:2px solid var(--accent,#ff9d00);background:#211c15}
+.econ-detail .econ-warning,.econ-method,.econ-empty{margin:5px 0 10px}
+.econ-empty{color:var(--muted,#a1acb9);padding:8px 0}
+.econ-figure{margin:8px 0 14px}.econ-plot{position:relative;min-width:0;background:#0a1018;border-radius:5px}
+.econ-plot:focus-visible,.econ-workspace button:focus-visible,.econ-workspace summary:focus-visible{outline:2px solid var(--accent,#ff9d00);outline-offset:2px}
+.econ-plot svg{display:block;width:100%;height:245px;overflow:visible}
+.econ-plot svg text{fill:#a1acb9;font:11px Consolas,"Liberation Mono",monospace}
+.econ-gridline{stroke:#273342;stroke-width:1}.econ-zero{stroke:#59687a;stroke-dasharray:3 4}.econ-line{stroke:var(--accent,#ff9d00);stroke-width:2;fill:none;stroke-linejoin:round}.econ-point{fill:var(--accent,#ff9d00)}
+.econ-active-point{fill:#0b1018;stroke:var(--accent,#ff9d00);stroke-width:2}
+.econ-tooltip{position:absolute;pointer-events:none;background:#15202e;border:1px solid #455a70;border-radius:4px;padding:4px 8px;color:#f5f7f9;font-size:12px;white-space:nowrap}
+.econ-figure figcaption{margin-top:4px;font-variant-numeric:tabular-nums}
+.econ-workspace details{margin:8px 0 0;background:transparent;color:inherit}
+.econ-workspace summary{cursor:pointer;color:#dce2e9}
+.econ-scroll{max-height:275px;overflow:auto;margin-top:8px}
+.econ-scroll thead{position:sticky;top:0}
+.econ-scroll td:last-child,.econ-scroll th:last-child{text-align:right}
+.econ-feeds{margin-top:12px;background:var(--card,#0d141e)}
+.econ-feed-row{display:grid;grid-template-columns:minmax(125px,.65fr) auto minmax(0,1.6fr);align-items:baseline;gap:6px 15px;padding:7px 0;border-top:1px solid var(--line,#25303d)}
+.econ-feed-row:first-of-type{margin-top:10px}.econ-feed-row span:last-child:nth-child(4){grid-column:1/-1}
+@media(max-width:790px){.econ-board{grid-template-columns:1fr}.econ-indicators{max-height:270px;overflow:auto}.econ-panel,.econ-feeds{padding:11px}.econ-feed-row{grid-template-columns:1fr auto}.econ-feed-row .econ-muted{grid-column:1/-1}.econ-meta{gap:9px 15px}}

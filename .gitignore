@@ -5,3 +5,4 @@ preview.html
 screenshots/
 
 dist/
+.build-deps/

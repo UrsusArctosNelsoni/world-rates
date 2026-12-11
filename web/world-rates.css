@@ -53,3 +53,5 @@ body[data-workspace="rates"] select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.rate-tabs a{white-space:nowrap}

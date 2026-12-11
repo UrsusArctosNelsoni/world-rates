@@ -1,5 +1,5 @@
 {
-  "buildCommand": "python3 build_site.py",
+  "buildCommand": "PYTHONPATH=.build-deps python3 build_site.py",
   "outputDirectory": "dist",
   "rewrites": [
     {
@@ -22,5 +22,6 @@
       "source": "/((?!.*\\.).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "installCommand": "python3 -m pip install --disable-pip-version-check --target .build-deps -r requirements-structural.txt || echo 'PDF extraction will use Poppler or the dated IMF archive'"
 }

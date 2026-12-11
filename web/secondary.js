@@ -203,6 +203,14 @@ function connections(ctx) {
     if(kind==='ratings'&&ctx.credit.ratingsCoverage)health[1]+=' '+ctx.credit.ratingsCoverage;
     return [kind==='cds'?'Sovereign CDS':'Credit ratings',...status(health),safe(day||'—')];
   });
+  const economic=entries(ctx.economy?.feeds||{}).map(([feed,record])=>{
+    const archived=record.status==='archived';
+    const health=archived ? ['Stale',record.detail||'Dated reference edition.'] :
+      connectionHealth(record.status==='ok',record.checkedAt?.slice(0,10),0,record.checkedAt);
+    if(!archived && record.detail)health[1]=record.detail;
+    return [safe(record.label||feed),...status(health),String(record.countries||0)];
+  });
+  if(!economic.length)economic.push(['Economic Environment',...status(['Down','Economic source checks could not be loaded.']),'—']);
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
   const filters=[['All',total],['Needs attention',total-(counts.OK||0)],
     ...['OK','Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
@@ -212,6 +220,7 @@ function connections(ctx) {
   const checkedText=checked?checked.replace('T',' ').slice(0,19)+' UTC':'Unavailable';
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
+    '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data'],economic)+
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+
     '<h2>Policy provider checks</h2>'+table(['Connection','Status','Details'],checks)+
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
