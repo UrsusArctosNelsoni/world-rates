@@ -1,4 +1,5 @@
-import {dashboardViews,mountDashboards} from './econ-dashboards.js';
+import {globalEconomyView} from './rate-navigation.js';
+import {mountDashboards} from './econ-dashboards.js';
 import {mountStatement} from './economy-statement.js';
 // A country file is loaded on demand. Economic series can have distinct reporting lags.
 const sections = ['Balance of payments', 'International investment position', 'Fragility indicators'];
@@ -221,9 +222,15 @@ function emptyState(host, text) {
   host.replaceChildren(node('p',text,'econ-empty'));
 }
 
-export async function renderEconomy(ctx, slug) {
+export async function renderEconomy(ctx, slug, mode) {
   const app=ctx.app;
   const root=node('section',undefined,'econ-workspace');
+  if(globalEconomyView(mode)){
+    const host=node('section',undefined,'econ-dashboards');
+    root.append(host);app.replaceChildren(root);
+    mountDashboards(host,{node}).view(mode);
+    return;
+  }
   const country=ctx.names[slug] || slug;
   root.append(node('h1', country+' · Economic Environment'));
   const status=node('p','Loading economic indicators…','econ-muted');status.setAttribute('role','status');
@@ -237,7 +244,7 @@ export async function renderEconomy(ctx, slug) {
   } catch {
     if(!root.isConnected)return;
     status.textContent='Economic data is unavailable for '+country+'.';
-    status.append(' ',button('Retry',()=>renderEconomy(ctx,slug)));
+    status.append(' ',button('Retry',()=>renderEconomy(ctx,slug,mode)));
     countryUnavailable=true;
     payload={name:country,series:{},feeds:{}};
   }
@@ -252,13 +259,11 @@ export async function renderEconomy(ctx, slug) {
   if(!countryUnavailable)status.remove();
   const filters=node('div',undefined,'econ-sections');
   filters.setAttribute('role','group');filters.setAttribute('aria-label','Economic sections');
-  const views=node('div',undefined,'econ-sections');
-  views.setAttribute('role','group');views.setAttribute('aria-label','Economic view');
   const statement=node('section',undefined,'econ-panel statement');
   const charts=node('div');
   const compareHost=node('div',undefined,'statement-controls dashboard-compare');
   const dashboards=node('section',undefined,'econ-dashboards');
-  root.append(views,compareHost,statement,charts,dashboards);charts.append(filters);
+  root.append(compareHost,statement,charts,dashboards);charts.append(filters);
   const manager=mountDashboards(dashboards,{country:payload,slug,node});
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
@@ -266,7 +271,7 @@ export async function renderEconomy(ctx, slug) {
   const feedDown=Object.values(feeds).filter(f=>f?.status==='down');
   if(feedDown.length){
     const notice=node('p',feedDown.length+' source '+(feedDown.length===1?'feed is':'feeds are')+' unavailable. Previously retrieved observations are labeled below.','econ-feed-notice');
-    root.insertBefore(notice,views);
+    root.insertBefore(notice,compareHost);
   }
   indicatorDates(root,groups,all,feeds);
   feedInfo(root,feeds);
@@ -337,21 +342,16 @@ export async function renderEconomy(ctx, slug) {
   }
   for(const g of groups)filters.append(button(g,()=>{group=g;displayGroup();persist();}));
   displayGroup(true);
-  function setView(mode, save=true){
-    statement.hidden=mode!=='table';charts.hidden=mode!=='charts';
-    dashboards.hidden=mode==='table'||mode==='charts';
-    compareHost.hidden=!['table','waterfall','financing'].includes(mode);
-    manager.view(mode);
-    for(const control of views.children)control.setAttribute('aria-pressed',String(control.dataset.view===mode));
-    if(save){const u=new URL(location.href);u.searchParams.set('econView',mode);history.replaceState(history.state,'',u);}
-  }
-  for(const [mode,label] of [['table','Country table'],['charts','Indicator charts'],...dashboardViews]){
-    const control=button(label,()=>setView(mode));control.dataset.view=mode;views.append(control);
-  }
+  statement.hidden=mode!=='table';charts.hidden=mode!=='charts';
+  dashboards.hidden=mode==='table'||mode==='charts';
+  compareHost.hidden=mode==='charts';
+  manager.view(mode);
   mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,compareHost,onPeer:manager.peer,openChart(s,tableFreq){
-    group=s.group;setView('charts');displayGroup();selectSeries(s,s.points[tableFreq]?.length?tableFreq:s.points.annual.length?'annual':'quarterly');persist();
-    detail.scrollIntoView({block:'start'});detail.tabIndex=-1;detail.focus({preventScroll:true});
+    const target=new URL(location.href);
+    target.searchParams.set('econView','charts');
+    target.searchParams.set('econGroup',s.group);
+    target.searchParams.set('econIndicator',s.key);
+    target.searchParams.set('econFreq',s.points[tableFreq]?.length?tableFreq:s.points.annual.length?'annual':'quarterly');
+    location.href=target.href;
   }});
-  const mode=address.searchParams.get('econView') || (requestedIndicator?'charts':'table');
-  setView([...views.children].some(b=>b.dataset.view===mode)?mode:'table',false);
 }

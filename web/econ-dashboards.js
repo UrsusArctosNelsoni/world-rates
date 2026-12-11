@@ -79,7 +79,7 @@ export function mountDashboards(host,{country,slug,node}) {
     const request=++revision;
     host.replaceChildren();
     if(!buttons.has(view))return;
-    host.append(node('h2',buttons.get(view)));
+    host.append(node(country?'h2':'h1',buttons.get(view)));
     if(view==='financing'||view==='waterfall'){localCharts();return;}
     const out=node('div','Loading cross-country observations…');host.append(out);
     try{

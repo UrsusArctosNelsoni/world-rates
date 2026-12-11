@@ -1,3 +1,4 @@
+import {renderRateNavigation} from './rate-navigation.js';
 import {setupCurve, renderDetail} from './detail.js';
 import {countryCode, renderGlobal} from './global.js';
 import {renderSecondary} from './secondary.js';
@@ -5,12 +6,6 @@ import {renderSecondary} from './secondary.js';
 const root='/world-rates.html';
 const url=path=>path==='/'?root:root+'?view='+encodeURIComponent(path);
 const palette=['#ff9d00','#65b6fb','#a398ef','#57d5af'];
-const sections=[
-  ['Overview','/'],['Economic Environment','/economic-environment/'],['Markets','/markets/'],['Compare','/country-comparison/'],
-  ['Inversions','/inverted-yield-curves/'],['Spreads','/spread-historical-data/'],
-  ['Policy rates','/central-bank-rates/'],['Ratings','/world-credit-ratings/'],
-  ['Sovereign CDS','/sovereign-cds/'],['News','/latest-news/']
-];
 function link(label,path){
   const a=document.createElement('a');a.textContent=label;a.href=url(path);return a;
 }
@@ -64,39 +59,13 @@ function dashboard(ctx){
 export function openWorkspace(ctx){
   const path=new URLSearchParams(location.search).get('view')||'/';
   ctx.routeURL=url;ctx.curveColors=palette;
-  const nav=document.querySelector('.rate-tabs');
-  const parts=path.split('/').filter(Boolean);
-  const economic=parts[0]==='economic-environment';
-  const country=parts[1] || 'united-states';
-  for(const [label,target] of sections){
-    const isEconomic=target==='/economic-environment/';
-    const retainCountry=isEconomic && (economic || parts[0]==='country');
-    const a=link(label,retainCountry ? target+country+'/' : target);
-    if(target===path || (isEconomic && economic))a.setAttribute('aria-current','page');
-    nav.append(a);
-  }
-  document.querySelector('#feeds').href=url('/connections/');
-  const picker=document.querySelector('#market');picker.add(new Option('Select country…',''));
-  for(const [key,n] of Object.entries(ctx.names).sort((a,b)=>a[1].localeCompare(b[1]))){
-    const iso2=ctx.economy?.countries?.[key]?.iso2;
-    const label=iso2 ? Array.from(iso2,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' '+n : countryOption(n);
-    picker.add(new Option(label,key));
-  }
+  const {economic,country,mode,global}=renderRateNavigation(ctx,path,url,countryOption);
   if(economic){
-    picker.value=country;
-    picker.onchange=()=>{
-      if(!picker.value)return;
-      const u=new URL(location.href);
-      u.searchParams.set('view','/economic-environment/'+picker.value+'/');
-      location.href=u.href;
-    };
-    document.title=(ctx.names[country] || 'Country')+' · Economic Environment | Equity Terminal';
-    import('./economy.js').then(({renderEconomy})=>renderEconomy(ctx,country))
+    document.title=(global?'Economic Environment':(ctx.names[country] || 'Country')+' · Economic Environment')+' | Equity Terminal';
+    import('./economy.js').then(({renderEconomy})=>renderEconomy(ctx,country,mode))
       .catch(()=>{ctx.app.textContent='Economic Environment could not load. Reload to try again.';});
     return;
   }
-  if(path.startsWith('/country/'))picker.value=path.split('/')[2];
-  picker.onchange=()=>{if(picker.value)location.href=url('/country/'+picker.value+'/');};
   if(path==='/'){dashboard(ctx);flagLabels(ctx.app);return;}
   const route=path==='/markets/'?'':path.split('/').filter(Boolean)[0];
   function keepWorkspace(node){

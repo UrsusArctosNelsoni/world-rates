@@ -1,25 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico?v=pixel-atlas" sizes="16x16 32x32 48x48 64x64" type="image/x-icon">
-<title>World Rates | Equity Terminal</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/detail.css"><link rel="stylesheet" href="/secondary.css"><link rel="stylesheet" href="/world-rates.css"><link rel="stylesheet" href="/economy.css"><style>
-.country-strip {
-  padding: 10px max(14px, calc((100% - 1732px) / 2));
-  background: #0b1018;
-  border-bottom: 1px solid var(--line);
-}
-.country-strip select {
-  width: min(326px, 100%);
-  height: 39px;
-  padding-inline: 12px;
-  background-color: #04070b;
-  border: 1px solid #344255;
-  border-radius: 5px;
-  color: var(--fg);
-}
-</style></head>
+<title>World Rates | Equity Terminal</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/detail.css"><link rel="stylesheet" href="/secondary.css"><link rel="stylesheet" href="/world-rates.css"><link rel="stylesheet" href="/economy.css"></head>
 <body data-workspace="rates"><header class="terminal-head"><strong>EQUITY <em>TERMINAL</em></strong><div><a href="/">Classic bonds UI ↗</a></div></header>
 <div class="workspace-strip"><a class="workspace-name" href="/world-rates.html">WORLD RATES</a><a id="feeds">Data connections</a></div>
-<div class="country-strip"><select id="market" aria-label="Select a country"></select></div>
 <nav class="rate-tabs" aria-label="World Rates sections"></nav>
+<nav class="rate-subnav" aria-label="Section pages" hidden></nav>
+<div class="country-strip" hidden><label for="market">Country</label><select id="market" aria-label="Select a country"></select></div>
 <main id="app" aria-live="polite">Loading market observations…</main>
 <script type="module" src="/site.js"></script></body></html>

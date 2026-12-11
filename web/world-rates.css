@@ -55,3 +55,14 @@ body[data-workspace="rates"] select:focus-visible {
 }
 
 .rate-tabs a{white-space:nowrap}
+.rate-subnav{position:static;box-shadow:none}
+.rate-subnav[hidden],.country-strip[hidden]{display:none}
+.rate-subnav,.country-strip{padding:8px max(14px,calc((100% - 1732px)/2));border-bottom:1px solid var(--line);background:var(--card)}
+.rate-subnav:not([hidden]),.country-strip:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px}
+.rate-subnav>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 4px}
+.scope-label,.country-strip label{color:var(--muted);font-size:11px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;margin-right:4px}
+.rate-subnav a{font-size:13px;color:#c7d0da;padding:5px 8px;border-radius:4px}
+.rate-subnav a:is(:hover,:focus-visible),.rate-subnav a[aria-current]{color:#ffc266;background:#28231c}
+.country-strip select{width:min(300px,100%);height:35px;background-color:#0b1018}
+#feeds[aria-current]{color:var(--accent)}
+@media(max-width:720px){.rate-subnav:not([hidden]){display:grid;gap:6px}.rate-subnav>div{align-items:center}.rate-tabs a{padding-inline:9px}.country-strip select{flex:1;min-width:0}.rate-subnav a{padding:4px 6px}}
