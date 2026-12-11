@@ -309,8 +309,8 @@ export async function renderEconomy(ctx, slug) {
   for(const [mode,label] of [['table','Country table'],['charts','Indicator charts']]){
     const control=button(label,()=>setView(mode));control.dataset.view=mode;views.append(control);
   }
-  mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,openChart(s){
-    group=s.group;setView('charts');displayGroup();selectSeries(s,s.points.annual.length?'annual':'quarterly');persist();
+  mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,openChart(s,tableFreq){
+    group=s.group;setView('charts');displayGroup();selectSeries(s,s.points[tableFreq]?.length?tableFreq:s.points.annual.length?'annual':'quarterly');persist();
     detail.scrollIntoView({block:'start'});detail.tabIndex=-1;detail.focus({preventScroll:true});
   }});
   setView((address.searchParams.get('econView') || (requestedIndicator?'charts':'table'))==='charts'?'charts':'table',false);
