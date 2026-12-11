@@ -1,3 +1,5 @@
+import {countryCode} from './global.js';
+
 const metrics = {
   ca_gdp: 'Current account balance / GDP',
   niip_gdp: 'Net international investment position / GDP'
@@ -97,18 +99,28 @@ export function renderScatter(host, {world, slug}) {
         ') · 10-year yield ' + format.format(d.y) + '% (' + [d.date,d.freq,d.source].filter(Boolean).join(', ') + ')';
       let active;
       function highlight(point, d) {
-        if (active) active.setAttribute('r',active.dataset.current === 'true' ? '6' : '4.5');
+        if (active) active.classList.remove('highlighted');
         active = point;
-        point.setAttribute('r','7');
+        point.classList.add('highlighted');
         status.textContent = describe(d);
       }
       const dots = data.slice().sort((a,b) => Number(a.id === slug) - Number(b.id === slug));
       for (const d of dots) {
         const current = d.id === slug;
-        const point = svg('circle',{cx:px(d.x),cy:py(d.y),r:current?6:4.5,
-          fill:current?'#ffab35':'#69b9de',stroke:'#162434','stroke-width':1,tabindex:'0',
-          'data-current':current,role:'img','aria-label':describe(d)});
-        point.append(svg('title',{},describe(d)));
+        const point = svg('g',{transform:`translate(${px(d.x)} ${py(d.y)})`,
+          class:'country-marker',tabindex:'0','data-current':current,role:'img','aria-label':describe(d)});
+        point.append(svg('title',{},describe(d)),svg('circle',{r:6.4,class:'marker-rim'}));
+        const code=countryCode(d.name);
+        if(code){
+          // Share the atlas used by the market tables. Center a circular crop of its 16 × 12 tile.
+          const holder=svg('foreignObject',{x:-6,y:-6,width:12,height:12,'aria-hidden':'true'});
+          const flag=el('span');
+          flag.className='flag flag-'+code;
+          holder.append(flag);point.append(holder);
+        }else{
+          const initials=d.name.split(/\s+/).map(part=>part[0]).join('').slice(0,2);
+          point.append(svg('text',{'text-anchor':'middle',y:2.2,'font-size':6.5},initials));
+        }
         for (const event of ['focus','pointerenter','click']) point.addEventListener(event,() => highlight(point,d));
         chart.append(point);
         if (current) highlight(point,d);

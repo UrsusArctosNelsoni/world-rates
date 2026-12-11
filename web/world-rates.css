@@ -67,9 +67,16 @@ body[data-workspace="rates"] select:focus-visible {
 #feeds[aria-current]{color:var(--accent)}
 @media(max-width:720px){.rate-subnav:not([hidden]){display:grid;gap:6px}.rate-subnav>div{align-items:center}.rate-tabs a{padding-inline:9px}.country-strip select{flex:1;min-width:0}.rate-subnav a{padding:4px 6px}}
 
-#app button.field-help,#app .statement-scroll th button.field-help{display:inline-grid;place-items:center;position:relative;vertical-align:middle;flex:0 0 auto;padding:0;margin-inline-start:4px;width:17px;height:17px;min-width:0;border:0;border-radius:50%;background:#ffac20;color:#171007;font:700 12px/1 Arial,"Liberation Sans",sans-serif;cursor:help;text-align:center}
+#app button.field-help,#app .statement-scroll th button.field-help{display:inline-grid;place-items:center;position:relative;vertical-align:middle;flex:0 0 auto;padding:0;margin-inline-start:4px;width:1.2em;height:1.2em;min-width:0;border:1px solid #87765b;border-radius:50%;background:transparent;color:#d8c7a9;font:500 min(.8em,10px)/1 Arial,"Liberation Sans",sans-serif;cursor:help;text-align:center}
 #app button.field-help::after{content:"";position:absolute;inset:-4px;border-radius:50%}
 #app button.field-help:focus-visible{outline:2px solid #ffe0a6;outline-offset:2px}
 .field-explanation{position:fixed;z-index:2000;width:min(365px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:12px 14px;background:#0d141d;color:#eef2f6;border:1px solid #384758;border-radius:7px;box-shadow:0 5px 20px #0008;font:13px/1.5 system-ui,"DejaVu Sans",sans-serif;overflow-wrap:anywhere}
 .field-explanation strong{display:block;color:#ffaf38;font:700 12px/1.45 Consolas,"Liberation Mono",monospace;text-transform:uppercase;letter-spacing:.03em}
 .field-explanation p{margin:7px 0 0}
+
+
+.country-marker{cursor:pointer;outline:none}
+.country-marker .marker-rim{fill:#263241;stroke:#8695a5;stroke-width:.5}
+.country-marker .flag{display:block;width:12px;height:12px;margin:0;border-radius:50%;background-position-x:-2px}
+.country-marker foreignObject,.country-marker text{pointer-events:none}
+.country-marker:is(.highlighted,:focus-visible,[data-current="true"]) .marker-rim{stroke:#ffbd67;stroke-width:1.5}
