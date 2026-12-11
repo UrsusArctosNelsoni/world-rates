@@ -70,13 +70,13 @@ export function renderHeatmap(host,{world,slug}) {
   const target=e=>e.target.closest?.('td[data-info]');
   scroll.onpointerover=e=>{const c=target(e);if(c && c!==active)show(c);};
   scroll.onpointerout=e=>{const c=target(e);if(c && c!==document.activeElement && !c.contains(e.relatedTarget))close();};
-  scroll.onfocusin=e=>{
+  scroll.addEventListener('focusin',e=>{
     const c=target(e);
     if(!c)return;
     show(c);
     requestAnimationFrame(()=>{if(c.isConnected && document.activeElement===c)show(c);});
-  };
-  scroll.onfocusout=close;scroll.onscroll=()=>{
+  });
+  scroll.addEventListener('focusout',close);scroll.onscroll=()=>{
     if (active && active===document.activeElement) {
       show(active);return;
     }
