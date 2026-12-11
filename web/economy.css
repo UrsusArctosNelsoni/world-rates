@@ -1,0 +1,70 @@
+.econ-workspace{color:var(--fg,#eef1f5);min-width:0}
+.econ-workspace .econ-sections,.econ-workspace .econ-frequency{display:flex;flex-wrap:wrap;gap:5px}
+.econ-workspace .econ-sections{padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid var(--line,#25303d)}
+#app .econ-sections button,#app .econ-frequency button{padding:6px 11px;font-size:12px}
+.econ-board{display:grid;grid-template-columns:minmax(250px,.83fr) minmax(0,1.7fr);gap:12px;align-items:start}
+.econ-panel,.econ-feeds{min-width:0;border:1px solid var(--line,#25303d);border-radius:10px;background:var(--card,#0d141e);padding:14px}
+#app .econ-panel h2{margin:0 0 13px;padding-bottom:10px;border-bottom:1px solid var(--line,#25303d)}
+.econ-indicators{display:grid;gap:1px}
+#app button.econ-indicator{width:100%;border:0;border-left:2px solid transparent;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left;padding:9px 8px;background:transparent}
+#app button.econ-indicator:hover{background:#172231}
+#app button.econ-indicator[aria-pressed=true]{background:#221e19;border-left-color:var(--accent,#ff9d00);color:#ffbd5d}
+.econ-series-name{overflow-wrap:anywhere}.econ-stat{text-align:right;display:grid;gap:2px;font-variant-numeric:tabular-nums}.econ-stat small,.econ-muted,.econ-method,.econ-figure figcaption{color:var(--muted,#a1acb9);font-size:12px}
+.econ-meta{display:flex;flex-wrap:wrap;gap:10px 25px;padding:12px 0;margin:4px 0}
+.econ-meta dt{font-size:11px;color:var(--muted,#a1acb9);text-transform:uppercase;letter-spacing:.04em}
+.econ-meta dd{margin:1px 0;color:var(--fg,#eef1f5);overflow-wrap:anywhere}
+.econ-meta dd a{color:#ffc266}
+.econ-warning,.econ-feed-notice{color:#ffc266}.econ-feed-notice{margin:0 0 12px;padding:8px 11px;border-left:2px solid var(--accent,#ff9d00);background:#211c15}
+.econ-detail .econ-warning,.econ-method,.econ-empty{margin:5px 0 10px}
+.econ-empty{color:var(--muted,#a1acb9);padding:8px 0}
+.econ-figure{margin:8px 0 14px}.econ-plot{position:relative;min-width:0;background:#0a1018;border-radius:5px}
+.econ-plot:focus-visible,.econ-workspace button:focus-visible,.econ-workspace summary:focus-visible{outline:2px solid var(--accent,#ff9d00);outline-offset:2px}
+.econ-plot svg{display:block;width:100%;height:245px;overflow:visible}
+.econ-plot svg text{fill:#a1acb9;font:11px Consolas,"Liberation Mono",monospace}
+.econ-gridline{stroke:#273342;stroke-width:1}.econ-zero{stroke:#59687a;stroke-dasharray:3 4}.econ-line{stroke:var(--accent,#ff9d00);stroke-width:2;fill:none;stroke-linejoin:round}.econ-point{fill:var(--accent,#ff9d00)}
+.econ-active-point{fill:#0b1018;stroke:var(--accent,#ff9d00);stroke-width:2}
+.econ-tooltip{position:absolute;pointer-events:none;background:#15202e;border:1px solid #455a70;border-radius:4px;padding:4px 8px;color:#f5f7f9;font-size:12px;white-space:nowrap}
+.econ-figure figcaption{margin-top:4px;font-variant-numeric:tabular-nums}
+.econ-workspace details{margin:8px 0 0;background:transparent;color:inherit}
+.econ-workspace summary{cursor:pointer;color:#dce2e9}
+.econ-scroll{max-height:275px;overflow:auto;margin-top:8px}
+.econ-scroll thead{position:sticky;top:0}
+.econ-scroll td:last-child,.econ-scroll th:last-child{text-align:right}
+.econ-feeds{margin-top:12px;background:var(--card,#0d141e)}
+.econ-feed-row{display:grid;grid-template-columns:minmax(125px,.65fr) auto minmax(0,1.6fr);align-items:baseline;gap:6px 15px;padding:7px 0;border-top:1px solid var(--line,#25303d)}
+.econ-feed-row:first-of-type{margin-top:10px}.econ-feed-row span:last-child:nth-child(4){grid-column:1/-1}
+@media(max-width:790px){.econ-board{grid-template-columns:1fr}.econ-indicators{max-height:270px;overflow:auto}.econ-panel,.econ-feeds{padding:11px}.econ-feed-row{grid-template-columns:1fr auto}.econ-feed-row .econ-muted{grid-column:1/-1}.econ-meta{gap:9px 15px}}
+.statement-controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px 18px}.statement-controls label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.statement-controls select{max-width:100%;min-width:7em}
+.statement-legend{font-size:12px;color:var(--muted);margin:12px 0}.statement .favorable{color:#4adaab}.statement .adverse{color:#ff858d}.statement .neutral{color:#aab5c4}
+.statement-scroll{max-height:70vh;overflow:auto;position:relative;isolation:isolate}.statement-scroll table{width:100%;border-spacing:0;border-collapse:separate}
+#app .statement-scroll :is(th,td){text-align:right;white-space:nowrap;min-width:6.4rem;vertical-align:middle;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.statement-scroll thead{position:sticky;top:0;z-index:3}.statement-scroll thead th{background:#17212e;color:#dce4ee}
+#app .statement-scroll th:first-child:is([scope=row],[rowspan]){position:sticky;left:0;z-index:1;text-align:left;min-width:clamp(8rem,20vw,16rem);max-width:16rem;white-space:normal;background:#101923;border-right:1px solid var(--line)}
+#app .statement-scroll th button{text-align:left;color:var(--accent);padding:0;font:inherit;white-space:normal}
+.statement-scroll small{display:block;font-size:11px;color:var(--muted);font-weight:normal}.statement-scroll .statement-group{background:#18212b;color:#cbd5e0}
+#app .statement-scroll th.statement-group{text-align:left}.statement-scroll tbody tr:hover td{background:#151e29}
+#app .statement-scroll table{font-family:Consolas,"Liberation Mono",monospace}
+.account-line,.account-unit{padding-inline-start:calc(1rem * var(--depth));}
+.account-line{display:flex;align-items:baseline;gap:.35rem}
+.account-line button[aria-expanded]::before{content:'▸';display:inline-block;width:1em;color:#dce5f0}
+.account-line button[aria-expanded=true]::before{content:'▾'}
+#app .account-line .account-chart{font-size:.9em;color:#bdc7d4;flex-shrink:0}
+.statement .review-key{background:#681f30;color:#fff0f2;padding:2px 5px;border-radius:3px}
+#app .statement-scroll td.review-cell{background:#651e2c;color:#fff2f4;box-shadow:inset 3px 0 #f16b7d;cursor:help}
+.statement-scroll .review-cell .review-marker{color:#ffe6eb;font-weight:bold}
+.statement-scroll .review-cell .adverse{color:#ffa9b4}
+.review-cell:focus-visible{outline:2px solid #ffbbca;outline-offset:-2px}
+.review-tooltip{position:fixed;z-index:20;width:min(330px,calc(100vw - 16px));padding:12px;background:#26121a;color:#ffedf1;border:1px solid #d17988;border-radius:5px;box-shadow:0 4px 16px #0008;font:13px/1.48 Consolas,"Liberation Mono",monospace}
+
+#app table.indicator-dates{font-family:Consolas,"Liberation Mono",monospace}.indicator-dates th[scope=row]{text-align:left;white-space:normal}.indicator-dates th[scope=rowgroup]{text-align:left;color:var(--accent)}
+
+.dashboard-compare{margin-bottom:12px}.dashboard-compare[hidden],.econ-dashboards[hidden]{display:none}
+.dashboard-compare p{margin:0}.econ-dashboards .statement-controls{margin-bottom:8px}
+.dashboard-panel{min-width:0;margin:0 0 12px;padding:14px;border:1px solid var(--line);background:var(--card);border-radius:8px}
+#app .dashboard-panel h3{margin:0 0 8px;color:var(--fg);font:600 15px/1.4 Consolas,"Liberation Mono",monospace}
+.dashboard-scroll{max-width:100%;overflow:auto}.econ-dashboards svg text,#app .econ-dashboards table{font-family:Consolas,"Liberation Mono",monospace}
+.econ-dashboards .dashboard-panel p{margin:6px 0 9px}
+
+.econ-dashboards label,.econ-dashboards select,.econ-dashboards input{box-sizing:border-box;min-width:0;max-width:100%}
+.econ-dashboards .dashboard-panel>label{display:grid;gap:.25rem;width:fit-content}
+.econ-dashboards svg text:not([fill]){fill:#b4c1d0}

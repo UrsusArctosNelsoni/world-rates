@@ -1,0 +1,164 @@
+"""Exercise the rebuilt app's representative read-only controls and save evidence."""
+import argparse
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from capture import serve_local
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dist', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--chromium')
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    root = args.dist.resolve()
+    origin = 'http://preview.test'
+    results = []
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=args.chromium)
+        page = browser.new_page(viewport={'width': 1440, 'height': 950})
+        page.set_default_timeout(7000)
+        page.route(origin + '/**', lambda r: serve_local(r, root))
+
+        def visit(path):
+            page.goto(origin + path, wait_until='networkidle')
+            page.locator('h1').wait_for()
+
+        def verify(label, action):
+            try:
+                evidence = action()
+                filename = f'state-{len(results):02d}.jpg'
+                page.screenshot(path=args.out / filename, type='jpeg', quality=78)
+                results.append(dict(control=label, evidence=evidence, screenshot=filename, path=page.url))
+            except Exception as exc:
+                results.append(dict(control=label, error=str(exc), path=page.url))
+
+        visit('/')
+        def zoom():
+            layer = page.locator('.map-layer')
+            before = layer.get_attribute('transform')
+            page.get_by_role('button', name='Zoom in').click()
+            after = layer.get_attribute('transform')
+            assert before != after
+            return after
+        verify('World map zoom', zoom)
+
+        def map_tip():
+            item = page.locator('a[data-map-label^="Canada"]').first
+            item.focus()
+            tip = page.locator('.chart-tip')
+            assert tip.is_visible() and 'Canada' in tip.inner_text()
+            return tip.inner_text()
+        verify('Map country tooltip', map_tip)
+
+        def chart_menu():
+            page.get_by_role('button', name='Chart context menu').first.click()
+            assert page.get_by_role('button', name='Download SVG vector image').is_visible()
+            return 'Chart export menu opened'
+        verify('World map menu', chart_menu)
+        page.keyboard.press('Escape')
+
+        def sort():
+            header = page.locator('table thead button[data-sort="0"]').first
+            header.click()
+            first = page.locator('table tbody tr').first.inner_text()
+            header.click()
+            second = page.locator('table tbody tr').first.inner_text()
+            assert first != second
+            return [first, second]
+        verify('Country sort reverses row order', sort)
+
+        visit('/country/united-states/')
+        def legend():
+            chart = page.locator('.detail-chart').first
+            overlay = chart.get_by_role('button', name='1M ago', exact=True)
+            count = chart.locator('.dc-plot path').count()
+            overlay.click()
+            assert overlay.get_attribute('aria-pressed') == 'false'
+            lines = chart.locator('.dc-plot path').count()
+            assert lines == count - 1
+            return [count, lines]
+        verify('Country curve legend hides series', legend)
+
+        def plot_tip():
+            chart = page.locator('.dc-plot').first
+            chart.focus()
+            page.keyboard.press('ArrowRight')
+            tip = chart.get_by_role('tooltip')
+            assert tip.is_visible()
+            text = tip.inner_text()
+            assert '%' in text
+            return text
+        verify('Maturity observation tooltip', plot_tip)
+
+        visit('/bond-historical-data/united-states/10-years/')
+        def ranges():
+            page.locator('.dc-ranges').get_by_role('button', name='All', exact=True).click()
+            first = page.get_by_label('From', exact=True).first
+            all_start = first.input_value()
+            page.locator('.dc-ranges').get_by_role('button', name='1m', exact=True).click()
+            month_start = first.input_value()
+            assert month_start > all_start
+            return [all_start, month_start]
+        verify('Preset changes displayed date range', ranges)
+
+        def custom():
+            start = page.get_by_label('From', exact=True).first
+            end = page.get_by_label('To', exact=True).first
+            chosen = date.fromisoformat(end.input_value()) - timedelta(days=12)
+            start.fill(chosen.isoformat())
+            start.press('Enter')
+            assert start.input_value() == chosen.isoformat()
+            note = page.locator('.dc-chart-note').first.inner_text()
+            assert 'observations' in note
+            return note
+        verify('Custom date window', custom)
+
+        def drag():
+            slider = page.get_by_role('slider', name='Navigator start')
+            first = page.get_by_label('From', exact=True).first
+            before = first.input_value()
+            slider.focus()
+            slider.press('ArrowLeft')
+            after = first.input_value()
+            assert before != after
+            return [before, after]
+        verify('Date navigator changes selected interval', drag)
+
+        visit('/world-credit-ratings/')
+        def agency():
+            page.get_by_role('button', name='Fitch', exact=True).first.click()
+            title = page.locator('[data-map-title]').inner_text()
+            assert 'Fitch' in title
+            return title
+        verify('Ratings agency switch', agency)
+
+        page.set_viewport_size({'width':390, 'height':844})
+        visit('/')
+        def mobile():
+            menu = page.locator('#menu')
+            menu.click()
+            assert menu.get_attribute('aria-expanded') == 'true'
+            assert page.locator('#nav').is_visible()
+            return page.locator('#nav').inner_text()
+        verify('Mobile header menu', mobile)
+        page.keyboard.press('Escape')
+        if page.locator('#menu').get_attribute('aria-expanded') != 'false':
+            results.append(dict(control='Mobile menu dismissal', error='Escape did not close menu'))
+        browser.close()
+
+    (args.out/'interactions.json').write_text(json.dumps(results, indent=2))
+    failures = [r for r in results if 'error' in r]
+    print(f'{len(results)} interaction checks; {len(failures)} failed')
+    for result in failures:
+        print(result['control'], result['error'])
+    return bool(failures)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
