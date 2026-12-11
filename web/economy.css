@@ -34,3 +34,13 @@
 .econ-feed-row{display:grid;grid-template-columns:minmax(125px,.65fr) auto minmax(0,1.6fr);align-items:baseline;gap:6px 15px;padding:7px 0;border-top:1px solid var(--line,#25303d)}
 .econ-feed-row:first-of-type{margin-top:10px}.econ-feed-row span:last-child:nth-child(4){grid-column:1/-1}
 @media(max-width:790px){.econ-board{grid-template-columns:1fr}.econ-indicators{max-height:270px;overflow:auto}.econ-panel,.econ-feeds{padding:11px}.econ-feed-row{grid-template-columns:1fr auto}.econ-feed-row .econ-muted{grid-column:1/-1}.econ-meta{gap:9px 15px}}
+.statement-controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px 18px}.statement-controls label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.statement-controls select{max-width:100%;min-width:7em}
+.statement-legend{font-size:12px;color:var(--muted);margin:12px 0}.statement .favorable{color:#4adaab}.statement .adverse{color:#ff858d}.statement .neutral{color:#aab5c4}
+.statement-scroll{max-height:70vh;overflow:auto;position:relative;isolation:isolate}.statement-scroll table{width:100%;border-spacing:0;border-collapse:separate}
+#app .statement-scroll :is(th,td){text-align:right;white-space:nowrap;min-width:6.4rem;vertical-align:middle;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.statement-scroll thead{position:sticky;top:0;z-index:3}.statement-scroll thead th{background:#17212e;color:#dce4ee}
+#app .statement-scroll th:first-child:is([scope=row],[rowspan]){position:sticky;left:0;z-index:1;text-align:left;min-width:clamp(8rem,20vw,16rem);max-width:16rem;white-space:normal;background:#101923;border-right:1px solid var(--line)}
+#app .statement-scroll th button{text-align:left;color:var(--accent);padding:0;font:inherit;white-space:normal}
+.statement-scroll small{display:block;font-size:11px;color:var(--muted);font-weight:normal}.statement-scroll .statement-group{background:#18212b;color:#cbd5e0}
+#app .statement-scroll th.statement-group{text-align:left}.statement-scroll tbody tr:hover td{background:#151e29}
+#app .statement-scroll table{font-family:Consolas,"Liberation Mono",monospace}

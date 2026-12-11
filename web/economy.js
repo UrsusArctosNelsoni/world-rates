@@ -1,3 +1,4 @@
+import {mountStatement} from './economy-statement.js';
 // A country file is loaded on demand. Economic series can have distinct reporting lags.
 const sections = ['Balance of payments', 'International investment position', 'Fragility indicators'];
 const formatter = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
@@ -219,14 +220,18 @@ export async function renderEconomy(ctx, slug) {
   status.remove();
   const filters=node('div',undefined,'econ-sections');
   filters.setAttribute('role','group');filters.setAttribute('aria-label','Economic sections');
-  root.append(filters);
+  const views=node('div',undefined,'econ-sections');
+  views.setAttribute('role','group');views.setAttribute('aria-label','Economic view');
+  const statement=node('section',undefined,'econ-panel statement');
+  const charts=node('div');
+  root.append(views,statement,charts);charts.append(filters);
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
-  grid.append(list,detail);root.append(grid);
+  grid.append(list,detail);charts.append(grid);
   const feedDown=Object.values(feeds).filter(f=>f?.status==='down');
   if(feedDown.length){
     const notice=node('p',feedDown.length+' source '+(feedDown.length===1?'feed is':'feeds are')+' unavailable. Previously retrieved observations are labeled below.','econ-feed-notice');
-    root.insertBefore(notice,filters);
+    root.insertBefore(notice,views);
   }
   feedInfo(root,feeds);
   function persist(){
@@ -296,4 +301,17 @@ export async function renderEconomy(ctx, slug) {
   }
   for(const g of groups)filters.append(button(g,()=>{group=g;displayGroup();persist();}));
   displayGroup(true);
+  function setView(mode, save=true){
+    statement.hidden=mode!=='table';charts.hidden=mode!=='charts';
+    for(const control of views.children)control.setAttribute('aria-pressed',String(control.dataset.view===mode));
+    if(save){const u=new URL(location.href);u.searchParams.set('econView',mode);history.replaceState(history.state,'',u);}
+  }
+  for(const [mode,label] of [['table','Country table'],['charts','Indicator charts']]){
+    const control=button(label,()=>setView(mode));control.dataset.view=mode;views.append(control);
+  }
+  mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,openChart(s){
+    group=s.group;setView('charts');displayGroup();selectSeries(s,s.points.annual.length?'annual':'quarterly');persist();
+    detail.scrollIntoView({block:'start'});detail.tabIndex=-1;detail.focus({preventScroll:true});
+  }});
+  setView((address.searchParams.get('econView') || (requestedIndicator?'charts':'table'))==='charts'?'charts':'table',false);
 }
