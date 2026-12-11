@@ -1,3 +1,4 @@
+import {accountOutline,reviewReason} from './economy-accounts.js';
 // Stocks and ratios available only quarterly use the reported fourth quarter.
 const yearEnd = new Set(['credit_gap', 'dsr_gap', 'fx_debt_share', 'nonresident_debt_share']);
 const signals = {
@@ -37,6 +38,8 @@ export function yearChange(key, current, previous) {
 }
 
 export function mountStatement(root, {names, slug, rows, feeds, openChart, node}) {
+  const primary=Object.fromEntries(rows.map(s=>[s.key,s]));
+  const expanded=new Set();
   const params = new URL(location.href).searchParams;
   const controls = node('div', undefined, 'statement-controls');
   const selector = node('select'), end = node('select'), section = node('select');
@@ -59,12 +62,42 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
     node('span','red · rising pressure','adverse'), ' / gray · context-dependent or unchanged. Arrows show direction.');
   const methodology = node('details');
   methodology.append(node('summary','How to read the signals'),node('p','Read each color as a change in a specific exposure. For example, a narrowing current-account deficit reduces the external financing gap, even if weaker domestic demand caused it. Changes between two surpluses, imports, or inflation readings need more context and use gray. Compare ratios to account for country size. Quarterly-only debt and credit ratios show Q4; a dash means the period is missing.'));
+  legend.append(' ',node('span','! Deep red · review threshold','review-key'));
+  const methodologyNote=node('p','Review screens apply the same reference levels across countries. A three-year current-account average below −4% of GDP or a net investment position below −35% of GDP uses European Commission scoreboard reference levels. Short-term external debt above 100% of reserves uses a World Bank original-maturity proxy. Hover, focus, or tap a marked cell for its figures.');
+  const source=node('a','European Commission scoreboard');source.href='https://economy-finance.ec.europa.eu/economic-governance-framework/macroeconomic-imbalance-procedure/scoreboard_en';
+  methodologyNote.append(' ',source);methodology.append(methodologyNote);
+  const tooltip=node('div',undefined,'review-tooltip');tooltip.id='economic-review-reason';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;
+  let activeCell,leaveTimer;
+  function onEscape(e){if(e.key==='Escape')closeTip();}
+  function outside(e){if(!activeCell?.contains(e.target) && !tooltip.contains(e.target))closeTip();}
+  function closeTip(){
+    clearTimeout(leaveTimer);activeCell?.removeAttribute('aria-describedby');activeCell=null;tooltip.hidden=true;
+    window.removeEventListener('scroll',positionTip,true);window.removeEventListener('resize',positionTip);
+    document.removeEventListener('keydown',onEscape);document.removeEventListener('pointerdown',outside,true);
+  }
+  function positionTip(){
+    if(!activeCell)return;
+    const rect=activeCell.getBoundingClientRect(), box=tooltip.getBoundingClientRect();
+    const clip=scroller.getBoundingClientRect();
+    if(rect.bottom<=Math.max(0,clip.top) || rect.top>=Math.min(innerHeight,clip.bottom) ||
+       rect.right<=Math.max(0,clip.left) || rect.left>=Math.min(innerWidth,clip.right)){closeTip();return;}
+    tooltip.style.left=Math.max(8,Math.min(rect.left,innerWidth-box.width-8))+'px';
+    tooltip.style.top=(rect.bottom+box.height+4<innerHeight?rect.bottom+3:Math.max(5,rect.top-box.height-3))+'px';
+  }
+  function showTip(cell){
+    closeTip();activeCell=cell;tooltip.textContent=cell.dataset.reason;tooltip.hidden=false;
+    cell.setAttribute('aria-describedby',tooltip.id);
+    window.addEventListener('scroll',positionTip,true);window.addEventListener('resize',positionTip);
+    document.addEventListener('keydown',onEscape);document.addEventListener('pointerdown',outside,true);positionTip();
+  }
   const info = node('p', undefined, 'econ-muted');
   info.setAttribute('role','status');
   const scroller = node('div', undefined, 'statement-scroll');
   scroller.tabIndex = 0;
   scroller.setAttribute('aria-label','Annual indicators table, scroll for more columns and rows');
-  root.append(controls, legend, methodology, info, scroller);
+  root.append(controls, legend, methodology, info, scroller,tooltip);
+  tooltip.onpointerenter=()=>clearTimeout(leaveTimer);
+  tooltip.onpointerleave=closeTip;
   let peer = null, peerFeeds = {}, requested = 0;
   let through = Number(params.get('econYear')) || null;
   function save(key, value) {
@@ -88,7 +121,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
     through = Math.max(first, Math.min(last, through ?? latestCompleted));
     end.value = through;
   }
-  function valueCell(row, s, year, country, health) {
+  function valueCell(row, s, year, country, health, dataset) {
     const cell = row.insertCell(), value = annualValue(s, year);
     if (value === null) {cell.textContent = '—';cell.title = 'No reported value';return;}
     cell.append(node('span',format(value)));
@@ -100,6 +133,18 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
       const explanation = country+' · '+year+' vs '+(year-1)+' · '+change.tone+'. '+change.reason;
       badge.title = explanation; badge.setAttribute('aria-label',badge.textContent+'. '+explanation); cell.append(badge);
     } else cell.title = 'Prior calendar year unavailable';
+    const reason=reviewReason(s.key,dataset,year);
+    if (reason) {
+      cell.classList.add('review-cell');cell.tabIndex=0;
+      cell.dataset.reason=country+' · '+year+' · '+s.label+'. '+reason;
+      cell.removeAttribute('title');
+      cell.querySelector('[title]')?.removeAttribute('title');
+      cell.append(node('small','! Review','review-marker'));
+      cell.onpointerenter=cell.onfocus=cell.onclick=()=>showTip(cell);
+      cell.onpointerleave=()=>{leaveTimer=setTimeout(closeTip,150);};
+      cell.onblur=closeTip;
+      cell.onkeydown=e=>{if(e.key==='Escape')closeTip();};
+    }
     if (health && health.status !== 'ok') {
       const text = health.status === 'archived' ? 'Earlier edition' : 'Feed down';
       cell.append(node('small',text,'econ-warning'));
@@ -109,6 +154,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
     const th = node('th',text);th.scope = scope;row.append(th);return th;
   }
   function draw() {
+    closeTip();
     const years = Array.from({length:5}, (_,i)=>through-4+i).filter(y=>y>=Number(end.options[end.options.length-1].value));
     const table = node('table');table.setAttribute('aria-label','Annual economic indicators for '+names[slug]+(peer?' and '+names[selector.value]:''));
     const thead = table.createTHead(), top = thead.insertRow();
@@ -123,14 +169,33 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
       if (section.value && section.value!==group) continue;
       const body=table.createTBody();
       const heading=header(body.insertRow(),group,'rowgroup');heading.colSpan=1+years.length*(peer?2:1);heading.className='statement-group';
-      for (const s of rows.filter(s=>s.group===group)) {
+      for (const entry of accountOutline(group,primary,expanded)) {
+        const {key,series:s,branch,depth}=entry;
         const row=body.insertRow(), label=header(row,'','row');
-        const action=node('button',s.label);action.type='button';action.addEventListener('click',()=>openChart(s));
-        label.append(action,node('small',s.unit+(yearEnd.has(s.key)?' · year-end Q4':'')));
-        if (signals[s.key]) label.title=signals[s.key][1];
+        row.dataset.account=key;
+        const line=node('div',undefined,'account-line');
+        line.style.setProperty('--depth',depth);
+        const action=node('button',entry.label);
+        action.type='button';line.append(action);label.append(line);
+        if (branch) {
+          action.dataset.disclose=key;
+          action.setAttribute('aria-expanded',String(expanded.has(key)));
+          action.onclick=()=>{
+            if(expanded.has(key))expanded.delete(key);else expanded.add(key);
+            draw();scroller.querySelector('[data-disclose="'+key+'"]')?.focus({preventScroll:true});
+          };
+          if(s){
+            const chart=node('button','↗','account-chart');chart.type='button';
+            chart.setAttribute('aria-label','Open chart for '+s.label);chart.title='Open indicator chart';
+            chart.onclick=()=>openChart(s);line.append(chart);
+          }
+        } else action.onclick=()=>openChart(s);
+        if (!s) {row.insertCell().colSpan=years.length*(peer?2:1);continue;}
+        const unit=node('small',s.unit+(yearEnd.has(s.key)?' · year-end Q4':''));
+        unit.style.setProperty('--depth',depth);unit.className='account-unit';label.append(unit);
         for (const year of years) {
-          valueCell(row,s,year,names[slug],feeds[s.feed]);
-          if (peer) valueCell(row,peer[s.key],year,names[selector.value],peerFeeds[s.feed]);
+          valueCell(row,s,year,names[slug],feeds[s.feed],primary);
+          if (peer) valueCell(row,peer[key],year,names[selector.value],peerFeeds[s.feed],peer);
         }
       }
     }

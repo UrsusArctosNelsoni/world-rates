@@ -44,3 +44,14 @@
 .statement-scroll small{display:block;font-size:11px;color:var(--muted);font-weight:normal}.statement-scroll .statement-group{background:#18212b;color:#cbd5e0}
 #app .statement-scroll th.statement-group{text-align:left}.statement-scroll tbody tr:hover td{background:#151e29}
 #app .statement-scroll table{font-family:Consolas,"Liberation Mono",monospace}
+.account-line,.account-unit{padding-inline-start:calc(1rem * var(--depth));}
+.account-line{display:flex;align-items:baseline;gap:.35rem}
+.account-line button[aria-expanded]::before{content:'▸';display:inline-block;width:1em;color:#dce5f0}
+.account-line button[aria-expanded=true]::before{content:'▾'}
+#app .account-line .account-chart{font-size:.9em;color:#bdc7d4;flex-shrink:0}
+.statement .review-key{background:#681f30;color:#fff0f2;padding:2px 5px;border-radius:3px}
+#app .statement-scroll td.review-cell{background:#651e2c;color:#fff2f4;box-shadow:inset 3px 0 #f16b7d;cursor:help}
+.statement-scroll .review-cell .review-marker{color:#ffe6eb;font-weight:bold}
+.statement-scroll .review-cell .adverse{color:#ffa9b4}
+.review-cell:focus-visible{outline:2px solid #ffbbca;outline-offset:-2px}
+.review-tooltip{position:fixed;z-index:20;width:min(330px,calc(100vw - 16px));padding:12px;background:#26121a;color:#ffedf1;border:1px solid #d17988;border-radius:5px;box-shadow:0 4px 16px #0008;font:13px/1.48 Consolas,"Liberation Mono",monospace}
