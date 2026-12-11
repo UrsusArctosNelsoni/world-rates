@@ -55,3 +55,5 @@
 .statement-scroll .review-cell .adverse{color:#ffa9b4}
 .review-cell:focus-visible{outline:2px solid #ffbbca;outline-offset:-2px}
 .review-tooltip{position:fixed;z-index:20;width:min(330px,calc(100vw - 16px));padding:12px;background:#26121a;color:#ffedf1;border:1px solid #d17988;border-radius:5px;box-shadow:0 4px 16px #0008;font:13px/1.48 Consolas,"Liberation Mono",monospace}
+
+#app table.indicator-dates{font-family:Consolas,"Liberation Mono",monospace}.indicator-dates th[scope=row]{text-align:left;white-space:normal}.indicator-dates th[scope=rowgroup]{text-align:left;color:var(--accent)}

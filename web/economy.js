@@ -169,6 +169,36 @@ function historyChart(points, series) {
   }};
 }
 
+function indicatorDates(root, groups, series, feeds) {
+  const details=node('details',undefined,'econ-feeds');
+  details.append(node('summary','Latest observations by indicator'));
+  const wrap=node('div',undefined,'econ-scroll');
+  const table=node('table',undefined,'indicator-dates');
+  table.setAttribute('aria-label','Latest country observations by indicator');
+  const header=table.createTHead().insertRow();
+  for(const title of ['Indicator','Latest annual','Latest quarterly','Source check']){
+    const th=node('th',title);th.scope='col';header.append(th);
+  }
+  for(const group of groups){
+    const body=table.createTBody();
+    const heading=node('th',group);heading.scope='rowgroup';heading.colSpan=4;body.insertRow().append(heading);
+    for(const s of series.filter(s=>s.group===group)){
+      const row=body.insertRow();
+      const th=node('th',s.label);th.scope='row';row.append(th);
+      for(const freq of ['annual','quarterly']){
+        const point=s.points[freq].at(-1);
+        const cell=row.insertCell();
+        cell.textContent=point?point.label:'—';
+        if(point && aged(point)){cell.append(node('small',' · older observation','econ-warning'));}
+      }
+      const feed=feeds[s.feed] || {};
+      const labels={ok:'Checked',down:'Refresh failed',archived:'Earlier edition'};
+      row.insertCell().textContent=(labels[feed.status] || 'Unknown')+' · '+humanDate(feed.checkedAt);
+    }
+  }
+  wrap.append(table);details.append(wrap);root.append(details);
+}
+
 function feedInfo(root, feeds) {
   const details=node('details',undefined,'econ-feeds');
   details.append(node('summary','Source availability'));
@@ -233,6 +263,7 @@ export async function renderEconomy(ctx, slug) {
     const notice=node('p',feedDown.length+' source '+(feedDown.length===1?'feed is':'feeds are')+' unavailable. Previously retrieved observations are labeled below.','econ-feed-notice');
     root.insertBefore(notice,views);
   }
+  indicatorDates(root,groups,all,feeds);
   feedInfo(root,feeds);
   function persist(){
     const u=new URL(location.href);

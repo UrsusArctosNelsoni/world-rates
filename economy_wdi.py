@@ -1,5 +1,8 @@
 """Annual World Bank WDI observations and same-country, same-year fragility metrics."""
+import csv
+import io
 import json
+import zipfile
 import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
@@ -11,6 +14,8 @@ CURRENT_ACCOUNT = 'BN.CAB.XOKA.GD.ZS'
 RESERVES = 'FI.RES.TOTL.CD'
 SHORT_DEBT = 'DT.DOD.DSTC.IR.ZS'
 INFLATION = 'FP.CPI.TOTL.ZG'
+IDS_BULK = 'https://databankfiles.worldbank.org/public/ddpext_download/IDS_CSV.zip'
+DEBT_STOCK = 'DT.DOD.DSTC.CD'
 
 def _meta(key, label, unit, code, note):
     return {
@@ -26,8 +31,8 @@ SERIES = {
                                'Annual GDP in current US dollars divided by one billion.'),
     'reserves_gdp': _meta('reserves_gdp', 'International reserves / GDP', '%', RESERVES,
                           'Total reserves including gold (current USD) divided by same-year GDP (NY.GDP.MKTP.CD, current USD), times 100.'),
-    'short_debt_reserves_wdi': _meta('short_debt_reserves_wdi', 'Short-term external debt / reserves (WDI)', '%', SHORT_DEBT,
-                                    'WDI includes debt with original maturity of one year or less and arrears on long-term interest; reserves include gold. The class workbook defines original maturity as less than one year.'),
+    'short_debt_reserves_wdi': _meta('short_debt_reserves_wdi', 'Short-term external debt / reserves', '%', SHORT_DEBT,
+                                    'Published WDI ratio where available. For later years, the World Bank International Debt Statistics release supplies short-term debt and total reserves including gold, both in current US dollars for the same year. The debt measure includes interest arrears and uses original maturity.'),
     'cpi_3y_avg': _meta('cpi_3y_avg', 'CPI inflation, trailing three-year average', '%', INFLATION,
                        'Arithmetic mean of published annual CPI inflation rates for this year and the two preceding calendar years. All three are required.'),
 }
@@ -60,6 +65,57 @@ def _fetch(code, countries):
             return result
         page += 1
 
+def ids_ratios(stream, countries, current_year):
+    rows = csv.DictReader(stream)
+    columns = rows.fieldnames or []
+    if not {'Country Code', 'Counterpart-Area Code', 'Series Code'}.issubset(columns):
+        raise ValueError('Unexpected World Bank IDS columns')
+    years = [y for y in columns if len(y) == 4 and y.isdigit() and int(y) < current_year]
+    inputs = {}
+    for row in rows:
+        iso = row['Country Code'].strip()
+        code = row['Series Code'].strip()
+        if iso in countries and row['Counterpart-Area Code'].strip() == 'WLD' and code in (DEBT_STOCK, RESERVES):
+            inputs.setdefault(iso, {})[code] = row
+    result = {}
+    for iso, pair in inputs.items():
+        if DEBT_STOCK not in pair or RESERVES not in pair:
+            continue
+        for year in years:
+            try:
+                debt, reserves = float(pair[DEBT_STOCK][year]), float(pair[RESERVES][year])
+            except (ValueError, TypeError):
+                continue
+            if math.isfinite(debt) and math.isfinite(reserves) and debt >= 0 and reserves > 0:
+                result.setdefault(iso, {})[year] = 100 * debt / reserves
+    if not result:
+        raise ValueError('World Bank IDS returned no matched debt and reserve observations')
+    return result
+
+
+def debt_observations(countries):
+    errors = []
+    data = {}
+    try:
+        data = _fetch(SHORT_DEBT, countries)
+    except (OSError, ValueError, HTTPException) as exc:
+        errors.append(f'WDI: {exc}')
+    try:
+        with urlopen(IDS_BULK, timeout=30) as response:
+            binary = response.read(32_000_001)
+        if len(binary) > 32_000_000:
+            raise ValueError('Unexpected IDS archive size')
+        with zipfile.ZipFile(io.BytesIO(binary)) as archive, archive.open('IDS_ALLCountries_Data.csv') as raw:
+            additions = ids_ratios(io.TextIOWrapper(raw, encoding='utf-8-sig'), countries, date.today().year)
+        for iso, values in additions.items():
+            observed = data.setdefault(iso, {})
+            cutoff = max(observed, default='')
+            observed.update({year:v for year,v in values.items() if year > cutoff})
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, HTTPException) as exc:
+        errors.append(f'IDS: {exc}')
+    return data, ' / '.join(errors) or None
+
+
 def _transform(key, values, denominator=None):
     if key == 'nominal_gdp_usd_bn':
         return {year: gdp / 1e9 for year, gdp in values.items() if gdp > 0}
@@ -80,18 +136,24 @@ def collect(countries, emit):
     pending = dict(DEPENDENCIES)
     indicator_codes = dict.fromkeys(code for codes in DEPENDENCIES.values() for code in codes)
     with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = {pool.submit(_fetch, code, countries): code for code in indicator_codes}
+        futures = {pool.submit(_fetch, code, countries): code for code in indicator_codes if code != SHORT_DEBT}
+        futures[pool.submit(debt_observations, countries)] = SHORT_DEBT
         for future in as_completed(futures):
             code = futures[future]
             try:
-                observations[code] = future.result()
+                if code == SHORT_DEBT:
+                    observations[code], error = future.result()
+                    if error:
+                        failures[code] = error
+                else:
+                    observations[code] = future.result()
             except (OSError, ValueError, KeyError, TypeError, HTTPException) as error:
                 failures[code] = f'{code}: {error}'
             for key, codes in list(pending.items()):
                 if all(c in observations or c in failures for c in codes):
                     feed = SERIES[key]['feed']
                     errors = [failures[c] for c in codes if c in failures]
-                    if errors:
+                    if any(c not in observations for c in codes):
                         emit(feed, {}, ' / '.join(errors))
                     else:
                         data = {}
@@ -100,5 +162,5 @@ def collect(countries, emit):
                             result = _transform(key, values, denominator)
                             if result:
                                 data[country] = {key: result}
-                        emit(feed, data)
+                        emit(feed, data, ' / '.join(errors) or None)
                     del pending[key]
