@@ -1,3 +1,4 @@
+import {addFieldHelp} from './field-help.js';
 import {accountOutline,reviewReason} from './economy-accounts.js';
 // Stocks and ratios available only quarterly use the reported fourth quarter.
 const yearEnd = new Set(['credit_gap', 'dsr_gap', 'fx_debt_share', 'nonresident_debt_share']);
@@ -220,6 +221,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
       if (section.value && section.value!==group) continue;
       const body=table.createTBody();
       const heading=header(body.insertRow(),group,'rowgroup');heading.colSpan=1+periods.length*(peer?2:1);heading.className='statement-group';
+      addFieldHelp(heading,group,group);
       for (const entry of accountOutline(group,primary,expanded)) {
         const {key,series:s,branch,depth}=entry;
         const row=body.insertRow(), label=header(row,'','row');
@@ -241,6 +243,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
             chart.onclick=()=>openChart(s,freq.value);line.append(chart);
           }
         } else action.onclick=()=>openChart(s,freq.value);
+        addFieldHelp(line,key,entry.label,s);
         if (!s) {row.insertCell().colSpan=periods.length*(peer?2:1);continue;}
         const unit=node('small',s.unit+(!quarterly && yearEnd.has(s.key)?' · year-end Q4':''));
         unit.style.setProperty('--depth',depth);unit.className='account-unit';label.append(unit);

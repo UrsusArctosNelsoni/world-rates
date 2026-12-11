@@ -1,3 +1,4 @@
+import {addFieldHelp} from './field-help.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
 
@@ -108,8 +109,9 @@ export function renderHeatmap(host,{world,slug}) {
     summary.textContent=rows.length+' of '+countries.length+' countries';
     const table=el('table');table.setAttribute('aria-label','Latest fragility indicators by country');
     const header=table.createTHead().insertRow();
-    for(const label of ['Country',...visible.map(k=>labels[k])]){
-      const th=el('th',label);th.scope='col';header.append(th);
+    for(const key of [null,...visible]){
+      const th=el('th',key?labels[key]:'Country');th.scope='col';header.append(th);
+      if(key)addFieldHelp(th,key,labels[key]);
     }
     const body=table.createTBody();
     for(const country of rows){

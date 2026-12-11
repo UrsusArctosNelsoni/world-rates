@@ -1,3 +1,4 @@
+import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
 import {mountDashboards} from './econ-dashboards.js';
 import {mountStatement} from './economy-statement.js';
@@ -286,7 +287,7 @@ export async function renderEconomy(ctx, slug, mode) {
     disposeChart?.();disposeChart=null;
     detail.replaceChildren();
     if(!selected){emptyState(detail,'No indicator history is available for this section.');return;}
-    const title=node('h2',selected.label);detail.append(title);
+    const title=node('h2',selected.label);addFieldHelp(title,selected.key,selected.label,selected);detail.append(title);
     const toggles=node('div',undefined,'econ-frequency');toggles.setAttribute('role','group');toggles.setAttribute('aria-label','Observation frequency');
     for(const f of ['annual','quarterly']){
       const control=button(f==='annual'?'Annual':'Quarterly',()=>{frequency=f;persist();displayDetail();detail.querySelector('[aria-pressed="true"]')?.focus();});

@@ -1,3 +1,4 @@
+import {addFieldHelp} from './field-help.js';
 import {renderWaterfall} from './econ-waterfall.js';
 import {renderFinancing} from './econ-financing.js';
 import {renderHeatmap} from './econ-heatmap.js';
@@ -79,7 +80,8 @@ export function mountDashboards(host,{country,slug,node}) {
     const request=++revision;
     host.replaceChildren();
     if(!buttons.has(view))return;
-    host.append(node(country?'h2':'h1',buttons.get(view)));
+    const heading=node(country?'h2':'h1',buttons.get(view));
+    addFieldHelp(heading,view,buttons.get(view));host.append(heading);
     if(view==='financing'||view==='waterfall'){localCharts();return;}
     const out=node('div','Loading cross-country observations…');host.append(out);
     try{

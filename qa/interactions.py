@@ -138,6 +138,21 @@ def main():
             return title
         verify('Ratings agency switch', agency)
 
+        visit('/world-rates.html?view=/economic-environment/mexico/&econView=table')
+        def field_help():
+            row = page.locator('tr[data-account="current_account"]')
+            button = row.get_by_role('button', name='About Current account balance', exact=True)
+            button.hover()
+            tip = page.get_by_role('tooltip').filter(has_text='net current transfers')
+            tip.wait_for()
+            assert row.locator('[data-disclose]').get_attribute('aria-expanded') == 'false'
+            page.keyboard.press('Escape')
+            tip.wait_for(state='hidden')
+            button.focus()
+            tip.wait_for()
+            return tip.inner_text()
+        verify('Country table field help and disclosure independence', field_help)
+
         page.set_viewport_size({'width':390, 'height':844})
         visit('/')
         def mobile():
