@@ -1,3 +1,4 @@
+import {dashboardViews,mountDashboards} from './econ-dashboards.js';
 import {mountStatement} from './economy-statement.js';
 // A country file is loaded on demand. Economic series can have distinct reporting lags.
 const sections = ['Balance of payments', 'International investment position', 'Fragility indicators'];
@@ -227,7 +228,7 @@ export async function renderEconomy(ctx, slug) {
   root.append(node('h1', country+' · Economic Environment'));
   const status=node('p','Loading economic indicators…','econ-muted');status.setAttribute('role','status');
   root.append(status);app.replaceChildren(root);
-  let payload;
+  let payload, countryUnavailable=false;
   try {
     const response=await fetch('/economy/'+encodeURIComponent(slug)+'.json');
     if(!response.ok)throw new Error('HTTP '+response.status);
@@ -236,8 +237,9 @@ export async function renderEconomy(ctx, slug) {
   } catch {
     if(!root.isConnected)return;
     status.textContent='Economic data is unavailable for '+country+'.';
-    root.append(button('Retry',()=>renderEconomy(ctx,slug)));
-    return;
+    status.append(' ',button('Retry',()=>renderEconomy(ctx,slug)));
+    countryUnavailable=true;
+    payload={name:country,series:{},feeds:{}};
   }
   if(!root.isConnected)return;
   const all=normalize(payload);
@@ -247,14 +249,17 @@ export async function renderEconomy(ctx, slug) {
   const requestedIndicator=all.find(s=>s.key===address.searchParams.get('econIndicator'));
   let group=groups.includes(address.searchParams.get('econGroup'))?address.searchParams.get('econGroup'):requestedIndicator?.group || groups.find(g=>all.some(s=>s.group===g&&latest(s))) || groups[0];
   let selected,frequency='annual',disposeChart;
-  status.remove();
+  if(!countryUnavailable)status.remove();
   const filters=node('div',undefined,'econ-sections');
   filters.setAttribute('role','group');filters.setAttribute('aria-label','Economic sections');
   const views=node('div',undefined,'econ-sections');
   views.setAttribute('role','group');views.setAttribute('aria-label','Economic view');
   const statement=node('section',undefined,'econ-panel statement');
   const charts=node('div');
-  root.append(views,statement,charts);charts.append(filters);
+  const compareHost=node('div',undefined,'statement-controls dashboard-compare');
+  const dashboards=node('section',undefined,'econ-dashboards');
+  root.append(views,compareHost,statement,charts,dashboards);charts.append(filters);
+  const manager=mountDashboards(dashboards,{country:payload,slug,node});
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
   grid.append(list,detail);charts.append(grid);
@@ -334,15 +339,19 @@ export async function renderEconomy(ctx, slug) {
   displayGroup(true);
   function setView(mode, save=true){
     statement.hidden=mode!=='table';charts.hidden=mode!=='charts';
+    dashboards.hidden=mode==='table'||mode==='charts';
+    compareHost.hidden=!['table','waterfall','financing'].includes(mode);
+    manager.view(mode);
     for(const control of views.children)control.setAttribute('aria-pressed',String(control.dataset.view===mode));
     if(save){const u=new URL(location.href);u.searchParams.set('econView',mode);history.replaceState(history.state,'',u);}
   }
-  for(const [mode,label] of [['table','Country table'],['charts','Indicator charts']]){
+  for(const [mode,label] of [['table','Country table'],['charts','Indicator charts'],...dashboardViews]){
     const control=button(label,()=>setView(mode));control.dataset.view=mode;views.append(control);
   }
-  mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,openChart(s,tableFreq){
+  mountStatement(statement,{names:ctx.names,slug,rows:all,feeds,node,compareHost,onPeer:manager.peer,openChart(s,tableFreq){
     group=s.group;setView('charts');displayGroup();selectSeries(s,s.points[tableFreq]?.length?tableFreq:s.points.annual.length?'annual':'quarterly');persist();
     detail.scrollIntoView({block:'start'});detail.tabIndex=-1;detail.focus({preventScroll:true});
   }});
-  setView((address.searchParams.get('econView') || (requestedIndicator?'charts':'table'))==='charts'?'charts':'table',false);
+  const mode=address.searchParams.get('econView') || (requestedIndicator?'charts':'table');
+  setView([...views.children].some(b=>b.dataset.view===mode)?mode:'table',false);
 }

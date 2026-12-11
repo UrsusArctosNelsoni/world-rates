@@ -57,3 +57,14 @@
 .review-tooltip{position:fixed;z-index:20;width:min(330px,calc(100vw - 16px));padding:12px;background:#26121a;color:#ffedf1;border:1px solid #d17988;border-radius:5px;box-shadow:0 4px 16px #0008;font:13px/1.48 Consolas,"Liberation Mono",monospace}
 
 #app table.indicator-dates{font-family:Consolas,"Liberation Mono",monospace}.indicator-dates th[scope=row]{text-align:left;white-space:normal}.indicator-dates th[scope=rowgroup]{text-align:left;color:var(--accent)}
+
+.dashboard-compare{margin-bottom:12px}.dashboard-compare[hidden],.econ-dashboards[hidden]{display:none}
+.dashboard-compare p{margin:0}.econ-dashboards .statement-controls{margin-bottom:8px}
+.dashboard-panel{min-width:0;margin:0 0 12px;padding:14px;border:1px solid var(--line);background:var(--card);border-radius:8px}
+#app .dashboard-panel h3{margin:0 0 8px;color:var(--fg);font:600 15px/1.4 Consolas,"Liberation Mono",monospace}
+.dashboard-scroll{max-width:100%;overflow:auto}.econ-dashboards svg text,#app .econ-dashboards table{font-family:Consolas,"Liberation Mono",monospace}
+.econ-dashboards .dashboard-panel p{margin:6px 0 9px}
+
+.econ-dashboards label,.econ-dashboards select,.econ-dashboards input{box-sizing:border-box;min-width:0;max-width:100%}
+.econ-dashboards .dashboard-panel>label{display:grid;gap:.25rem;width:fit-content}
+.econ-dashboards svg text:not([fill]){fill:#b4c1d0}

@@ -51,7 +51,7 @@ export function yearChange(key, current, previous) {
     reason: delta === 0 ? 'No change from the previous period.' : reason};
 }
 
-export function mountStatement(root, {names, slug, rows, feeds, openChart, node}) {
+export function mountStatement(root, {names, slug, rows, feeds, openChart, node, compareHost, onPeer}) {
   const primary=Object.fromEntries(rows.map(s=>[s.key,s]));
   const expanded=new Set();
   const params = new URL(location.href).searchParams;
@@ -78,7 +78,8 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
   const chosen=params.get('econTableFreq');
   let quarterly=chosen==='quarterly' || (chosen!=='annual' && !params.has('econYear') && hasRecentQuarter);
   freq.value=quarterly?'quarterly':'annual';
-  field('Compare with',selector);field('Table frequency',freq);
+  const compareLabel=field('Compare with',selector).parentElement;compareHost.append(compareLabel);
+  field('Table frequency',freq);
   const endLabel=field('Through year',end);field('Section',section);
   const coverage=node('p',undefined,'econ-muted');
   const comparisonBasis=node('span');
@@ -122,7 +123,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
   const scroller = node('div', undefined, 'statement-scroll');
   scroller.tabIndex = 0;
   scroller.setAttribute('aria-label','Economic indicators table, scroll for more columns and rows');
-  root.append(controls, coverage, legend, methodology, info, scroller,tooltip);
+  root.append(controls, coverage, legend, methodology, scroller,tooltip);compareHost.append(info);
   tooltip.onpointerenter=()=>clearTimeout(leaveTimer);
   tooltip.onpointerleave=closeTip;
   let peer = null, peerFeeds = {}, requested = 0;
@@ -253,7 +254,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
   }
   async function compare() {
     const id = selector.value, ticket=++requested;
-    peer=null;peerFeeds={}; info.replaceChildren();
+    peer=null;peerFeeds={}; onPeer(null);info.replaceChildren();
     save('econPeer',id);updatePeriods();draw();
     if (!id) return;
     info.textContent='Loading '+names[id]+'…';
@@ -264,7 +265,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node}
       if (!data.series || Array.isArray(data.series) || typeof data.series!=='object') throw new Error('Invalid snapshot');
       if (ticket!==requested) return;
       peer=Object.fromEntries(Object.entries(data.series).map(([key,s])=>[key,{...s,key}]));
-      peerFeeds=data.feeds || {};info.textContent='';updatePeriods();draw();
+      peerFeeds=data.feeds || {};onPeer(data);info.textContent='';updatePeriods();draw();
     } catch {
       if (ticket!==requested) return;
       const retry=node('button','Retry comparison');retry.type='button';retry.onclick=compare;

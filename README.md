@@ -27,3 +27,14 @@ Each signed change compares the same country with its previous calendar quarter 
 Account details open with the arrow or the account name. The outline starts collapsed. Expand **Current account → Goods and services balance** for exports and imports, or **Financial account excluding reserve transactions → Net direct investment** for the asset and liability branches. The adjacent chart icon opens a parent account's history. The official financial-account total including reserves is under **Memo items**.
 
 A deep-red cell with **! Review** identifies a historical country-year that meets a review threshold. Hover, focus, or tap the cell to see the calculation and its economic meaning. The screen uses three complete annual current-account/GDP ratios (mean below −4%), net IIP/GDP below −35%, and World Bank short-term debt/reserves above 100%. Corresponding dollar balances use the ratio for the same country and year. The first two reference levels come from the [European Commission scoreboard](https://economy-finance.ec.europa.eu/economic-governance-framework/macroeconomic-imbalance-procedure/scoreboard_en). The debt measure is an original-maturity proxy for the liquidity question discussed in the [IMF reserve adequacy guidance](https://www.elibrary.imf.org/view/journals/007/2016/018/article-A001-en.xml). Each threshold is a screening choice for this app. A country assessment also depends on funding structure, maturity and policy context.
+
+### Economic dashboards
+
+| View | How to use it |
+| --- | --- |
+| Current-account breakdown | Select a quarter and compare with the previous quarter or the same quarter last year. Goods and Services open export and import details. A residual reconciles the components to the reported balance. |
+| Fragility heatmap | Search for a country, choose one of 15 indicators, or filter for annual review thresholds, pressure changes, source warnings and missing data. Select a cell for its period, source and interpretation. |
+| External financing mix | Compare eight quarters of net liability transactions and net asset purchases across direct investment, portfolio equity, portfolio debt and other investment. Charts share a scale. Open the observations table for exact values. |
+| Yield vs vulnerability | Compare each available 10-year sovereign yield with the country's latest annual current-account/GDP or net-IIP/GDP observation. Select a point to inspect both dates. The coverage list explains exclusions. |
+
+The country selector and **Compare with** apply to the two quarterly dashboards. Copy the page URL to share the selected dashboard, countries, quarter and quarterly comparison basis. At build time, `economy_dashboards.py` combines the country snapshots and `dist/yields.json` into `dist/economy/dashboard.json`. The two global views load that file on demand.
