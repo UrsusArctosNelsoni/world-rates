@@ -4,7 +4,13 @@ import json
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
+from http.client import HTTPException
+from csv import Error as CSVError
+import sovereign_curves
+from sources import normalize
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from sources import ECB_BASE, ECB_TAIL, ECB_METHOD, MARKETS, metadata, observations, ecb_snapshot, european_benchmark
@@ -41,6 +47,50 @@ def refresh(market, previous, loader=observations, seed=None):
     result["tenors"] = sorted({float(t) for row in result["rows"] for t in row["yields"]})
     return result
 
+def refresh_market(market, previous, seed=None):
+    if market not in sovereign_curves.LOADERS:
+        return refresh(market, previous, seed=seed)
+
+    source, url, method = sovereign_curves.SOURCES[market]
+    try:
+        rows = normalize(sovereign_curves.LOADERS[market](date.today()))
+        if not any(len(row['yields']) >= 2 for row in rows):
+            raise ValueError('No multi-maturity curve received')
+    except (OSError, ValueError, KeyError, StopIteration, BadZipFile, ParseError, HTTPException, IndexError, CSVError) as error:
+        print(f'{market} national curve: {error}', file=sys.stderr)
+        for cached in (previous, seed):
+            if cached and cached.get('source') == source and cached.get('rows'):
+                return dict(cached, available=False, notice='National curve refresh failed. Showing the last dated curve.')
+        if market == 'Singapore':
+            return dict(source=source, url=url, methodology=method, frequency='daily',
+                        available=False, rows=[], tenors=[])
+        result = refresh(market, previous, seed=seed)
+        if result['rows']:
+            result['notice'] = 'National curve unavailable. Showing the dated monthly 10-year benchmark.'
+        return result
+
+    if previous and previous.get('source') == source:
+        rows = [row for row in previous['rows'] if row['date'] < rows[0]['date']] + rows
+    labels = {t: 'BONO · ' + label.replace(' to ', '–') + ' years' for label,t in sovereign_curves.BONDS.items()} if market == 'Mexico' else {}
+    if labels:
+        labels[12] = 'BONO MS · 12 years'
+    result = dict(source=source, url=url, methodology=method, rows=rows, available=True, tenorLabels=labels,
+                frequency='daily', periodConvention='observation date',
+                freshnessDays=40 if market == 'Switzerland' else 7,
+                fetched=datetime.now(timezone.utc).isoformat(),
+                tenors=sorted({float(t) for row in rows for t in row['yields']}))
+
+    if market == 'Spain':
+        try:
+            monthly = normalize(sovereign_curves.spain_monthly(date.today()))
+            result['monthlyCurve'] = dict(rows=monthly, frequency='monthly', available=True)
+        except (OSError, ValueError, StopIteration, IndexError, HTTPException, CSVError) as error:
+            print(f'Spain supplementary monthly curve: {error}', file=sys.stderr)
+            old = (previous or {}).get('monthlyCurve') or (seed or {}).get('monthlyCurve')
+            result['monthlyCurve'] = dict(old or {'rows': [], 'frequency': 'monthly'}, available=False)
+    return result
+
+
 def write(path, body):
     with NamedTemporaryFile(mode='w', dir=ROOT, delete=False, encoding='utf-8') as output:
         output.write(body)
@@ -52,8 +102,11 @@ def main():
     previous = json.loads(cache.read_text()) if cache.exists() else {}
     seed_path = ROOT / 'data' / 'yield-fallback.json.gz'
     seeds = json.loads(gzip.decompress(seed_path.read_bytes())) if seed_path.exists() else {}
+    curve_seeds = ROOT / 'data' / 'national-curve-fallback.json.gz'
+    if curve_seeds.exists():
+        seeds.update(json.loads(gzip.decompress(curve_seeds.read_bytes())))
     with ThreadPoolExecutor(max_workers=5) as pool:
-        markets = dict(zip(MARKETS, pool.map(lambda m: refresh(m, previous.get(m), seed=seeds.get(m)), MARKETS)))
+        markets = dict(zip(MARKETS, pool.map(lambda m: refresh_market(m, previous.get(m), seed=seeds.get(m)), MARKETS)))
     payload = json.dumps(markets, allow_nan=False).replace('<', r'\u003c')
     write(cache, payload)
     legacy = {market: markets[market] for market in ('United States', 'Canada')}

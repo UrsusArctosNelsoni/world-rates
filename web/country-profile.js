@@ -200,7 +200,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const feeds=node('small',undefined,'us-muted');
   const yieldSource=isUS?'Treasury':yieldFeed?.source || 'Government yields';
   const policySource=isUS?'Federal Reserve':policy?.nationalSource || policy?.source || 'Policy rate';
-  for(const [source,name,day,limit] of [[yieldFeed,yieldSource,latest?.date,yieldFeed?.frequency==='monthly'?62:7],[policy,policySource,policyRow?.[0],14]]){
+  for(const [source,name,day,limit] of [[yieldFeed,yieldSource,latest?.date,yieldFeed?.freshnessDays||(yieldFeed?.frequency==='monthly'?62:7)],[policy,policySource,policyRow?.[0],14]]){
     if(!source)continue;
     if(feeds.childNodes.length)feeds.append(' · ');
     feeds.append(source?.url?link(name,source.url):document.createTextNode(name));
@@ -218,7 +218,9 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(hasCurve){
     const curveHead=node('div',undefined,'us-head');
     curveHead.append(node('h2',isUS?'Treasury yield curve':'Government yield curve'),calendar);
-    curve.append(curveHead,curveHost,tableLink);
+    curve.append(curveHead,curveHost);
+    if(yieldFeed?.methodology)curve.append(node('small',yieldFeed.methodology,'us-muted'));
+    curve.append(tableLink);
   }else if(hasYields){
     const chart=node('div');chart.id='profile-benchmark';
     curve.append(node('h2',benchmarkLabel+' benchmark history'),

@@ -1,6 +1,6 @@
 import {addFieldHelp} from './field-help.js';
 import {renderRateNavigation} from './rate-navigation.js';
-import {setupCurve, renderDetail} from './detail.js';
+import {setupCurve, renderDetail, curveSnapshot} from './detail.js';
 import {countryCode, renderGlobal} from './global.js';
 import {renderSecondary} from './secondary.js';
 
@@ -51,12 +51,12 @@ function dashboard(ctx){
     if(!entry){host.textContent='Daily yield curves unavailable.';return;}
     const rows=entry.rows,last=rows.at(-1),bands=[0,30,180,365].map((days,i)=>{
       const cutoff=new Date(Date.parse(last.date)-days*86400000).toISOString().slice(0,10);
-      const row=rows.findLast(r=>r.date<=cutoff);
-      return {name:i?days+'D ago':'Latest',date:row?.date,color:palette[i],thick:!i,dashed:!!i,points:Object.entries(row?.yields||{}).filter(([,v])=>Number.isFinite(v)).map(([t,v])=>[Number(t),v]).sort((a,b)=>a[0]-b[0])};
+      const row=curveSnapshot(rows,cutoff,entry.frequency);
+      return {name:i?days+'D ago':'Latest',date:row?.date,dates:row?.dates,color:palette[i],thick:!i,dashed:!!i,points:Object.entries(row?.yields||{}).filter(([,v])=>Number.isFinite(v)).map(([t,v])=>[Number(t),v]).sort((a,b)=>a[0]-b[0])};
     });
     setupCurve(host,ctx.names[select.value],bands,last.date);
     const source=ctx.app.querySelector('.chart-source');
-    source.replaceChildren(document.createTextNode(entry.source+' · '+last.date+(entry.available===false?' · cached':'')+(Date.now()-Date.parse(last.date)>7*86400000?' · stale':'')+' · '),link('Country detail →','/country/'+select.value+'/'));
+    source.replaceChildren(document.createTextNode(entry.source+' · '+last.date+(entry.available===false?' · cached':'')+(Date.now()-Date.parse(last.date)>(entry.freshnessDays||7)*86400000?' · stale':'')+' · '),link('Country detail →','/country/'+select.value+'/'));
   }
   select.onchange=draw;draw();
 }

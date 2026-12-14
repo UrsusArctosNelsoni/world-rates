@@ -5,6 +5,7 @@ import io
 import json
 from itertools import chain
 import math
+import re
 from collections import defaultdict
 from datetime import date, datetime
 from functools import lru_cache
@@ -13,12 +14,15 @@ from urllib.request import urlopen
 
 import oecd_yields
 import uk_gilts
+import sovereign_curves
 
 # Keep enough daily observations for multi-year charts and year-end curve comparisons.
 START = date(date.today().year - 5, 1, 1)
 LONG_START = date(2007, 4, 1)
 CA_SERIES = {f'BD.CDN.{y}YR.DQ.YLD': y for y in (2,3,5,7,10)}
-DE_TERMS = (1,2,3,4,5,6,7,8,9,10,15,20,25,30)
+CA_SERIES.update({'TB.CDN.30D.MID': 1/12, 'TB.CDN.60D.MID': 2/12, 'TB.CDN.90D.MID': .25,
+                  'TB.CDN.180D.MID': .5, 'TB.CDN.1Y.MID': 1})
+DE_TERMS = range(1,31)
 DE_SERIES = '+'.join(f'R{y:02}XX' for y in DE_TERMS)
 US = 'https://home.treasury.gov/api/rates/manifest.json'
 TREASURY_ARCHIVE = '/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-'
@@ -44,6 +48,7 @@ ECB_AREAS = {
 }
 MARKETS = {
     **oecd_yields.MARKETS,
+    'Singapore': sovereign_curves.SOURCES['Singapore'][:2],
     'United States': ('U.S. Department of the Treasury, daily Treasury par yield curve rates', US),
     'Canada': ('Bank of Canada', CA),
     'Japan': ('Ministry of Finance, Japan', JP),
@@ -57,7 +62,8 @@ MARKETS = {
 }
 METHODS = {
     'United States': 'Treasury constant-maturity yields, investment basis',
-    'Canada': 'Government of Canada benchmark bond yields',
+    'Canada': 'Government of Canada benchmark bond yields and secondary-market Treasury bill yields',
+    'Singapore': sovereign_curves.SOURCES['Singapore'][2],
     'Japan': 'Japanese government bond constant-maturity interest rates',
     'Australia': 'Interpolated Australian government bond yields, nominal',
     'Norway': 'Generic yield on the government bill or bond closest to each residual maturity',
@@ -94,7 +100,7 @@ def normalize(records, start=START):
         for tenor, value in cells.items():
             observation = number(value)
             if observation is not None:
-                values[tenor] = observation
+                values[int(tenor) if float(tenor).is_integer() else tenor] = observation
         if values:
             result.setdefault(day.isoformat(), {}).update(values)
     if not result:
@@ -142,7 +148,9 @@ def read_japan(raw):
 def read_australia(raw):
     reader = csv.reader(io.StringIO(raw))
     headers = next(row for row in reader if row and row[0].strip() == 'Series ID')
-    indexes = {headers.index(f'FCMYGBAG{t}D'):t for t in (2,3,5,10)}
+    indexes = {i: int(m[1]) for i, code in enumerate(headers) if (m := re.fullmatch(r'FCMYGBAG(\d+)D', code))}
+    if 10 not in indexes.values():
+        raise ValueError('RBA nominal government benchmark columns are missing')
     for row in reader:
         if row and row[0] and row[0][0].isdigit():
             yield datetime.strptime(row[0], '%d-%b-%Y').date(), {t:row[i] for i,t in indexes.items() if i<len(row)}
@@ -202,6 +210,8 @@ def european_benchmark(code):
     return normalize(data.get(code, []))
 
 def observations(market):
+    if market == 'Singapore':
+        return normalize(sovereign_curves.singapore(date.today()))
     if market == 'United States':
         return treasury_observations()
     if market == 'Japan':

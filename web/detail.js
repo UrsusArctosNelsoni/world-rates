@@ -75,7 +75,7 @@ function table(headers,records,group='') {
 const toc = sections=>'<div class="detail-stage detail-toc"><h2>Table of contents</h2>'+sections.map((s,i)=>link('#section-'+i,s[0])).join('')+'</div>';
 const sectionsHTML=sections=>toc(sections)+sections.map(([title,body],i)=>'<section class="detail-stage" id="section-'+i+'"><h2>'+esc(title)+'</h2>'+body+'</section>').join('');
 const help=text=>'<button type="button" class="dt-help" aria-label="'+esc(text)+'">?<span role="tooltip">'+esc(text)+'</span></button>';
-function source(entry){if(!entry)return '';const day=entry.rows?.at(-1)?.date,days=entry.frequency==='monthly'?62:7;return '<p class="detail-source">'+(entry.url?link(entry.url,entry.source||'Source'):esc(entry.source||''))+' · Latest observation '+esc(day||'unavailable')+(entry.available===false?' · Feed unavailable at last refresh':'')+(day&&Date.now()-utc(day)>days*DAY?' · Stale':'')+(entry.frequency?' · '+esc(entry.frequency):'')+(entry.methodology?' · '+esc(entry.methodology):'')+'</p>';}
+function source(entry){if(!entry)return '';const day=entry.rows?.at(-1)?.date,days=entry.freshnessDays||(entry.frequency==='monthly'?62:7);return '<p class="detail-source">'+(entry.url?link(entry.url,entry.source||'Source'):esc(entry.source||''))+' · Latest observation '+esc(day||'unavailable')+(entry.available===false?' · Feed unavailable at last refresh':'')+(day&&Date.now()-utc(day)>days*DAY?' · Stale':'')+(entry.frequency?' · '+esc(entry.frequency):'')+(entry.notice?' · '+esc(entry.notice):'')+(entry.methodology?' · '+esc(entry.methodology):'')+'</p>';}
 function titleCard(overline,title,day,extra=''){return '<div class="detail-intro"><small>'+esc(overline)+'</small><strong>'+title+'</strong>'+extra+(day?'<time>Last observation: '+esc(humanDate(day))+'</time>':'')+'</div>';}
 function sortTables(root){
   for(const th of root.querySelectorAll('.dt-table thead tr:last-child th')) {
@@ -132,7 +132,7 @@ function drawChart(plot,series,mode,unit){
   let active=0;
   function inspect(index){active=Math.max(0,Math.min(index,xs.length-1));const at=xs[active];cross.setAttribute('x1',x(at));cross.setAttribute('x2',x(at));cross.setAttribute('visibility','visible');dotgroup.replaceChildren();
     const details=[xFormatter(at)];
-    for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+show(p,unit==='%'?3:1,unit));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
+    for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+show(p,unit==='%'?3:1,unit)+(s.dates?.[at]?' · '+s.dates[at]:''));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
     tip.textContent=details.join('\n');tip.hidden=false;tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,x(at)/W*plot.clientWidth+10))+'px';tip.style.top='8px';
   }
   const hide=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden');dotgroup.replaceChildren();};
@@ -147,7 +147,7 @@ export function setupCurve(host,title,series,subtitle='Government Bonds'){
   function draw(){drawChart(plot,validSeries.filter(s=>enabled.has(s.name)),'curve','%');}
   for(const s of series){s.lookup=new Map(s.points);const b=document.createElement('button');b.type='button';b.disabled=!s.points.length;b.setAttribute('aria-pressed',String(enabled.has(s.name)));b.innerHTML='<i class="dc-swatch" style="color:'+s.color+';border-top-style:'+(s.dashed?'dashed':'solid')+'"></i>'+esc(s.name);b.title=s.date?humanDate(s.date):'No observation available for this overlay';
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
-  chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)'],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p]))]);draw();
+  chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)','Observation date'],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p,s.dates?.[p[0]]||s.date||'']))]);draw();
 }
 export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread'){
   host.className='detail-chart';if(!points.length){host.innerHTML='<p class="dt-missing">Historical observations are unavailable for this series.</p>';return;}
@@ -218,12 +218,52 @@ function yearlyTable(points,unit){
     return [yr,show(end[1],unit==='%'?3:1,unit)+'<small>'+end[0]+'</small>',bp(prior?(end[1]-prior[1])*(unit==='%'?100:1):undefined),show(min[1],unit==='%'?3:1,unit)+'<small>'+min[0]+'</small>',show(max[1],unit==='%'?3:1,unit)+'<small>'+max[0]+'</small>'];}).reverse();
   return table(['Year',unit==='%'?'Yield':'Spread','Change','Min','Max'],data);
 }
-function latestCountryTable(ctx,k,day){
-  const series=ctx.rows(k),r=rowOnOrBefore(series,day),terms=tenors(series.slice(-Math.min(20,series.length))),old=[1,6,12].map(d=>atLag(series,day,d));
+export function curveSnapshot(rows, day, frequency, lag = 0) {
+  if (!day) return undefined;
+  let cutoff = calendarMonthsBefore(day, lag);
+  const monthly = frequency === 'monthly';
+  if (monthly && lag) {
+    const date = new Date(utc(cutoff));
+    cutoff = iso(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+  }
+  const start = monthly ? cutoff.slice(0, 7) + '-01' : iso(utc(cutoff) - 7 * DAY);
+  const yields = {}, dates = {};
+  let date;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.date > cutoff) continue;
+    if (row.date < start) break;
+    for (const [maturity, rate] of Object.entries(row.yields)) {
+      const term = Number(maturity);
+      if (!Number.isFinite(term) || Object.hasOwn(yields, term) || !Number.isFinite(rate)) continue;
+      yields[term] = rate;
+      dates[term] = row.date;
+      date ||= row.date;
+    }
+  }
+  return date ? {date, yields, dates} : undefined;
+}
+function latestCountryTable(ctx,k,day,supplement){
+  const series=supplement?.rows||ctx.rows(k),frequency=supplement?.frequency||ctx.yields[ctx.names[k]]?.frequency;
+  const r=curveSnapshot(series,day,frequency),lastSeen=new Map();
+  for(const row of series){if(row.date>day)break;for(const [term,rate] of curvePoints(row))lastSeen.set(term,row.date);}
+  const labels=ctx.yields[ctx.names[k]]?.tenorLabels||{};
+  const terms=[...lastSeen.keys()].sort((a,b)=>a-b),priors=new Map();
   return table(['Residual maturity','Last','Chg 1M','Chg 6M','Chg 12M','Last','Chg 1M','Chg 6M','Chg 12M','Capital growth of 1 unit','Last update'],terms.map(t=>{
-    const curr=value(r,t),z=zeroPrice(curr,t),h=old.map(o=>value(o,t));
-    return [link(yieldURL(k,t),termName(t)),show(curr),...h.map(v=>bp(spreadValue(curr,v))),show(z,2,''),...h.map(v=>{const p=zeroPrice(v,t);return show(valid(p)&&valid(z)?(z/p-1)*100:undefined,2);}),show(valid(z)?100/z:undefined,3,''),valid(curr)?esc(r.date):'—'];
+    const quoteDay=lastSeen.get(t),curr=value(r,t),z=zeroPrice(curr,t);
+    if(valid(curr)&&!priors.has(quoteDay))priors.set(quoteDay,[1,6,12].map(lag=>curveSnapshot(series,quoteDay,frequency,lag)));
+    const h=(priors.get(quoteDay)||[null,null,null]).map(o=>value(o,t));
+    return [supplement?esc(termName(t)):link(yieldURL(k,t),labels[t]||termName(t)),show(curr),...h.map(v=>bp(spreadValue(curr,v))),show(z,2,''),...h.map(v=>{const p=zeroPrice(v,t);return show(valid(p)&&valid(z)?(z/p-1)*100:undefined,2);}),show(valid(z)?100/z:undefined,3,''),esc(quoteDay)+(valid(curr)?'':' · historical')];
   }),'<tr><th></th><th colspan="4">Annualized yield</th><th colspan="4">Constant maturity zero coupon price</th><th colspan="2"></th></tr>');
+}
+function maturityTables(ctx,k,day) {
+  const primary = latestCountryTable(ctx,k,day);
+  const monthly = ctx.yields[ctx.names[k]]?.monthlyCurve;
+  if (!monthly) return primary;
+  const period = rowOnOrBefore(monthly.rows,day)?.date;
+  const note = monthly.available === false ? ' · monthly refresh failed' : '';
+  const heading = '<h3>Monthly secondary-market yields</h3><p>Banco de España Statistical Bulletin 22.6 and 22.7 · ' + esc(period || 'No published period') + note + '</p>';
+  return primary + heading + (period ? latestCountryTable(ctx,k,period,monthly) : '');
 }
 function yearEndCurve(ctx,k){
   const series=ctx.rows(k),tranches=tenors(series),lastByYear=new Map();for(const row of series)lastByYear.set(row.date.slice(0,4),row);
@@ -312,7 +352,7 @@ function countryPage(ctx,k){
     ['10-year sovereign spread peers',peerPanel(ctx,k)],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   if(ctx.countrySnapshot){
-    const points=curvePoints(r),benchmark=points.length===1?points[0][0]:null;
+    const points=curvePoints(curveSnapshot(rows,r?.date,ctx.yields[n]?.frequency)),benchmark=points.length===1?points[0][0]:null;
     ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,points,yield10:s10,yield2:s2,
       benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
     const history=ctx.app.querySelector('#profile-benchmark');
@@ -321,10 +361,10 @@ function countryPage(ctx,k){
   }else page(ctx,title,hero,sections,info);
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');
   if(!date){
-    if(tableNode && r){tableNode.innerHTML=latestCountryTable(ctx,k,r.date);sortTables(tableNode);}
+    if(tableNode && r){tableNode.innerHTML=maturityTables(ctx,k,r.date);sortTables(tableNode);}
     return;
   }
-  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=d?atLag(rows,day,d):current;return {name,date:old?.date,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(curvePoints(current).length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+latestCountryTable(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
+  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=curveSnapshot(rows,day,ctx.yields[n]?.frequency,d);return {name,date:old?.date,dates:old?.dates,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(bands[0].points.length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+maturityTables(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
 }
 function historyPage(ctx,k,t){
   const n=ctx.names[k],rows=ctx.rows(k),series=seriesFor(rows,t),last=series.at(-1),title=n+' '+termName(t).replace(/\b\w/g,c=>c.toUpperCase())+' Bond',all=tenors(rows);

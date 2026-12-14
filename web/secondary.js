@@ -179,7 +179,7 @@ function connections(ctx) {
     const rows=entries(data).map(([name,s])=>{
       const last=s.rows?.at(-1);
       const day=isPolicy?last?.[0]:last?.date;
-      const days=isPolicy?14:s.frequency==='monthly'?62:7;
+      const days=isPolicy?14:s.freshnessDays||(s.frequency==='monthly'?62:7);
       const health=connectionHealth(s.available,day,days,s.fetched,s.discontinued);
       if(s.notice&&s.available)health[1]+=' '+s.notice;
       const source=[s.source,isPolicy&&s.nationalSource!==s.source?s.nationalSource:null].filter(Boolean).join(' · ');
@@ -233,7 +233,7 @@ function connections(ctx) {
     'aria-pressed="'+(label==='All')+'">'+label+' ('+n+')</button>').join('')+'</div>';
   const checkedText=checked?checked.replace('T',' ').slice(0,19)+' UTC':'Unavailable';
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
-    '<p>Daily yields and CDS use a 7-day freshness window, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
+    '<p>Daily yields and CDS use a 7-day freshness window. Swiss daily spot yields are published in monthly batches and use 40 days, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
     '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data'],economic)+
     '<h2>FX benchmarks and Mexico market feeds</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
     '<h2>Currency exchange rates</h2>'+table(['Currency','Status','Details','Provider','Latest observation','Frequency'],fxCurrencies)+
