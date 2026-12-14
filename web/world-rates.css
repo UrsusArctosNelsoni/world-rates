@@ -80,3 +80,6 @@ body[data-workspace="rates"] select:focus-visible {
 .country-marker .flag{display:block;width:12px;height:12px;margin:0;border-radius:50%;background-position-x:-2px}
 .country-marker foreignObject,.country-marker text{pointer-events:none}
 .country-marker:is(.highlighted,:focus-visible,[data-current="true"]) .marker-rim{stroke:#ffbd67;stroke-width:1.5}
+
+#app .econ-dashboards button.quadrant-title{display:block;max-width:100%;background:transparent;border:0;border-radius:2px;padding:2px 4px;font:600 10px/15px Consolas,"Liberation Mono",monospace;white-space:nowrap;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+#app .quadrant-title:focus-visible{outline:1px solid currentColor;outline-offset:-1px}

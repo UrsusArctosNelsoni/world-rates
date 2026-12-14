@@ -61,6 +61,11 @@ export function addFieldHelp(host,key,label,series){
   const button=document.createElement('button');button.type='button';
   button.className='field-help';button.textContent='?';
   button.setAttribute('aria-label','About '+label);
+  attachExplanation(button,label,paragraphs);
+  host.append(button);
+}
+
+export function attachExplanation(button,label,paragraphs){
   const show=()=>open(button,label,paragraphs);
   button.onpointerenter=e=>{if(e.pointerType!=='touch')show();};
   button.onpointerleave=leave;button.onfocus=show;
@@ -70,5 +75,4 @@ export function addFieldHelp(host,key,label,series){
     if(trigger===button && pinned){close();return;}
     show();pinned=true;
   };
-  host.append(button);
 }

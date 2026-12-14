@@ -1,3 +1,4 @@
+import {attachExplanation} from './field-help.js';
 import {countryCode} from './global.js';
 
 const metrics = {
@@ -36,6 +37,26 @@ function axis(values) {
   const max = Math.ceil((high + span * .025) / step) * step;
   const ticks = Array.from({length: Math.round((max - min) / step) + 1}, (_, i) => min + i * step);
   return {min, max, ticks};
+}
+
+function quadrants(metric) {
+  const flow=metric==='ca_gdp';
+  const negative=flow?'The country runs a current-account deficit.':'The country owes nonresidents more than its residents hold abroad.';
+  const positive=flow?'The current account is balanced or in surplus.':'External assets equal or exceed external liabilities.';
+  return [
+    {label:'Higher pressure',fill:'#6b2934',ink:'#ffced1',explanation:[negative+' Its 10-year yield is above the plotted median.',
+      flow?'A deficit needs financing, and new sovereign borrowing is relatively expensive. Check how the deficit is funded and when debt comes due.':'A net debtor position coincides with relatively expensive sovereign borrowing. Check the currency and maturity of debt before judging refinancing risk.']},
+    {label:'Yield pressure',fill:'#533037',ink:'#ffd5cd',explanation:[positive+' Its 10-year yield is above the plotted median.',
+      'The external position offers some support, but borrowing still costs more than for the median peer. Inflation, monetary policy or fiscal concerns may help explain the yield.']},
+    {label:'External exposure',fill:'#344b36',ink:'#d8edc0',explanation:[negative+' Its 10-year yield is at or below the plotted median.',
+      flow?'Borrowing conditions are relatively favorable today. A persistent deficit can still leave the economy exposed if foreign funding becomes harder to obtain.':'Relatively low yields ease current borrowing costs. A large stock of external liabilities can still leave borrowers exposed to currency or refinancing shocks.']},
+    {label:'Lower pressure',fill:'#153f32',ink:'#a8f0c6',explanation:[positive+' Its 10-year yield is at or below the plotted median.',
+      'This is the most favorable combination on these two measures. Check debt maturities, currency and inflation separately when assessing a specific bond.']}
+  ];
+}
+
+function quadrantIndex(point,median) {
+  return (point.y>median?0:2)+(point.x<0?0:1);
 }
 
 export function renderScatter(host, {world, slug}) {
@@ -78,24 +99,45 @@ export function renderScatter(host, {world, slug}) {
       const scroll = el('div');
       scroll.className = 'dashboard-scroll';
       scroll.style.overflowX = 'auto';
-      const chart = svg('svg', {viewBox: '0 0 720 375', role:'group', 'aria-label': title});
-      chart.style.cssText = 'display:block;width:100%;min-width:460px;font:12px system-ui';
-      const X = axis(data.map(d => d.x)), Y = axis(data.map(d => d.y));
+      const chart = svg('svg', {viewBox: '0 0 720 392', role:'group', 'aria-label': title});
+      chart.style.cssText = 'display:block;width:100%;min-width:580px;font:12px system-ui';
+      const yields=data.map(d=>d.y).sort((a,b)=>a-b);
+      const middle=Math.floor(yields.length/2);
+      const median=yields.length%2?yields[middle]:(yields[middle-1]+yields[middle])/2;
+      const zones=quadrants(key);
+      const xs=data.map(d=>d.x);
+      // Leave room for both headers even when most external balances have the same sign.
+      const side=Math.max(1,...xs.map(Math.abs))/3;
+      const X=axis([...xs,-side,side]), Y=axis(yields);
       const px = v => 70 + (v-X.min)/(X.max-X.min)*625;
       const py = v => 310 - (v-Y.min)/(Y.max-Y.min)*285;
+      const splitX=px(0), splitY=py(median);
+      for(const [index,zone] of zones.entries()){
+        const left=index%2===0?70:splitX, right=index%2===0?splitX:695;
+        const top=index<2?4:splitY, bottom=index<2?splitY:332;
+        chart.append(svg('rect',{class:'quadrant-fill',x:left,y:top,width:right-left,height:bottom-top,fill:zone.fill}));
+        const holder=svg('foreignObject',{x:left+3,y:index<2?4:312,width:right-left-6,height:20});
+        const button=el('button',zone.label);
+        button.type='button';button.className='quadrant-title';
+        button.style.color=zone.ink;
+        attachExplanation(button,zone.label,zone.explanation);
+        holder.append(button);chart.append(holder);
+      }
       for (const v of X.ticks) {
         chart.append(svg('line',{x1:px(v),x2:px(v),y1:25,y2:310,stroke:v===0?'#687782':'#293745'}),
-          svg('text',{x:px(v),y:332,'text-anchor':'middle'},format.format(v)));
+          svg('text',{x:px(v),y:349,'text-anchor':'middle'},format.format(v)));
       }
       for (const v of Y.ticks) {
         chart.append(svg('line',{x1:70,x2:695,y1:py(v),y2:py(v),stroke:v===0?'#687782':'#293745'}),
           svg('text',{x:62,y:py(v)+4,'text-anchor':'end'},format.format(v)));
       }
-      chart.append(svg('text',{x:382,y:360,'text-anchor':'middle'},metrics[key] + ' (%)'),
+      chart.append(svg('line',{x1:70,x2:695,y1:splitY,y2:splitY,stroke:'#dcceaa','stroke-dasharray':'4 3'}),
+        svg('line',{x1:splitX,x2:splitX,y1:4,y2:332,stroke:'#a8b4c2','stroke-width':1}));
+      chart.append(svg('text',{x:382,y:377,'text-anchor':'middle'},metrics[key] + ' (%)'),
         svg('text',{transform:'translate(18 167) rotate(-90)','text-anchor':'middle'},'10-year sovereign yield (%)'));
       const status = el('p');
       status.setAttribute('aria-live','polite');
-      const describe = d => d.name + ' · ' + metrics[key] + ' ' + format.format(d.x) + '% (' + d.year +
+      const describe = d => d.name + ' · ' + zones[quadrantIndex(d,median)].label + ' · ' + metrics[key] + ' ' + format.format(d.x) + '% (' + d.year +
         ') · 10-year yield ' + format.format(d.y) + '% (' + [d.date,d.freq,d.source].filter(Boolean).join(', ') + ')';
       let active;
       function highlight(point, d) {
@@ -131,18 +173,19 @@ export function renderScatter(host, {world, slug}) {
       tableDetails.append(el('summary','View plotted observations (' + data.length + ')'));
       const table = el('table');
       const header = table.createTHead().insertRow();
-      for (const s of ['Economy',metrics[key] + ' (%)','Indicator year','Indicator source','Yield (%)','Yield date','Yield frequency','Yield source']) {
+      for (const s of ['Economy','Quadrant',metrics[key] + ' (%)','Indicator year','Indicator source','Yield (%)','Yield date','Yield frequency','Yield source']) {
         const th = el('th',s); th.scope='col'; header.append(th);
       }
       const body = table.createTBody();
       for (const d of data) {
         const row = body.insertRow();
-        for (const s of [d.name,format.format(d.x),d.year,d.metricSource,format.format(d.y),d.date,d.freq,d.source])
+        for (const s of [d.name,zones[quadrantIndex(d,median)].label,format.format(d.x),d.year,d.metricSource,format.format(d.y),d.date,d.freq,d.source])
           row.insertCell().textContent = s || 'Unavailable';
       }
       const wrap = el('div'); wrap.className='dashboard-scroll'; wrap.style.overflowX='auto'; wrap.append(table);
       tableDetails.append(wrap);
-      content.append(scroll,status,tableDetails);
+      const basis=el('p','Financing pressure · Vertical split: 0% of GDP. Dashed line: median 10-year yield ('+format.format(median)+'%) across the '+data.length+' plotted economies. Yields on the median join the lower-yield group. Colors reflect the borrower’s perspective.');
+      content.append(basis,scroll,status,tableDetails);
     } else content.append(el('p','No economy has both observations for this indicator.'));
     if (missing.length) {
       const details = el('details');
