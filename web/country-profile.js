@@ -90,9 +90,9 @@ function economicCard(ctx,slug,raw,key,label,frequency,unit){
   }
   return card;
 }
-function signal(host,label,message,tone){
+function signal(host,tone,label,...message){
   const line=node('p',undefined,'us-signal '+tone);
-  line.append(node('b',label),document.createTextNode(' '+message));host.append(line);
+  line.append(node('b',label),' ',...message);host.append(line);
 }
 async function readEconomy(slug){
   const response=await fetch('/economy/'+encodeURIComponent(slug)+'.json');
@@ -124,15 +124,15 @@ async function loadEconomy(ctx,slug,host,signals,data=readEconomy(slug)){
       const reason=last && reviewReason(key,raw.series,+last.period);
       if(reason){
         const health=raw.feeds?.[raw.series[key].feed]?.status;
-        signal(signals,'Review · '+last.period,reason+(health==='down'?' Source unavailable at last refresh.':''),'review');
+        signal(signals,'review','Review · '+last.period,reason+(health==='down'?' Source unavailable at last refresh.':''));
       }
     }
     const recentBudget=recent(raw.series.budget_balance,false);
     const latest=recentBudget.at(-1);
     if(latest && latest.value<0){
       const change=yearChange('budget_balance',latest.value,recentBudget.at(-2)?.value);
-      if(change?.delta && recentBudget.at(-2).value<0)signal(signals,(change.delta>0?'Easing':'Pressure')+' · '+latest.period,
-        'The annual fiscal deficit '+(change.delta>0?'narrowed':'widened')+' by '+number.format(Math.abs(change.delta))+' percentage points of GDP.',change.tone);
+      if(change?.delta && recentBudget.at(-2).value<0)signal(signals,change.tone,(change.delta>0?'Easing':'Pressure')+' · '+latest.period,
+        'The annual fiscal deficit '+(change.delta>0?'narrowed':'widened')+' by '+number.format(Math.abs(change.delta))+' percentage points of GDP.');
     }
     if(!signals.childElementCount)signals.append(node('p','No additional signal from the available annual review inputs.','us-muted'));
   }catch{
@@ -164,16 +164,18 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const quotes=node('div',undefined,'us-quotes');
   function quote(label,text,detail,helpKey){
     const box=node('div'),h=node('h3',label);if(helpKey)addFieldHelp(h,helpKey,label);
-    box.append(h,node('strong',text),node('small',detail,'us-muted'));quotes.append(box);
+    const value=node('strong');value.append(text);
+    box.append(h,value,node('small',detail,'us-muted'));quotes.append(box);
   }
   const slope=finite(yield10)&&finite(yield2)?Math.round((yield10-yield2)*100):null;
+  const slopeTone=slope>0?'pos':slope<0?'neg':'';
   const move=policy?.lastChange;
   const lower=policyRow?.[1],upper=policyRow?.[2];
   const range=finite(lower) && finite(upper) && lower!==upper;
   const target=range?lower.toFixed(2)+'–'+pct(upper):pct(lower);
   if(finite(yield10))quote(isUS?'10-year Treasury':'10-year government yield',pct(yield10),latest.date,'yield10');
   if(finite(yield2))quote(isUS?'2-year Treasury':'2-year government yield',pct(yield2),latest.date);
-  if(slope!==null)quote('10Y − 2Y',signed(slope)+' bp',latest.date,'slope10_2');
+  if(slope!==null)quote('10Y − 2Y',node('span',signed(slope || 0)+' bp',slopeTone),latest.date,'slope10_2');
   if(!finite(yield10) && !finite(yield2) && hasYields){
     const [term,v]=points.at(-1);
     quote((term<1?Math.round(term*12)+'-month':term+'-year')+' government yield',pct(v),latest.date);
@@ -183,10 +185,19 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(!hasCurve && cds)quote('5-year sovereign CDS',number.format(cds.bps)+' bp',cds.date || 'Undated');
   summary.append(quotes);
   const rateNotes=node('div',undefined,'us-rate-notes');
-  if(slope!==null)signal(rateNotes,slope<0?'Inverted curve':slope>0?'Upward slope':'Flat slope',
-    'The 10-year yield is '+(slope===0?'level with':Math.abs(slope)+' bp '+(slope>0?'above':'below'))+' the 2-year yield.',slope<0?'adverse':'neutral');
-  if(move && finite(move.upperBp))signal(rateNotes,isUS?'Last Fed move':'Last policy move',
-    signed(move.upperBp)+' bp'+(range?' at the upper bound':'')+' on '+move.date+'.','neutral');
+  if(slope===0)signal(rateNotes,'neutral','Flat slope','The 10-year yield is level with the 2-year yield.');
+  else if(slope!==null){
+    const upward=slope>0;
+    signal(rateNotes,upward?'neutral':'adverse',upward?'Upward slope':'Inverted curve',
+      'The 10-year yield is ',node('span',Math.abs(slope)+' bp',slopeTone),
+      upward?' above the 2-year yield.':' below the 2-year yield.');
+  }
+  if(move && finite(move.upperBp)){
+    const bp=move.upperBp;
+    signal(rateNotes,'neutral',isUS?'Last Fed move':'Last policy move',
+      node('span',signed(bp || 0)+' bp',bp<0?'pos':bp>0?'neg':''),
+      (range?' at the upper bound':'')+' on '+move.date+'.');
+  }
   const today=new Date().toISOString().slice(0,10);
   const next=!policy?.discontinued && policy?.decisionCalendar?.dates?.find(d=>d>=today);
   if(next){
