@@ -88,11 +88,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
     data.sort((a,b) => a.name.localeCompare(b.name));
     panel.append(el('p', data.length + ' economies with both observations. Each point pairs the latest reported annual indicator with the latest dated 10-year yield.'));
     if (data.length) {
-      const scroll = el('div');
-      scroll.className = 'dashboard-scroll';
-      scroll.style.overflowX = 'auto';
-      const chart = svg('svg', {viewBox: '0 0 720 392', role:'group', 'aria-label': title});
-      chart.style.cssText = 'display:block;width:100%;min-width:580px;font:12px system-ui';
+      const chart = svg('svg', {class:'yield-scatter', viewBox: '0 0 720 392', role:'group', 'aria-label': title});
       const yields=data.map(d=>d.y).sort((a,b)=>a-b);
       const middle=Math.floor(yields.length/2);
       const median=yields.length%2?yields[middle]:(yields[middle-1]+yields[middle])/2;
@@ -160,7 +156,6 @@ export function renderScatter(host, {world, slug, routeURL}) {
         if (current) highlight(point,d);
       }
       if (!active) status.textContent = 'Hover or focus a flag for values and dates. Click, tap or press Enter to open its country profile.';
-      scroll.append(chart);
       const tableDetails = el('details');
       tableDetails.append(el('summary','View plotted observations (' + data.length + ')'));
       const table = el('table');
@@ -177,7 +172,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
       const wrap = el('div'); wrap.className='dashboard-scroll'; wrap.style.overflowX='auto'; wrap.append(table);
       tableDetails.append(wrap);
       const basis=el('p','Financing pressure · Vertical split: 0% of GDP. Dashed line: median 10-year yield ('+format.format(median)+'%) across the '+data.length+' plotted economies. Yields on the median join the lower-yield group. Colors reflect the borrower’s perspective.');
-      panel.append(basis,scroll,status,tableDetails);
+      panel.append(basis,chart,status,tableDetails);
     } else panel.append(el('p','No economy has both observations for this indicator.'));
     if (missing.length) {
       const details = el('details');
