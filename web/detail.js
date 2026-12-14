@@ -426,8 +426,15 @@ function mountPeerPanel(ctx,k){
   const directory=all.length?'<details class="peer-method"><summary>All markets with matched spreads ('+all.length+')</summary>'+table(['Market','Latest matched spread','Observation','Comparison'],all)+'</details>':'';
   panel.dataset.countryName = name;
   panel.innerHTML = '<div class="peer-toolbar">'+intro+'<button type="button" data-edit-peers>Modify peers</button></div><div data-peer-table></div><small data-peer-notice role="status"></small>'+method+directory+selector;
+  function missingReason(key){
+    if(!last)return 'No 10Y benchmark for '+name;
+    if(!ctx.rows(key).some(row=>valid(value(row,10))))return 'No 10Y benchmark for '+ctx.names[key];
+    return 'No overlapping 10Y observations';
+  }
   const markets = Object.entries(ctx.names).filter(([key])=>key!==k)
-    .map(([key,label])=>({key,label,matched:matched.has(key)})).sort((a,b)=>a.label.localeCompare(b.label));
+    .map(([key,label])=>({key,label,iso2:ctx.economy?.countries?.[key]?.iso2,
+      reason:matched.has(key)?'':missingReason(key)}))
+    .sort((a,b)=>Number(Boolean(a.reason))-Number(Boolean(b.reason)) || a.label.localeCompare(b.label));
   mountPeerEditor(panel, {country:k, markets, recommended:peers.slice(0,10).map(p=>p.other),
     render(host,keys,custom) {
       const rows=keys.map(other=>{
@@ -437,7 +444,7 @@ function mountPeerPanel(ctx,k){
         return [link(countryURL(other),label)+(details?'<small>'+esc(details)+'</small>':''),
           signedPeerValue(latest?.[1],spreadURL(k,10,other,10)),
           ...[1,6,12].map(m=>signedPeerValue(market?spreadChange(market.series,m,monthly):undefined)),
-          latest?esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>':'No matched yield',
+          latest?esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>':esc(missingReason(other)),
           link(compareURL(k,other),'Compare')];
       });
       host.innerHTML=(rows.length?guide+table(['Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'')+

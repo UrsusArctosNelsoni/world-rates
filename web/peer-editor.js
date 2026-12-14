@@ -1,3 +1,5 @@
+import {prependCountryFlag} from './global.js';
+
 const maximum = 10;
 
 function button(text, label) {
@@ -44,14 +46,15 @@ export function mountPeerEditor(panel, {country, markets, recommended, render}) 
     function updateOptions() {
       options.replaceChildren();
       const term = search.value.trim().toLocaleLowerCase();
-      for (const {key,label,matched} of markets) {
+      for (const {key,label,iso2,reason} of markets) {
         if (draft.includes(key) || !label.toLocaleLowerCase().includes(term)) continue;
         const item = document.createElement('li');
         const add = button(label, 'Add ' + label);
+        prependCountryFlag(add,label,iso2);
         add.disabled = draft.length >= maximum;
-        if (!matched) {
+        if (reason) {
           const note = document.createElement('small');
-          note.textContent = 'No matched yield';
+          note.textContent = reason;
           add.append(note);
         }
         add.onclick = () => {
@@ -79,12 +82,14 @@ export function mountPeerEditor(panel, {country, markets, recommended, render}) 
       count.textContent = draft.length + ' / ' + maximum;
       search.placeholder = draft.length === maximum ? 'Remove a peer to add another' : 'Search countries';
       draft.forEach((key, index) => {
-        const label = byKey.get(key).label;
+        const {label, iso2} = byKey.get(key);
         const row = document.createElement('li');
         row.tabIndex = -1;
         row.draggable = true;
         const name = document.createElement('span');
-        name.textContent = (index + 1) + '. ' + label;
+        name.textContent = label;
+        prependCountryFlag(name,label,iso2);
+        name.prepend((index + 1) + '. ');
         const up = button('↑','Move ' + label + ' up');
         const down = button('↓','Move ' + label + ' down');
         const remove = button('×','Remove ' + label);

@@ -29,6 +29,15 @@ const iso = {
 };
 const aliases = {'Macedonia':'North Macedonia','United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
 export function countryCode(name){return iso[name] || iso[aliases[name]];}
+export function prependCountryFlag(element, name, iso2){
+  const sprite=countryCode(name);
+  if(!sprite && !/^[A-Z]{2}$/.test(iso2))return;
+  const icon=document.createElement('span');
+  icon.setAttribute('aria-hidden','true');
+  if(sprite)icon.className='flag flag-'+sprite;
+  else icon.textContent=Array.from(iso2,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ';
+  element.prepend(icon);
+}
 function flag(name){
   const code=countryCode(name);
   return code?'<span class="flag flag-'+code+'" aria-hidden="true"></span>':'';

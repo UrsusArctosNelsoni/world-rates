@@ -1,4 +1,4 @@
-import {countryCode} from './global.js';
+import {prependCountryFlag} from './global.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
 import {addFieldHelp} from './field-help.js';
@@ -153,11 +153,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const cds=ctx.credit.cds?.[country]?.findLast(r=>finite(r.bps));
   const root=node('article',undefined,'us-profile');
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
-  const sprite=countryCode(country),iso=ctx.economy?.countries?.[slug]?.iso2;
-  if(sprite || /^[A-Z]{2}$/.test(iso)){
-    const flag=sprite?node('span',undefined,'flag flag-'+sprite):node('span',Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ');
-    flag.setAttribute('aria-hidden','true');heading.prepend(flag);
-  }
+  prependCountryFlag(heading,country,ctx.economy?.countries?.[slug]?.iso2);
   const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
   for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
   header.append(heading,jumps);
