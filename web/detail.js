@@ -57,7 +57,9 @@ function monthlySeries(points){
 }
 export function pairs(ctx,k,t,b,u){
   const aFrequency=ctx.yields[ctx.names[k]]?.frequency,bFrequency=ctx.yields[ctx.names[b]]?.frequency;
-  let left=seriesFor(ctx.rows(k),t),right=seriesFor(ctx.rows(b),u);
+  const a=ctx.rows(k),bRows=ctx.rows(b);
+  if(!a.length || !bRows.length)return [];
+  let left=seriesFor(a,t),right=seriesFor(bRows,u);
   if(aFrequency==='monthly'&&bFrequency!=='monthly')right=monthlySeries(right);
   if(bFrequency==='monthly'&&aFrequency!=='monthly')left=monthlySeries(left);
   const lookup=new Map(right);return left.flatMap(([d,v])=>lookup.has(d)?[[d,(v-lookup.get(d))*100]]:[]);
@@ -241,6 +243,7 @@ function countryPage(ctx,k){
   const n=ctx.names[k],rows=ctx.rows(k),r=rows.at(-1),termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
   const rate=bankRate(ctx,k),cds=cdsQuote(ctx,k),grade=rating(ctx,k),info=source(ctx.yields[n])||'<p class="detail-source">A reusable government yield series has not been connected for this market.</p>';
   const hero=titleCard('COUNTRY • SUMMARY',flag(k)+esc(n.toUpperCase()),r?.date)+'<div class="detail-indicators"><h3>Main Indicators</h3><div class="indicator-grid"><div><b>10-Year Gov.Bond Yield:</b> '+show(s10)+'<br><b>Spread vs 2-Year Bond:</b> '+bp(spreadValue(s10,s2))+'</div><div><b>S&amp;P Rating:</b> '+esc(grade||'—')+'</div><div><b>Central Bank Rate:</b> '+rate+'</div><div><b>5Y Credit Default Swap:</b> '+(valid(cds)?show(cds,2,' bp'):'—')+'</div></div></div>';
+  const spreadPeers=Object.keys(ctx.names).filter(b=>b!==k && (!ctx.countrySnapshot || ctx.rows(b).length));
   const sections=[[n+' - Summary',(valid(s10)?'<p>The '+esc(n)+' 10-year government benchmark yield was <strong>'+show(s10)+'</strong> on '+esc(humanDate(r?.date))+'.</p>':'<p>No 10-year government bond observation is available.</p>')+info],
     [n+' Yield Curve','<p>The yield curve displays government bond yields across residual maturities. Hover over a maturity to compare observations. Use the legend to show or hide a curve.</p><div id="country-curves"></div><label class="dt-calendar">Observation <input id="curve-date" type="date" '+(r?'min="'+rows[0].date+'" max="'+r.date+'" value="'+r.date+'"':'disabled')+'></label><div id="curve-table"></div>'],
     [n+' Yield History',yearEndCurve(ctx,k)],
@@ -248,10 +251,10 @@ function countryPage(ctx,k){
     [n+' Credit Ratings',table(['Agency','Rating'],[['S&amp;P',esc(grade||'—')]])+link('/credit-rating/'+k+'/',n+' Credit Ratings History')],
     [n+' Interest Rates',table(['Interest rates','Value'],[['Central Bank Rate',rate]])+link('/central-bank-rates/','World central bank rates')],
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
-    [n+' 10 Year Bond Yield Spread',marketSelector(ctx,k)+table(['Country','10Y yield spread','Comparison'],Object.keys(ctx.names).filter(b=>b!==k).map(b=>{const p=pairs(ctx,k,10,b,10).at(-1);return [link(countryURL(b),ctx.names[b]),p?link(spreadURL(k,10,b,10),bp(p[1]))+'<small>'+p[0]+' · '+([k,b].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly')?'monthly':'daily')+'</small>':'—',link(compareURL(k,b),'Compare curves')];}))],
+    [n+' 10 Year Bond Yield Spread',ctx.countrySnapshot && !rows.length?'<p>No government yield history is available for this comparison.</p>':marketSelector(ctx,k)+table(['Country','10Y yield spread','Comparison'],spreadPeers.map(b=>{const p=pairs(ctx,k,10,b,10).at(-1);return [link(countryURL(b),ctx.names[b]),p?link(spreadURL(k,10,b,10),bp(p[1]))+'<small>'+p[0]+' · '+([k,b].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly')?'monthly':'daily')+'</small>':'—',link(compareURL(k,b),'Compare curves')];}))],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   if(ctx.countrySnapshot){
-    ctx.countrySnapshot(ctx,{sections,info,latest:r,yield10:s10,yield2:s2});
+    ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,yield10:s10,yield2:s2});
     bindDetailControls(ctx);
   }else page(ctx,title,hero,sections,info);
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');

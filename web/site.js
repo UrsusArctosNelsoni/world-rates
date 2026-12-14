@@ -77,10 +77,14 @@ async function main() {
     openWorkspace({app,names,economy});
     return;
   }
+  const [section, subject]=path.split('/').filter(Boolean);
+  const countryScope=terminal && (section==='country-detail' || (subject && [
+    'country','credit-rating','cds-historical-data','bond-forecast','bond-historical-data','country-comparison','spread'
+  ].includes(section)));
   const [yields, rates, geography, credit, inventory, economy] = await Promise.all([
     readData('yields',{}), readData('policy',{}), readData('map',[]),
     readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[]),
-    path==='/connections/' ? readData('economy/index',{feeds:{}}) : null
+    (countryScope || path==='/connections/') ? readData('economy/index',{feeds:{},countries:{}}) : null
   ]);
   const names = Object.fromEntries(inventory.map(name => [slug(name),name]));
   // Prefer the identifier used by the primary yield adapter when labels differ.
@@ -91,6 +95,9 @@ async function main() {
       names[key] = label;
     }
   }
+  if(countryScope){
+    for(const [key,entry] of Object.entries(economy?.countries || {}))names[key] ??= entry.name;
+  }
   function normalize(records) {
     return Object.fromEntries(Object.entries(records || {}).map(([key,value]) => [names[slug(key)] || key,value]));
   }
@@ -98,12 +105,12 @@ async function main() {
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
   if (document.body.dataset.workspace === 'rates') {
     const {openWorkspace} = await import('./world-rates.js');
-    if(path.replace(/\/$/,'')==='/country/united-states')ctx.countrySnapshot=(await import('./us-profile.js')).renderUSProfile;
+    if(section==='country' && subject)ctx.countrySnapshot=(await import('./country-profile.js')).renderCountryProfile;
     openWorkspace(ctx);
     return;
   }
-  const section = path.split('/').filter(Boolean)[0] || '';
-  if (renderSecondary(ctx,path) || renderDetail(ctx,path) || renderGlobal(ctx,section)) return;
+
+  if (renderSecondary(ctx,path) || renderDetail(ctx,path) || renderGlobal(ctx,section || '')) return;
   app.replaceChildren();
   const title = document.createElement('h1');
   title.textContent = 'Page unavailable';

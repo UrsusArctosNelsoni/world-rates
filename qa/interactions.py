@@ -1,4 +1,5 @@
 """Exercise the rebuilt app's representative read-only controls and save evidence."""
+from urllib.parse import unquote
 import argparse
 import json
 from datetime import date, timedelta
@@ -146,6 +147,20 @@ def main():
             assert page.locator('#us-maturities').get_attribute('open') is not None
             return page.locator('.us-quotes').inner_text()
         verify('U.S. profile snapshot and maturity disclosure', us_profile)
+
+        for slug, label in [('germany', 'Germany'), ('chile', 'Chile'), ('afghanistan', 'Afghanistan')]:
+            visit('/world-rates.html?view=/country/'+slug+'/')
+            def country_profile():
+                heading = page.locator('.us-header h1')
+                heading.wait_for()
+                assert label in heading.inner_text()
+                assert page.locator('.us-disclosure[open]').count() == 0
+                page.locator('.us-metric').first.wait_for()
+                assert page.locator('.us-metric').count() == 4
+                assert page.locator('#market').input_value() == slug
+                assert '/economic-environment/'+slug+'/' in unquote(page.get_by_role('link', name='All indicators').get_attribute('href'))
+                return heading.inner_text()
+            verify(label+' country snapshot and economic link', country_profile)
 
         visit('/world-rates.html?view=/economic-environment/mexico/&econView=table')
         def field_help():
