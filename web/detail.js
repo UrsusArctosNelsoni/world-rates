@@ -132,12 +132,13 @@ function drawChart(plot,series,mode,unit,style='line'){
   const raw=(extent[1]-extent[0]||Math.max(Math.abs(extent[0])*.04,0.1))/5;
   const base=Math.pow(10,Math.floor(Math.log10(raw)));
   const step=([1,2,2.5,5,10].find(n=>n*base>=raw)||10)*base;
+  const tickDigits = unit === '' ? Math.min(8, Math.max(1, -Math.floor(Math.log10(step)) + (step === 2.5*base ? 1 : 0))) : (step<.1?2:1);
   let ymin=Math.floor(extent[0]/step)*step,ymax=Math.ceil(extent[1]/step)*step;if(ymin===ymax){ymin-=step;ymax+=step;}
   const xmin=mode==='curve'?0:xs[0],xmax=xs.at(-1);
   const x=v=>L+(v-xmin)/Math.max(1e-7,xmax-xmin)*(W-L-R),y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
-  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,style:'width:100%;height:auto;display:block',role:'img','aria-label':mode==='curve'?'Yield curve by residual maturity':style==='bars'?'Historical index movement bars by date':'Historical series by date'});
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,style:'width:100%;height:auto;display:block',role:'img','aria-label':mode==='curve'?'Yield curve by residual maturity':style==='bars'?'Historical movement bars by date':'Historical series by date'});
   const add=(tag,attrs,text)=>{const n=svgEl(tag,attrs,text);svg.append(n);return n;};
-  for(let i=0;i<=Math.round((ymax-ymin)/step);i++){const v=ymin+i*step;add('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'#dedfe0','stroke-width':1});add('text',{x:mode==='curve'?L-5:W-R+4,y:y(v)+4,'text-anchor':mode==='curve'?'end':'start',fill:'#444','font-size':11},v.toFixed(step<.1?2:1)+unit);}
+  for(let i=0;i<=Math.round((ymax-ymin)/step);i++){const v=ymin+i*step;add('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'#dedfe0','stroke-width':1});add('text',{x:mode==='curve'?L-5:W-R+4,y:y(v)+4,'text-anchor':mode==='curve'?'end':'start',fill:'#444','font-size':11},v.toFixed(tickDigits)+unit);}
   const xFormatter=n=>mode==='time'?iso(n):termShort(n);
   const period=xmax-xmin;
   const ticks=mode==='time'?xs.filter((_,i)=>i===0||i===xs.length-1||i%Math.max(1,Math.ceil(xs.length/5))===0):xs.filter((v,i)=>i===0||i===xs.length-1||v>=1&&(xs.length<12||v%2===0));
@@ -155,7 +156,7 @@ function drawChart(plot,series,mode,unit,style='line'){
   let active=0;
   function inspect(index){active=Math.max(0,Math.min(index,xs.length-1));const at=xs[active];cross.setAttribute('x1',x(at));cross.setAttribute('x2',x(at));cross.setAttribute('visibility','visible');dotgroup.replaceChildren();
     const details=[xFormatter(at)];
-    for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+show(p,unit==='%'?3:1,unit)+(s.dates?.[at]?' · '+s.dates[at]:''));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
+    for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+(unit===''?Number(p.toPrecision(8)).toString():show(p,unit==='%'?3:1,unit))+(s.dates?.[at]?' · '+s.dates[at]:''));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
     tip.textContent=details.join('\n');tip.hidden=false;tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,x(at)/W*plot.clientWidth+10))+'px';tip.style.top='8px';
   }
   const hide=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden');dotgroup.replaceChildren();};
@@ -172,12 +173,12 @@ export function setupCurve(host,title,series,subtitle='Government Bonds',attribu
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
   chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)','Observation date',...(attribution?['Source']:[])],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p,s.dates?.[p[0]]||s.date||'',...(attribution?[attribution]:[])]))]);draw();
 }
-export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread',onRangeChange,indexControls=false){
+export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread',onRangeChange,fxFrequency){
   host.className='detail-chart';if(!points.length){host.innerHTML='<p class="dt-missing">Historical observations are unavailable for this series.</p>';return;}
   host.innerHTML='<div class="dc-heading">'+esc(title)+'</div><div class="dc-controls"><div class="dc-ranges"></div><div class="dc-dates"><label>From <input type="date"></label><label>To <input type="date"></label></div></div><div class="dc-plot"></div><div class="dc-mini"><svg viewBox="0 0 800 48" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" aria-label="Navigator start"><input type="range" aria-label="Navigator end"></div><p class="dc-chart-note"></p>';
   let style='line';
   let currentRange, currentBaseline;
-  if(indexControls){
+  if(fxFrequency){
     host.classList.add('dc-index-history');
     const controls=host.querySelector('.dc-controls');
     const styles=document.createElement('div');
@@ -214,11 +215,11 @@ export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yiel
     subset=points.filter(([d])=>d>=from.value&&d<=to.value);let start=points.findIndex(([d])=>d>=from.value),end=points.findLastIndex(([d])=>d<=to.value);start=Math.max(0,start);end=Math.max(start,end);left.value=start;right.value=end;selection.setAttribute('x',800*start/Math.max(1,lastIndex));selection.setAttribute('width',800*(end-start)/Math.max(1,lastIndex));
     const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:seriesLabel,color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit,style);
     note.textContent=subset.length?humanDate(subset[0][0])+' – '+humanDate(subset.at(-1)[0])+' · '+subset.length+(subset.length===1?' observation':' observations'):'No observations in this range.';
-    if(style==='bars' && subset.length)note.textContent+=' · Bars show changes between published index levels. Dense periods group observations.';
+    if(style==='bars' && subset.length)note.textContent+=' · Bars show changes between published observations. Dense periods group observations.';
     onRangeChange?.({period:current, start:current && current!=='All'?baseline:subset[0], end:subset.at(-1)});
   }
   const presets=[['1m',1],['3m',3],['6m',6],['YTD','YTD'],['1y',12],['All','All']];
-  if(indexControls){
+  if(fxFrequency){
     presets.unshift(['1d','day'],['1w','week']);
     presets.splice(presets.length-1,0,['5y',60]);
   }
@@ -230,8 +231,17 @@ export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yiel
     from.value=beginning<first?first:beginning;to.value=last;
     const baseline=onRangeChange && length!=='All'
       ? points.findLast(([date])=>length==='YTD'?date<beginning:date<=beginning) : undefined;
-    draw(label,baseline);}
-  for(const [label,length] of presets){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>preset(label,length);host.querySelector('.dc-ranges').append(b);}
+    const maxLag = {daily:7,monthly:35,annual:370}[fxFrequency];
+    const withinPeriod = !maxLag || (baseline && (utc(beginning)-utc(baseline[0]))<=maxLag*DAY);
+    draw(label,withinPeriod?baseline:undefined);}
+  for(const [label,length] of presets){const b=document.createElement('button');b.type='button';b.textContent=label;
+    const tooShort=fxFrequency==='annual' && (['day','week'].includes(length) || typeof length==='number' && length<12)
+      || fxFrequency==='monthly' && ['day','week'].includes(length);
+    const previousDayMissing=length==='day' && (lastIndex===0 || utc(last)-utc(points[lastIndex-1][0])>7*DAY);
+    b.disabled=tooShort || previousDayMissing;
+    if(tooShort)b.title='This series reports '+fxFrequency+' observations.';
+    else if(previousDayMissing)b.title='No recent prior daily observation.';
+    b.onclick=()=>preset(label,length);host.querySelector('.dc-ranges').append(b);}
   from.onchange=to.onchange=()=>draw(null);left.oninput=()=>{left.value=Math.min(+left.value,+right.value);from.value=points[+left.value][0];draw(null);};right.oninput=()=>{right.value=Math.max(+right.value,+left.value);to.value=points[+right.value][0];draw(null);};
   chartMenu(host,()=>[['Date',unit?'Value ('+unit+')':seriesLabel],...subset]);preset('1y',12);
 }
