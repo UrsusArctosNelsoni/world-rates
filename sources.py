@@ -48,6 +48,7 @@ ECB_AREAS = {
 }
 MARKETS = {
     **oecd_yields.MARKETS,
+    'Brazil': sovereign_curves.SOURCES['Brazil'][:2],
     'Singapore': sovereign_curves.SOURCES['Singapore'][:2],
     'United States': ('U.S. Department of the Treasury, daily Treasury par yield curve rates', US),
     'Canada': ('Bank of Canada', CA),
@@ -61,6 +62,7 @@ MARKETS = {
        for name, code in ECB_AREAS.items()},
 }
 METHODS = {
+    'Brazil': sovereign_curves.SOURCES['Brazil'][2],
     'United States': 'Treasury constant-maturity yields, investment basis',
     'Canada': 'Government of Canada benchmark bond yields and secondary-market Treasury bill yields',
     'Singapore': sovereign_curves.SOURCES['Singapore'][2],

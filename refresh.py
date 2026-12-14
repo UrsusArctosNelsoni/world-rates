@@ -61,7 +61,7 @@ def refresh_market(market, previous, seed=None):
         for cached in (previous, seed):
             if cached and cached.get('source') == source and cached.get('rows'):
                 return dict(cached, available=False, notice='National curve refresh failed. Showing the last dated curve.')
-        if market == 'Singapore':
+        if market in ('Brazil', 'Singapore'):
             return dict(source=source, url=url, methodology=method, frequency='daily',
                         available=False, rows=[], tenors=[])
         result = refresh(market, previous, seed=seed)
@@ -69,8 +69,12 @@ def refresh_market(market, previous, seed=None):
             result['notice'] = 'National curve unavailable. Showing the dated monthly 10-year benchmark.'
         return result
 
-    if previous and previous.get('source') == source:
-        rows = [row for row in previous['rows'] if row['date'] < rows[0]['date']] + rows
+    cached = {}
+    for prior in (seed, previous):
+        if prior and prior.get('source') == source:
+            cached.update({r['date']: r for r in prior['rows'] if int(r['date'][:4]) >= date.today().year-5})
+    cached.update({r['date']: r for r in rows})
+    rows = [cached[d] for d in sorted(cached)]
     labels = {t: 'BONO · ' + label.replace(' to ', '–') + ' years' for label,t in sovereign_curves.BONDS.items()} if market == 'Mexico' else {}
     if labels:
         labels[12] = 'BONO MS · 12 years'
@@ -82,6 +86,8 @@ def refresh_market(market, previous, seed=None):
                 fetched=datetime.now(timezone.utc).isoformat(),
                 tenors=sorted({float(t) for row in rows for t in row['yields']}))
 
+    if market == 'Brazil':
+        result['historicalLookbackDays'] = 35
     if market == 'Spain':
         try:
             monthly = normalize(sovereign_curves.spain_monthly(date.today()))

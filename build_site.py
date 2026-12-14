@@ -7,6 +7,7 @@ from credit_sources import build_credit
 from decision_calendars import attach_calendars
 from economy_build import build_economy
 from economy_dashboards import build_dashboards
+from fitted_curves import build as build_fitted_curves
 from global_fx import build_global_fx
 from peer_markets import build_peer_markets
 from mexico_fx import build_mexico_fx
@@ -20,6 +21,7 @@ if __name__ == '__main__':
     refresh()
     dist = ROOT/'dist'
     shutil.copytree(ROOT/'web', dist, dirs_exist_ok=True)
+    build_fitted_curves(dist/'sovereign-fits.json')
     shutil.copy(ROOT/'preview.html',dist/'explorer.html')
     shutil.copy(ROOT/'observations.json',dist/'yields.json')
     shutil.copy(ROOT/'audit/data-map.md',dist/'connections.md')

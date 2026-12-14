@@ -1,4 +1,5 @@
 """National nominal government yield curves, in percentage points."""
+import brazil_curve
 import calendar
 import csv
 import io
@@ -18,6 +19,7 @@ SNB = 'https://data.snb.ch/api/cube/rendeiduebd/data/csv/en'
 SG_TABLE = 'https://eservices.mas.gov.sg/Statistics/fdanet/BenchmarkPricesAndYields.aspx'
 ITALY = 'https://a2a.bancaditalia.it/infostat/dataservices/export/EN/CSV/ALL/CUBE/BANKITALIA/DIFF/BMK0100'
 SOURCES = {
+    'Brazil': (brazil_curve.SOURCE, brazil_curve.URL, brazil_curve.METHOD),
     'Italy': ('Banca d’Italia · BDS BMK0100', ITALY,
               'Monthly gross yields to maturity of benchmark fixed-rate Italian Treasury bonds (BTPs) in euros.'),
     'Singapore': ('Monetary Authority of Singapore · SGS benchmark issues', SG_TABLE,
@@ -233,4 +235,4 @@ def singapore(today):
                                               if re.fullmatch(r'-?\d+(?:\.\d+)?', row[i])}
 
 
-LOADERS = {'Mexico': mexico, 'Switzerland': swiss, 'Spain': spain, 'Singapore': singapore, 'Italy': italy}
+LOADERS = {'Brazil': brazil_curve.observations, 'Mexico': mexico, 'Switzerland': swiss, 'Spain': spain, 'Singapore': singapore, 'Italy': italy}

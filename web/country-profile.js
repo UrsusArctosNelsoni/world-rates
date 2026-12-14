@@ -1,3 +1,4 @@
+import {bondQuotes} from './bond-quotes.js';
 import {countryCode} from './global.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
@@ -229,6 +230,8 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(quotes.childElementCount || rateNotes.childElementCount)top.append(summary);
   if(hasYields)top.append(curve);
   if(top.childElementCount)root.append(top);
+  const marketQuotes = bondQuotes(country, countryCode(country), false);
+  if (marketQuotes) root.append(marketQuotes);
   const economicData=readEconomy(slug);
   // Both sections share the same country observations on the initial load.
   const fx=node('section',undefined,'us-box fx-pressure');
@@ -242,9 +245,9 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   macro.id='us-economy';
   mh.append(node('h2','Economic environment'),link('All indicators ↗',econURL(ctx,slug)));
   const metricsHost=node('div',undefined,'us-metrics');macro.append(mh,metricsHost);root.append(macro);
-  if(!hasYields){
+  if(!hasYields && !marketQuotes){
     root.insertBefore(macro,top.parentNode?top:fx);
-    macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'Government yield observations are unavailable for '+country+'.','us-muted'));
+    macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'No national benchmark yield feed is connected for '+country+'.','us-muted'));
   }
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
   const peers=node('section',undefined,'us-box');

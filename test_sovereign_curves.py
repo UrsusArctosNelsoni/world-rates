@@ -35,3 +35,22 @@ class NationalCurveTests(TestCase):
         self.assertTrue(result['available'])
         self.assertEqual(result['rows'][0], old)
         self.assertEqual(result['rows'][-1]['yields'][1], 0)
+
+    def test_brazil_uses_nominal_curve_only(self):
+        from brazil_curve import read_curve
+        day, points = read_curve(b'0@Data de Referencia@11/12/2026\n2@126@8.2@13.6@4.8\n'
+                                 b'2@2,520@7.5@@\n3@63@13.7\n')
+        self.assertEqual(day, date(2026, 12, 11))
+        self.assertEqual(points, {.5:13.6,.25:13.7})
+
+    def test_portfolio_curves_preserve_currency_and_per_country_date(self):
+        from fitted_curves import normalize
+        catalogue = {'curves':[{'id':1,'source_key':'Slovak Republic','curve_id':'SOV-SK',
+                                'family':'sovereign','currency':'local'},
+                               {'source_key':'Brazil','curve_id':'SOV-BR','family':'sovereign','currency':'USD'}]}
+        quotes = {'countries':{'Slovak Republic':{'date':'2026-11-27','key_rates':{'2':0,'5':-.1,'9':None}},
+                               'Brazil':{'date':'2026-12-11','key_rates':{'2':5,'10':7}}}}
+        result = normalize(quotes,catalogue,date(2026,12,12))
+        self.assertEqual(result['Brazil']['currency'],'USD')
+        self.assertEqual(result['Slovakia']['date'],'2026-11-27')
+        self.assertEqual(result['Slovakia']['yields'],{'2':0,'5':-.1})
