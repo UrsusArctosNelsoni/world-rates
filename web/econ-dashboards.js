@@ -38,7 +38,7 @@ async function loadWorld() {
   return world;
 }
 
-export function mountDashboards(host,{country,slug,node}) {
+export function mountDashboards(host,{country,slug,node,routeURL}) {
   const buttons=new Map(dashboardViews);
   let view,peer,worldTask,revision=0;
   const address=()=>new URL(location.href);
@@ -89,7 +89,7 @@ export function mountDashboards(host,{country,slug,node}) {
       const world=await worldTask;
       if(request!==revision)return;
       const render=view==='heatmap'?renderHeatmap:renderScatter;
-      out.replaceChildren();render(out,{world,slug});
+      out.replaceChildren();render(out,{world,slug,routeURL});
     }catch{
       if(request!==revision)return;
       const retry=node('button','Retry');retry.type='button';retry.onclick=draw;

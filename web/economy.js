@@ -229,7 +229,7 @@ export async function renderEconomy(ctx, slug, mode) {
   if(globalEconomyView(mode)){
     const host=node('section',undefined,'econ-dashboards');
     root.append(host);app.replaceChildren(root);
-    mountDashboards(host,{node}).view(mode);
+    mountDashboards(host,{node,routeURL:ctx.routeURL}).view(mode);
     return;
   }
   const country=ctx.names[slug] || slug;
@@ -265,7 +265,7 @@ export async function renderEconomy(ctx, slug, mode) {
   const compareHost=node('div',undefined,'statement-controls dashboard-compare');
   const dashboards=node('section',undefined,'econ-dashboards');
   root.append(compareHost,statement,charts,dashboards);charts.append(filters);
-  const manager=mountDashboards(dashboards,{country:payload,slug,node});
+  const manager=mountDashboards(dashboards,{country:payload,slug,node,routeURL:ctx.routeURL});
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
   grid.append(list,detail);charts.append(grid);

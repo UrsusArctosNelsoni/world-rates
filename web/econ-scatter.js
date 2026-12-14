@@ -59,7 +59,7 @@ function quadrantIndex(point,median) {
   return (point.y>median?0:2)+(point.x<0?0:1);
 }
 
-export function renderScatter(host, {world, slug}) {
+export function renderScatter(host, {world, slug, routeURL}) {
   const panel = el('section');
   panel.className = 'dashboard-panel';
   const title = '10-year sovereign yield and external vulnerability';
@@ -149,8 +149,8 @@ export function renderScatter(host, {world, slug}) {
       const dots = data.slice().sort((a,b) => Number(a.id === slug) - Number(b.id === slug));
       for (const d of dots) {
         const current = d.id === slug;
-        const point = svg('g',{transform:`translate(${px(d.x)} ${py(d.y)})`,
-          class:'country-marker',tabindex:'0','data-current':current,role:'img','aria-label':describe(d)});
+        const point = svg('a',{href:routeURL('/country/'+d.id+'/'),transform:`translate(${px(d.x)} ${py(d.y)})`,
+          class:'country-marker',tabindex:'0','data-current':current,'aria-label':'Open '+d.name+' country profile. '+describe(d)});
         point.append(svg('title',{},describe(d)),svg('circle',{r:6.4,class:'marker-rim'}));
         const code=countryCode(d.name);
         if(code){
@@ -163,11 +163,11 @@ export function renderScatter(host, {world, slug}) {
           const initials=d.name.split(/\s+/).map(part=>part[0]).join('').slice(0,2);
           point.append(svg('text',{'text-anchor':'middle',y:2.2,'font-size':6.5},initials));
         }
-        for (const event of ['focus','pointerenter','click']) point.addEventListener(event,() => highlight(point,d));
+        for (const event of ['focus','pointerenter']) point.addEventListener(event,() => highlight(point,d));
         chart.append(point);
         if (current) highlight(point,d);
       }
-      if (!active) status.textContent = 'Hover, tap or focus a country point to inspect its values and dates.';
+      if (!active) status.textContent = 'Hover or focus a flag for values and dates. Click, tap or press Enter to open its country profile.';
       scroll.append(chart);
       const tableDetails = el('details');
       tableDetails.append(el('summary','View plotted observations (' + data.length + ')'));
