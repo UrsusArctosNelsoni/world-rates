@@ -60,24 +60,16 @@ function quadrantIndex(point,median) {
 }
 
 export function renderScatter(host, {world, slug, routeURL}) {
-  const panel = el('section');
-  panel.className = 'dashboard-panel';
-  const title = '10-year sovereign yield and external vulnerability';
-  const label = el('label', 'Annual indicator ');
-  const select = el('select');
-  select.setAttribute('aria-label', 'Annual indicator');
+  host.replaceChildren();
   for (const [key, name] of Object.entries(metrics)) {
-    const option = el('option', name);
-    option.value = key;
-    select.append(option);
-  }
-  label.append(select);
-  const content = el('div');
-  panel.append(label, content);
-  host.replaceChildren(panel);
-
-  function draw() {
-    const key = select.value;
+    const panel = el('section');
+    panel.className = 'dashboard-panel';
+    const title = '10-year sovereign yield vs ' + name;
+    const heading = el('h2', name);
+    heading.id = 'yield-vulnerability-' + key;
+    panel.setAttribute('aria-labelledby', heading.id);
+    panel.append(heading);
+    host.append(panel);
     const data = [], missing = [];
     for (const [id, country] of Object.entries(world?.countries || {})) {
       const metric = country.series?.[key];
@@ -94,7 +86,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
         date: yield10.date, source: yield10.source, freq: yield10.frequency, metricSource: metric.source});
     }
     data.sort((a,b) => a.name.localeCompare(b.name));
-    content.replaceChildren(el('p', data.length + ' economies with both observations. Each point pairs the latest reported annual indicator with the latest dated 10-year yield.'));
+    panel.append(el('p', data.length + ' economies with both observations. Each point pairs the latest reported annual indicator with the latest dated 10-year yield.'));
     if (data.length) {
       const scroll = el('div');
       scroll.className = 'dashboard-scroll';
@@ -185,16 +177,14 @@ export function renderScatter(host, {world, slug, routeURL}) {
       const wrap = el('div'); wrap.className='dashboard-scroll'; wrap.style.overflowX='auto'; wrap.append(table);
       tableDetails.append(wrap);
       const basis=el('p','Financing pressure · Vertical split: 0% of GDP. Dashed line: median 10-year yield ('+format.format(median)+'%) across the '+data.length+' plotted economies. Yields on the median join the lower-yield group. Colors reflect the borrower’s perspective.');
-      content.append(basis,scroll,status,tableDetails);
-    } else content.append(el('p','No economy has both observations for this indicator.'));
+      panel.append(basis,scroll,status,tableDetails);
+    } else panel.append(el('p','No economy has both observations for this indicator.'));
     if (missing.length) {
       const details = el('details');
       details.append(el('summary','Missing observations (' + missing.length + ')'));
       const list = el('ul');
       for (const reason of missing.sort()) list.append(el('li',reason));
-      details.append(list); content.append(details);
+      details.append(list); panel.append(details);
     }
   }
-  select.addEventListener('change',draw);
-  draw();
 }
