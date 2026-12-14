@@ -1,3 +1,4 @@
+import {bondChangeCell, formatBondChange} from './bond-change.js';
 import {peerFit} from './peer-ranking.js';
 const DAY = 86400000;
 const COLORS = ['#135674', '#729e93', '#cf3543', '#64378c'];
@@ -210,12 +211,12 @@ function intervalRows(points,unit,peerFrequency){
 }
 function rangeTable(points,unit,peerFrequency){
   const groups=intervalRows(points,unit,peerFrequency),globalMin=Math.min(...groups.map(g=>g.min[1])),globalMax=Math.max(...groups.map(g=>g.max[1])),scale=Math.max(.000001,globalMax-globalMin);
-  return table(['Period','Change','Min','Range','Max'],groups.map(g=>[esc(g.name),bp(g.delta),show(g.min[1],unit==='%'?3:1,unit)+'<small>'+g.min[0]+'</small>','<span class="dt-meter"><i style="left:'+((g.min[1]-globalMin)/scale*100)+'%;width:'+((g.max[1]-g.min[1])/scale*100)+'%;background:'+(g.delta<0?'#16937d':'#dc4a40')+'"></i></span>',show(g.max[1],unit==='%'?3:1,unit)+'<small>'+g.max[0]+'</small>']));
+  return table(['Period','Change','Min','Range','Max'],groups.map(g=>[esc(g.name),bondChangeCell(g.delta),show(g.min[1],unit==='%'?3:1,unit)+'<small>'+g.min[0]+'</small>','<span class="dt-meter"><i class="'+formatBondChange(g.delta).tone+'" style="left:'+((g.min[1]-globalMin)/scale*100)+'%;width:'+((g.max[1]-g.min[1])/scale*100)+'%;background:currentColor"></i></span>',show(g.max[1],unit==='%'?3:1,unit)+'<small>'+g.max[0]+'</small>']));
 }
 function yearlyTable(points,unit){
   const years=Map.groupBy?Map.groupBy(points,p=>p[0].slice(0,4)):points.reduce((m,p)=>{const yr=p[0].slice(0,4);if(!m.has(yr))m.set(yr,[]);m.get(yr).push(p);return m;},new Map());
   const data=[...years.entries()].map(([yr,items],i,all)=>{const prior=all[i-1]?.[1].at(-1),end=items.at(-1),min=items.reduce((p,c)=>c[1]<p[1]?c:p),max=items.reduce((p,c)=>c[1]>p[1]?c:p);
-    return [yr,show(end[1],unit==='%'?3:1,unit)+'<small>'+end[0]+'</small>',bp(prior?(end[1]-prior[1])*(unit==='%'?100:1):undefined),show(min[1],unit==='%'?3:1,unit)+'<small>'+min[0]+'</small>',show(max[1],unit==='%'?3:1,unit)+'<small>'+max[0]+'</small>'];}).reverse();
+    return [yr,show(end[1],unit==='%'?3:1,unit)+'<small>'+end[0]+'</small>',bondChangeCell(prior?(end[1]-prior[1])*(unit==='%'?100:1):undefined),show(min[1],unit==='%'?3:1,unit)+'<small>'+min[0]+'</small>',show(max[1],unit==='%'?3:1,unit)+'<small>'+max[0]+'</small>'];}).reverse();
   return table(['Year',unit==='%'?'Yield':'Spread','Change','Min','Max'],data);
 }
 export function curveSnapshot(rows, day, frequency, lag = 0, historyDays = 7) {
@@ -260,7 +261,7 @@ function latestCountryTable(ctx,k,day,supplement){
     const quoteDay=lastSeen.get(t),curr=value(r,t),z=zeroPrice(curr,t);
     if(valid(curr)&&!priors.has(quoteDay))priors.set(quoteDay,[1,6,12].map(lag=>curveSnapshot(series,quoteDay,frequency,lag,ctx.yields[ctx.names[k]]?.historicalLookbackDays)));
     const h=(priors.get(quoteDay)||[null,null,null]).map(o=>value(o,t));
-    return [supplement?esc(termName(t)):link(yieldURL(k,t),labels[t]||termName(t)),show(curr),...h.map(v=>bp(spreadValue(curr,v))),show(z,2,''),...h.map(v=>{const p=zeroPrice(v,t);return show(valid(p)&&valid(z)?(z/p-1)*100:undefined,2);}),show(valid(z)?100/z:undefined,3,''),esc(quoteDay)+(valid(curr)?'':' · historical')];
+    return [supplement?esc(termName(t)):link(yieldURL(k,t),labels[t]||termName(t)),show(curr),...h.map(v=>bondChangeCell(spreadValue(curr,v))),show(z,2,''),...h.map(v=>{const p=zeroPrice(v,t);return bondChangeCell(valid(p)&&valid(z)?(z/p-1)*100:undefined,'price');}),show(valid(z)?100/z:undefined,3,''),esc(quoteDay)+(valid(curr)?'':' · historical')];
   }),'<tr><th></th><th colspan="4">Annualized yield</th><th colspan="4">Constant maturity zero coupon price</th><th colspan="2"></th></tr>');
 }
 function maturityTables(ctx,k,day) {
@@ -279,7 +280,7 @@ function yearEndCurve(ctx,k){
 function compareTable(ctx,k,b){
   const aRows=ctx.rows(k),bRows=ctx.rows(b),a=aRows.at(-1),other=bRows.at(-1);
   const terms=[...new Set([...tenors(aRows),...tenors(bRows)])].sort((x,y)=>x-y);
-  return '<p class="detail-source">'+esc(pairNote(ctx,k,b))+'</p>'+table(['Residual maturity',ctx.names[k],ctx.names[b],'Current spread'],terms.map(t=>{const p=pairs(ctx,k,t,b,t).at(-1);return [esc(termName(t)),valid(value(a,t))?link(yieldURL(k,t),show(value(a,t))):'—',valid(value(other,t))?link(yieldURL(b,t),show(value(other,t))):'—',p?link(spreadURL(k,t,b,t),bp(p[1]))+'<small>'+p[0]+'</small>':'—'];}));
+  return '<p class="detail-source">'+esc(pairNote(ctx,k,b))+'</p>'+table(['Residual maturity',ctx.names[k],ctx.names[b],'Current spread'],terms.map(t=>{const p=pairs(ctx,k,t,b,t).at(-1);return [esc(termName(t)),valid(value(a,t))?link(yieldURL(k,t),show(value(a,t))):'—',valid(value(other,t))?link(yieldURL(b,t),show(value(other,t))):'—',p?(k===b?link(spreadURL(k,t,b,t),bp(p[1])):'<a href="'+esc(spreadURL(k,t,b,t))+'">'+bondChangeCell(p[1])+'</a>')+'<small>'+p[0]+'</small>':'—'];}));
 }
 function bindDetailControls(ctx){
   for(const select of ctx.app.querySelectorAll('[data-navigate]'))select.onchange=()=>{if(select.value)location.href=select.value;};
@@ -301,9 +302,8 @@ export function spreadChange(series, months, monthly){
 }
 function signedPeerValue(value, url){
   if(!valid(value))return '<span aria-label="No matched observation">—</span>';
-  const rounded = Math.round(Math.abs(value)*10)/10 * Math.sign(value);
-  const direction = rounded>0 ? 'higher' : rounded<0 ? 'lower' : 'flat';
-  const label = bp(rounded);
+  const {text: label, tone} = formatBondChange(value);
+  const direction = tone === 'neg' ? 'higher' : tone === 'pos' ? 'lower' : 'flat';
   return url ? '<a class="peer-value peer-'+direction+'" href="'+esc(url)+'" aria-label="'+esc('Spread history, '+label)+'">'+label+' <span aria-hidden="true">●</span></a>'
     : '<span class="peer-value peer-'+direction+'">'+label+'</span>';
 }
@@ -380,7 +380,7 @@ function countryPage(ctx,k){
 function historyPage(ctx,k,t){
   const n=ctx.names[k],rows=ctx.rows(k),series=seriesFor(rows,t),last=series.at(-1),title=n+' '+termName(t).replace(/\b\w/g,c=>c.toUpperCase())+' Bond',all=tenors(rows);
   const old=last?atLag(rows,last[0],1):undefined,change=spreadValue(last?.[1],value(old,t));
-  const intro=titleCard('GOVERNMENT BOND • YIELD',flag(k)+esc(n.toUpperCase())+' - '+esc(termName(t)),last?.[0],'<div class="detail-number">'+show(last?.[1])+'</div><p>'+bp(change)+' &nbsp; 1 month</p>');
+  const intro=titleCard('GOVERNMENT BOND • YIELD',flag(k)+esc(n.toUpperCase())+' - '+esc(termName(t)),last?.[0],'<div class="detail-number">'+show(last?.[1])+'</div><p>'+bondChangeCell(change)+' &nbsp; 1 month</p>');
   const sections=[[title+' - Interactive Chart','<div id="history-chart"></div>'],
     [title+' - Latest Yield Change',rangeTable(series,'%')],
     [title+' - Yearly Range',yearlyTable(series,'%')],

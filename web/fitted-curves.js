@@ -1,3 +1,4 @@
+import {formatBondChange} from './bond-change.js';
 import {setupCurve} from './detail.js';
 
 let catalogue;
@@ -73,7 +74,8 @@ function renderPanel(host, country, current, data) {
       older.forEach(old=>{
         const v=old?.yields[t];
         const bp=Number.isFinite(v)?(y-v)*100:null;
-        tr.insertCell().textContent=bp===null?'—':(bp>0?'+':'')+bp.toFixed(1)+' bp';
+        const {text, tone} = formatBondChange(bp);
+        tr.insertCell().append(element('span', text, tone));
       });
     }
     scroll.replaceChildren(table,element('small',loading?'Loading historical observations…':

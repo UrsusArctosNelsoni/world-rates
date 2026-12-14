@@ -1,3 +1,4 @@
+import {bondChangeCell} from './bond-change.js';
 const agencies = ['S&P', "Moody's", 'Fitch', 'DBRS'];
 const standard = 'AAA AA+ AA AA- A+ A A- BBB+ BBB BBB- BB+ BB BB- B+ B B- CCC+ CCC CCC- CC C D'.split(' ');
 const moodys = 'Aaa Aa1 Aa2 Aa3 A1 A2 A3 Baa1 Baa2 Baa3 Ba1 Ba2 Ba3 B1 B2 B3 Caa1 Caa2 Caa3 Ca C'.split(' ');
@@ -89,7 +90,7 @@ function cdsPage(ctx,k,name) {
     '<h2 id="cds-1">'+safe(prefix)+' - Latest variations</h2>'+table(['Period','Change','Min','Max'],[['1 Week',7],['1 Month',30],['6 Months',180],['1 Year',365]].map(([label,days])=>{
       if (!last)return [label,'—','—','—'];const lim=Date.parse(last.date)-days*MS_DAY;
       const period=records.filter(r=>Date.parse(r.date)>=lim), prior=records.filter(r=>Date.parse(r.date)<=lim).at(-1);
-      return [label,prior?(last.bps-prior.bps).toFixed(2)+' bp':'—',Math.min(...period.map(r=>r.bps)).toFixed(2),Math.max(...period.map(r=>r.bps)).toFixed(2)];
+      return [label,bondChangeCell(prior?last.bps-prior.bps:undefined),Math.min(...period.map(r=>r.bps)).toFixed(2),Math.max(...period.map(r=>r.bps)).toFixed(2)];
     }))+'<h2 id="cds-2">'+safe(prefix)+' - Yearly Range</h2>'+
     table(['Year','Last CDS','Min','Max'],Array.from(new Set(records.map(r=>r.date.slice(0,4)))).reverse().map(year=>{
       const vs=records.filter(r=>r.date.startsWith(year)).map(r=>r.bps);return [year,vs.at(-1).toFixed(2),Math.min(...vs).toFixed(2),Math.max(...vs).toFixed(2)];
@@ -124,7 +125,7 @@ function forecastPage(ctx,k,name,slug) {
   const title=name+' '+tenorTitle(slug)+' Bond';
   heading(ctx,title+' - Forecast',hero(k,name,'Government bond · forecast',tenorTitle(slug))+
     note('Independent trend projection. Targets are model estimates, not observed yields or the reference publisher’s forecasts.')+
-    '<h2>Detailed Forecast</h2>'+table(['Tenor','Last observation',...result.targets.map(p=>p[0])],[[safe(tenorTitle(slug)),last?last[1].toFixed(3)+'%':'—',...result.targets.map(p=>p[1].toFixed(3)+'%')],['Change vs last',last?safe(last[0]):'—',...result.targets.map(p=>((p[1]-last[1])*100).toFixed(1)+' bp')]])+
+    '<h2>Detailed Forecast</h2>'+table(['Tenor','Last observation',...result.targets.map(p=>p[0])],[[safe(tenorTitle(slug)),last?last[1].toFixed(3)+'%':'—',...result.targets.map(p=>p[1].toFixed(3)+'%')],['Change vs last',last?safe(last[0]):'—',...result.targets.map(p=>bondChangeCell((p[1]-last[1])*100))]])+
     (result.targets.length?pointChart([last,...result.targets],'% · projected path',{title:'Independent forecast path'}):note('Insufficient dated observations for the trend calculation.'))+
     help('How is this projection calculated?','Fit a least-squares yield trend against elapsed calendar days over the latest year, anchor the trend at the latest observed yield, and extrapolate to the next four quarter ends. At least 60 daily or nine monthly observations are required. The model has no calibrated confidence interval.')+
     sourceCitation(last&&{date:last[0],url:entry.url,source:entry.source})+panels([['/bond-historical-data/'+k+'/'+slug+'/',title,'Historical Data'],marketLinks(k,name)]));

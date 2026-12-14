@@ -1,3 +1,4 @@
+import {bondChangeCell} from './bond-change.js';
 import {pairs} from './detail.js';
 
 const routes = {
@@ -85,7 +86,8 @@ const tenorPath=(n)=>n===1?'1-year':n+'-years';
 const spreadHref=(a,t,b,u)=>'/spread/'+a.key+'-'+tenorPath(t)+'-vs-'+b.key+'-'+tenorPath(u)+'/';
 function spreadCell(a,t,b,u,highlight=false){
   const pair=aligned(a,b,t,u);if(!pair)return empty();
-  return cell('<a title="'+escape((pair.monthly?'Monthly averages · ':'Daily observations · ')+asDate(pair.date))+'" href="'+spreadHref(a,t,b,u)+'">'+bp(pair.value)+'</a>',pair.value,highlight&&pair.value<0?'inverse-cell':'');
+  const quote = a.key===b.key ? bp(pair.value) : bondChangeCell(pair.value);
+  return cell('<a title="'+escape((pair.monthly?'Monthly averages · ':'Daily observations · ')+asDate(pair.date))+'" href="'+spreadHref(a,t,b,u)+'">'+quote+'</a>',pair.value,highlight&&pair.value<0?'inverse-cell':'');
 }
 function quoteNote(m){
   const day=m.ten?.date,monthly=m.source.frequency==='monthly',stale=day&&Date.now()-Date.parse(day)>(monthly?62:7)*864e5;
@@ -222,7 +224,7 @@ function cdsPage(ctx,markets){
     const q=m.quotes.at(-1);
     function variation(days){
       if(!q)return empty();const d=dateBack(q.date,days),prev=m.quotes.findLast(r=>r.date<=d&&r.currency===q.currency&&r.clause===q.clause);if(!prev||!prev.bps)return empty();
-      const v=(q.bps/prev.bps-1)*100;return cell((v>0?'+':'')+pct(v,2),v,v>0?'neg':'pos');
+      const v=(q.bps/prev.bps-1)*100;return cell(bondChangeCell(v,'cdsPercent'),v);
     }
     const probability=q?Math.min(100,q.bps/60):null;
     return [countryCell(m.name,m.countryUrl),ratingCell(m,'S&P'),q?cell(link(m.cdsUrl,q.bps.toFixed(2)),q.bps):empty(),variation(30),variation(182),numeric(probability)?cell(pct(probability,2),probability):empty(),q?cell(escape(asDate(q.date)),q.date):empty()];
