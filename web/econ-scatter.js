@@ -172,7 +172,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
       const wrap = el('div'); wrap.className='dashboard-scroll'; wrap.style.overflowX='auto'; wrap.append(table);
       tableDetails.append(wrap);
       const basis=el('p','Financing pressure · Vertical split: 0% of GDP. Dashed line: median 10-year yield ('+format.format(median)+'%) across the '+data.length+' plotted economies. Yields on the median join the lower-yield group. Colors reflect the borrower’s perspective.');
-      panel.append(basis,chart,status,tableDetails);
+      panel.append(chart,status,basis,tableDetails);
     } else panel.append(el('p','No economy has both observations for this indicator.'));
     if (missing.length) {
       const details = el('details');

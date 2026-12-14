@@ -70,4 +70,4 @@
 .econ-dashboards svg text:not([fill]){fill:#b4c1d0}
 
 /* Fit one complete plot beneath the workspace navigation and chart description. */
-.yield-scatter{display:block;width:100%;height:auto;max-height:clamp(220px,calc(100svh - 24rem),520px);font:12px system-ui}
+.yield-scatter{display:block;width:100%;height:auto;max-height:clamp(220px,calc(100svh - 21.25rem),580px);font:12px system-ui}
