@@ -271,10 +271,6 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'No national benchmark yield feed is connected for '+country+'.','us-muted'));
   }
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
-  const peers=node('section',undefined,'us-box');
-  peers.id='peer-spreads';
-  const peerBody=node('div');peerBody.id='section-7';peerBody.innerHTML=sections[7][1];
-  peers.append(node('h2',sections[7][0]),peerBody);root.append(peers);
   const details=node('section',undefined,'us-box us-drilldowns');
   details.id='us-details';details.append(node('h2','Rates & credit detail'));
   if(hasYields){
@@ -283,16 +279,27 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     maturities.lastChild.append(staging.querySelector('#curve-table'));details.append(maturities);
   }
   const drilldowns=[
-    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],[4,'Credit ratings',true],
+    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],
+    [7,sections[7][0],true],[4,'Credit ratings',true],
     [5,'Monetary policy',finite(lower)],[6,'Sovereign CDS',cds],[8,'Illustrative bond prices',hasYields]
   ];
   for(const [i,label,available] of drilldowns){
     if(available)details.append(disclosure(label,'section-'+i,sections[i][1]));
   }
+  const peers=details.querySelector('#section-7');
+  peers.querySelector('summary').id='peer-spreads';
+  jumps.querySelector('a[href="#peer-spreads"]').addEventListener('click',()=>{peers.open=true;});
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
   else jumps.querySelector('a[href="#us-details"]').remove();
-  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(!item || !root.contains(item))return;if(item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}else if(['fx-pressure','peer-spreads','section-7'].includes(item.id))item.scrollIntoView();};
+  const reveal=()=>{
+    const item=document.getElementById(location.hash.slice(1));
+    if(!item || !root.contains(item))return;
+    if(item.id==='peer-spreads')peers.open=true;
+    else if(item.tagName==='DETAILS')item.open=true;
+    else if(item.id!=='fx-pressure')return;
+    item.scrollIntoView();
+  };
   if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
   loadEconomy(ctx,slug,metricsHost,signals,economicData);
 }
