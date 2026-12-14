@@ -173,7 +173,7 @@ function stableReference(spot,today){
 }
 
 const quoteFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
-const periodNames = {'1d':'Past day','1w':'Past week','5y':'Past 5 years','1m':'Past month','3m':'Past 3 months','6m':'Past 6 months',YTD:'Year to date','1y':'Past year',All:'All time'};
+const periodNames = {'1d':'Past day','1w':'Past week','5y':'Past 5 years','10y':'Past 10 years','1m':'Past month','3m':'Past 3 months','6m':'Past 6 months',YTD:'Year to date','1y':'Past year',All:'All time'};
 
 function fxPerformance(node, {period, start, end}, changeUnit) {
   const label = periodNames[period] || 'Selected range';

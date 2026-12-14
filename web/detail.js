@@ -221,7 +221,7 @@ export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yiel
   const presets=[['1m',1],['3m',3],['6m',6],['YTD','YTD'],['1y',12],['All','All']];
   if(fxFrequency){
     presets.unshift(['1d','day'],['1w','week']);
-    presets.splice(presets.length-1,0,['5y',60]);
+    presets.splice(presets.length-1,0,['5y',60],['10y',120]);
   }
   function preset(label,length){let beginning=first;
     if(length==='YTD')beginning=last.slice(0,4)+'-01-01';
