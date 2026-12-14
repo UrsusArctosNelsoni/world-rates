@@ -8,6 +8,7 @@ from decision_calendars import attach_calendars
 from economy_build import build_economy
 from economy_dashboards import build_dashboards
 from global_fx import build_global_fx
+from peer_markets import build_peer_markets
 from mexico_fx import build_mexico_fx
 from public_ratings import refresh_public
 from sources import MARKETS
@@ -42,6 +43,7 @@ if __name__ == '__main__':
             credit[kind] = previous_credit[kind]
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))
     build_economy(dist / "economy")
+    build_peer_markets(dist / "economy", dist / "peer-markets.json")
     build_dashboards(dist / "economy", dist / "yields.json")
     market = build_mexico_fx(dist / 'mexico-fx.json')
     fx_dir = dist / 'fx'

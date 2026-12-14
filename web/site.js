@@ -81,12 +81,13 @@ async function main() {
   const countryScope=terminal && (section==='country-detail' || (subject && [
     'country','credit-rating','cds-historical-data','bond-forecast','bond-historical-data','country-comparison','spread'
   ].includes(section)));
-  const [yields, rates, geography, credit, inventory, economy, mexicoFx, fxIndex] = await Promise.all([
+  const [yields, rates, geography, credit, inventory, economy, mexicoFx, fxIndex, peerMarkets] = await Promise.all([
     readData('yields',{}), readData('policy',{}), readData('map',[]),
     readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[]),
     (countryScope || path==='/connections/') ? readData('economy/index',{feeds:{},countries:{}}) : null,
     section==='connections' ? readData('mexico-fx',null) : null,
-    section==='connections' || (countryScope && section==='country') ? readData('fx/index',null) : null
+    section==='connections' || (countryScope && section==='country') ? readData('fx/index',null) : null,
+    section==='country' ? readData('peer-markets',{}) : {}
   ]);
   const names = Object.fromEntries(inventory.map(name => [slug(name),name]));
   // Prefer the identifier used by the primary yield adapter when labels differ.
@@ -103,7 +104,7 @@ async function main() {
   function normalize(records) {
     return Object.fromEntries(Object.entries(records || {}).map(([key,value]) => [names[slug(key)] || key,value]));
   }
-  const ctx = {app,names,economy,mexicoFx,fxIndex,yields:normalize(yields),rates:normalize(rates),geography,
+  const ctx = {app,names,peerMarkets,economy,mexicoFx,fxIndex,yields:normalize(yields),rates:normalize(rates),geography,
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
   if (document.body.dataset.workspace === 'rates') {
     const {openWorkspace} = await import('./world-rates.js');

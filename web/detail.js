@@ -1,3 +1,4 @@
+import {peerFit} from './peer-ranking.js';
 const DAY = 86400000;
 const COLORS = ['#135674', '#729e93', '#cf3543', '#64378c'];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -195,17 +196,20 @@ function couponPrice(yieldPct,maturity,coupon){
 function priceTable(k,terms,row){
   return '<p>Illustrative prices assume a face value of 100 and annual compounding. Coupons are paid annually. For a fractional maturity, the first coupon is prorated to the initial stub period. The benchmark yield is held constant.</p>'+table(['Residual maturity','Yield','Zero coupon','1% coupon','2% coupon','3% coupon','5% coupon'],terms.map(t=>[link(yieldURL(k,t),termName(t)),show(value(row,t)),...[0,1,2,3,5].map(c=>show(couponPrice(value(row,t),t,c),2,''))]));
 }
-function intervalRows(points,unit){
+function intervalRows(points,unit,peerFrequency){
   if(!points.length)return [];
   const last=points.at(-1),groups=[['1 Week',7],['1 Month',30],['6 Months',182],['1 Year',365]];
-  return groups.map(([name,days])=>{
-    const cutoff=iso(utc(last[0])-days*DAY),start=points.findLast(p=>p[0]<=cutoff),list=points.filter(p=>p[0]>=cutoff);
+  return groups.filter(([,days]) => peerFrequency!=='monthly' || days!==7).map(([name,days])=>{
+    const months={30:1,182:6,365:12}[days];
+    const cutoff=peerFrequency && months ? calendarMonthsBefore(last[0],months) : iso(utc(last[0])-days*DAY);
+    const start=peerFrequency ? matchedPrior(points,cutoff,peerFrequency==='monthly') : points.findLast(p=>p[0]<=cutoff);
+    const list=points.filter(p=>p[0]>=(peerFrequency && start ? start[0] : cutoff));
     const min=list.reduce((p,c)=>c[1]<p[1]?c:p),max=list.reduce((p,c)=>c[1]>p[1]?c:p);
     return {name,delta:start?(last[1]-start[1])*(unit==='%'?100:1):undefined,min,max};
   });
 }
-function rangeTable(points,unit){
-  const groups=intervalRows(points,unit),globalMin=Math.min(...groups.map(g=>g.min[1])),globalMax=Math.max(...groups.map(g=>g.max[1])),scale=Math.max(.000001,globalMax-globalMin);
+function rangeTable(points,unit,peerFrequency){
+  const groups=intervalRows(points,unit,peerFrequency),globalMin=Math.min(...groups.map(g=>g.min[1])),globalMax=Math.max(...groups.map(g=>g.max[1])),scale=Math.max(.000001,globalMax-globalMin);
   return table(['Period','Change','Min','Range','Max'],groups.map(g=>[esc(g.name),bp(g.delta),show(g.min[1],unit==='%'?3:1,unit)+'<small>'+g.min[0]+'</small>','<span class="dt-meter"><i style="left:'+((g.min[1]-globalMin)/scale*100)+'%;width:'+((g.max[1]-g.min[1])/scale*100)+'%;background:'+(g.delta<0?'#16937d':'#dc4a40')+'"></i></span>',show(g.max[1],unit==='%'?3:1,unit)+'<small>'+g.max[0]+'</small>']));
 }
 function yearlyTable(points,unit){
@@ -239,12 +243,65 @@ function page(ctx,title,hero,sections,tail){
   ctx.app.innerHTML='<div class="detail-page"><h1>'+esc(title)+'</h1>'+hero+sectionsHTML(sections)+(tail||'')+'</div>';
   bindDetailControls(ctx);if(location.hash)requestAnimationFrame(()=>{const el=document.getElementById(location.hash.slice(1));if(el)el.scrollIntoView();});
 }
+function matchedPrior(series,target,monthly){
+  return monthly ? series.findLast(([date]) => date.slice(0,7) === target.slice(0,7))
+    : series.findLast(([date]) => date <= target && utc(target)-utc(date) <= 7*DAY);
+}
+export function spreadChange(series, months, monthly){
+  const [day,current]=series.at(-1);
+  const prior=matchedPrior(series,calendarMonthsBefore(day,months),monthly);
+  return prior ? current-prior[1] : undefined;
+}
+function signedPeerValue(value, url){
+  if(!valid(value))return '<span aria-label="No matched observation">—</span>';
+  const rounded = Math.round(Math.abs(value)*10)/10 * Math.sign(value);
+  const direction = rounded>0 ? 'higher' : rounded<0 ? 'lower' : 'flat';
+  const label = bp(rounded);
+  return url ? '<a class="peer-value peer-'+direction+'" href="'+esc(url)+'" aria-label="'+esc('Spread history, '+label)+'">'+label+' <span aria-hidden="true">●</span></a>'
+    : '<span class="peer-value peer-'+direction+'">'+label+'</span>';
+}
+function peerPanel(ctx,k){
+  const name=ctx.names[k], home=ctx.peerMarkets?.[k] || {}, grade=rating(ctx,k);
+  const last=ctx.rows(k).findLast(r=>valid(value(r,10)));
+  const selector=marketSelector(ctx,k);
+  if(!last)return '<p>No 10-year government yield is available for '+esc(name)+'.</p>'+selector;
+  const intro='<p><strong>'+esc(name)+' 10Y · '+show(value(last,10))+'</strong> on '+esc(last.date)+'.</p>';
+  const peers=[],allMarkets=[];
+  for(const [other,label] of Object.entries(ctx.names)){
+    if(other===k || !ctx.rows(other).length)continue;
+    const fit=peerFit(home,ctx.peerMarkets?.[other] || {},grade,rating(ctx,other));
+    const series=pairs(ctx,k,10,other,10), latest=series.at(-1);
+    if(!latest)continue;
+    const monthly=[k,other].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly');
+    allMarkets.push({other,label,latest,monthly});
+    if(!fit.score || utc(iso(Date.now()))-utc(latest[0])>(monthly?62:7)*DAY)continue;
+    peers.push({other,label,fit,series,latest,monthly});
+  }
+  peers.sort((a,b)=>b.fit.score-a.fit.score || a.label.localeCompare(b.label));
+  const selected=peers.slice(0,10);
+  const method='<details class="peer-method"><summary>How peers and spreads are calculated</summary><p>Among markets with recent matched 10Y observations, GDP size contributes up to 4 points (one point less each time the size ratio doubles). The latest common annual GDP comes from the past three completed years. S&amp;P grade proximity contributes up to 3 points (half a point less per notch). World Bank income group adds 3 points for a match or 1 for adjacent groups. A shared World Bank region and a shared currency each add 2. Missing inputs earn no points. Ties are alphabetical.</p><p>Daily yields use a common trading date. Comparisons involving a monthly yield use the same calendar month, averaging daily yields in completed months with at least ten readings and coverage near both ends. Daily matches must be within seven days and monthly matches within 62 days. Changes use each row’s matched period as the starting point for the lookback. Daily lookbacks allow up to seven days before the target date. A dash means the required history is missing.</p></details>';
+  const guide='<p>Spread = '+esc(name)+' 10Y yield minus the peer’s 10Y yield. Red means higher or widening. Green means lower or narrowing. Select a spread for its history.</p>';
+  const rows=selected.map(({other,label,fit,series,latest,monthly})=>[
+    link(countryURL(other),label)+'<small>'+esc(fit.reasons.slice(0,2).join(' · '))+'</small>',
+    signedPeerValue(latest[1],spreadURL(k,10,other,10)),
+    ...[1,6,12].map(m=>signedPeerValue(spreadChange(series,m,monthly))),
+    esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>',
+    link(compareURL(k,other),'Compare')
+  ]);
+  const body=rows.length?guide+table(['Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'';
+  const coverage=rows.length<10?'<p>'+rows.length+' of 10 peers available with a recent matched spread and comparable country data.</p>':'';
+  const all=allMarkets.sort((a,b)=>a.label.localeCompare(b.label)).map(({other,label,latest,monthly})=>[
+    link(countryURL(other),label),signedPeerValue(latest[1],spreadURL(k,10,other,10)),
+    esc(latest[0])+' · '+(monthly?'monthly':'daily'),link(compareURL(k,other),'Compare')
+  ]);
+  const directory=all.length?'<details class="peer-method"><summary>All markets with matched spreads ('+all.length+')</summary>'+table(['Market','Latest matched spread','Observation','Comparison'],all)+'</details>':'';
+  return '<div class="peer-panel">'+intro+body+coverage+method+directory+selector+'</div>';
+}
 function countryPage(ctx,k){
   const n=ctx.names[k],rows=ctx.rows(k),r=ctx.countrySnapshot?rows.findLast(row=>curvePoints(row).length):rows.at(-1);
   const termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
   const rate=bankRate(ctx,k),cds=cdsQuote(ctx,k),grade=rating(ctx,k),info=source(ctx.yields[n])||'<p class="detail-source">A reusable government yield series has not been connected for this market.</p>';
   const hero=titleCard('COUNTRY • SUMMARY',flag(k)+esc(n.toUpperCase()),r?.date)+'<div class="detail-indicators"><h3>Main Indicators</h3><div class="indicator-grid"><div><b>10-Year Gov.Bond Yield:</b> '+show(s10)+'<br><b>Spread vs 2-Year Bond:</b> '+bp(spreadValue(s10,s2))+'</div><div><b>S&amp;P Rating:</b> '+esc(grade||'—')+'</div><div><b>Central Bank Rate:</b> '+rate+'</div><div><b>5Y Credit Default Swap:</b> '+(valid(cds)?show(cds,2,' bp'):'—')+'</div></div></div>';
-  const spreadPeers=Object.keys(ctx.names).filter(b=>b!==k && (!ctx.countrySnapshot || ctx.rows(b).length));
   const sections=[[n+' - Summary',(valid(s10)?'<p>The '+esc(n)+' 10-year government benchmark yield was <strong>'+show(s10)+'</strong> on '+esc(humanDate(r?.date))+'.</p>':'<p>No 10-year government bond observation is available.</p>')+info],
     [n+' Yield Curve','<p>The yield curve displays government bond yields across residual maturities. Hover over a maturity to compare observations. Use the legend to show or hide a curve.</p><div id="country-curves"></div><label class="dt-calendar">Observation <input id="curve-date" type="date" '+(r?'min="'+rows[0].date+'" max="'+r.date+'" value="'+r.date+'"':'disabled')+'></label><div id="curve-table"></div>'],
     [n+' Yield History',yearEndCurve(ctx,k)],
@@ -252,7 +309,7 @@ function countryPage(ctx,k){
     [n+' Credit Ratings',table(['Agency','Rating'],[['S&amp;P',esc(grade||'—')]])+link('/credit-rating/'+k+'/',n+' Credit Ratings History')],
     [n+' Interest Rates',table(['Interest rates','Value'],[['Central Bank Rate',rate]])+link('/central-bank-rates/','World central bank rates')],
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
-    [n+' 10 Year Bond Yield Spread',ctx.countrySnapshot && !rows.length?'<p>No government yield history is available for this comparison.</p>':marketSelector(ctx,k)+table(['Country','10Y yield spread','Comparison'],spreadPeers.map(b=>{const p=pairs(ctx,k,10,b,10).at(-1);return [link(countryURL(b),ctx.names[b]),p?link(spreadURL(k,10,b,10),bp(p[1]))+'<small>'+p[0]+' · '+([k,b].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly')?'monthly':'daily')+'</small>':'—',link(compareURL(k,b),'Compare curves')];}))],
+    ['10-year sovereign spread peers',peerPanel(ctx,k)],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   if(ctx.countrySnapshot){
     const points=curvePoints(r),benchmark=points.length===1?points[0][0]:null;
@@ -289,7 +346,8 @@ function comparisonPage(ctx,k,b){
 }
 function spreadPage(ctx,k,t,b,u){
   const a=ctx.names[k],n=ctx.names[b],s=pairs(ctx,k,t,b,u),last=s.at(-1),title=a+' '+termName(t)+' / '+n+' '+termName(u)+' Spread';
-  page(ctx,title,titleCard('GOVERNMENT BONDS • SPREAD',flag(k)+esc(a)+' / '+flag(b)+esc(n),last?.[0],'<div class="detail-number">'+bp(last?.[1])+'</div>'),[[title+' - Interactive Chart','<div id="spread-chart"></div>'],[title+' - Latest variations',rangeTable(s,' bp')],[title+' - Yearly Range',yearlyTable(s,' bp')],[a+' vs '+n+': Government Bond Spread Comparison',compareTable(ctx,k,b)+link(compareURL(k,b),'Country Full Comparison: '+a+' / '+n)]],source(ctx.yields[a])+(k===b?'':source(ctx.yields[n])));
+  const peerFrequency=k!==b && t===10 && u===10 ? ([a,n].some(name=>ctx.yields[name]?.frequency==='monthly')?'monthly':'daily') : undefined;
+  page(ctx,title,titleCard('GOVERNMENT BONDS • SPREAD',flag(k)+esc(a)+' / '+flag(b)+esc(n),last?.[0],'<div class="detail-number">'+bp(last?.[1])+'</div>'),[[title+' - Interactive Chart','<div id="spread-chart"></div>'],[title+' - Latest variations',rangeTable(s,' bp',peerFrequency)],[title+' - Yearly Range',yearlyTable(s,' bp')],[a+' vs '+n+': Government Bond Spread Comparison',compareTable(ctx,k,b)+link(compareURL(k,b),'Country Full Comparison: '+a+' / '+n)]],source(ctx.yields[a])+(k===b?'':source(ctx.yields[n])));
   setupHistory(ctx.app.querySelector('#spread-chart'),title,s,' bp');
 }
 function detailDirectory(ctx,type) {

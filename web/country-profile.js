@@ -159,7 +159,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     flag.setAttribute('aria-hidden','true');heading.prepend(flag);
   }
   const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
-  for(const [text,id] of [['Economy','us-economy'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
+  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
   header.append(heading,jumps);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
@@ -245,6 +245,10 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'Government yield observations are unavailable for '+country+'.','us-muted'));
   }
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
+  const peers=node('section',undefined,'us-box');
+  peers.id='peer-spreads';
+  const peerBody=node('div');peerBody.id='section-7';peerBody.innerHTML=sections[7][1];
+  peers.append(node('h2',sections[7][0]),peerBody);root.append(peers);
   const details=node('section',undefined,'us-box us-drilldowns');
   details.id='us-details';details.append(node('h2','Rates & credit detail'));
   if(hasYields){
@@ -253,16 +257,16 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     maturities.lastChild.append(staging.querySelector('#curve-table'));details.append(maturities);
   }
   const drilldowns=[
-    ['Yield history',hasYields],['Domestic spreads',hasCurve || historicalCurve],['Credit ratings',latestRating],
-    ['Monetary policy',finite(lower)],['Sovereign CDS',cds],['Cross-country spreads',finite(yield10)],['Illustrative bond prices',hasYields]
+    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],[4,'Credit ratings',latestRating],
+    [5,'Monetary policy',finite(lower)],[6,'Sovereign CDS',cds],[8,'Illustrative bond prices',hasYields]
   ];
-  for(const [i,[label,available]] of drilldowns.entries()){
-    if(available)details.append(disclosure(label,'section-'+(i+2),sections[i+2][1]));
+  for(const [i,label,available] of drilldowns){
+    if(available)details.append(disclosure(label,'section-'+i,sections[i][1]));
   }
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
   else jumps.querySelector('a[href="#us-details"]').remove();
-  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(!item || !root.contains(item))return;if(item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}else if(item.id==='fx-pressure')item.scrollIntoView();};
+  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(!item || !root.contains(item))return;if(item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}else if(['fx-pressure','peer-spreads','section-7'].includes(item.id))item.scrollIntoView();};
   if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
   loadEconomy(ctx,slug,metricsHost,signals,economicData);
 }
