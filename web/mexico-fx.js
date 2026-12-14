@@ -17,22 +17,54 @@ function sourceLink(label,url){
   a.href=url;return a;
 }
 
+// Five equal sectors. Scores of 1 and 5 point into the first and last sectors.
+function healthDial(score){
+  const ns='http://www.w3.org/2000/svg';
+  function shape(tag,attrs){
+    const node=document.createElementNS(ns,tag);
+    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+    return node;
+  }
+  const svg=shape('svg',{viewBox:'0 0 220 112',class:'fx-dial','aria-hidden':'true'});
+  function point(angle,r){
+    const rad=angle*Math.PI/180;
+    return [110+r*Math.cos(rad),105-r*Math.sin(rad)];
+  }
+  const colors=['#e9616e','#dd975b','#c6ae67','#74be94','#35cb91'];
+  colors.forEach((color,i)=>{
+    const start=180-i*36;
+    const path='M '+point(start-1,88).join(' ')+' A 88 88 0 0 1 '+point(start-35,88).join(' ');
+    const active=score!==null && i===Math.round(score)-1;
+    svg.append(shape('path',{d:path,fill:'none',stroke:color,'stroke-width':14,opacity:active?1:0.42}));
+    const [x,y]=point(start-18,67);
+    const tick=shape('text',{x,y,'text-anchor':'middle','dominant-baseline':'middle'});
+    tick.textContent=i+1;svg.append(tick);
+  });
+  if(score!==null){
+    const [x,y]=point(162-(score-1)*36,85);
+    svg.append(shape('line',{x1:110,y1:105,x2:x,y2:y,stroke:'currentColor','stroke-width':2.5,'stroke-linecap':'round'}),shape('circle',{cx:110,cy:105,r:4,fill:'currentColor'}));
+  }
+  return svg;
+}
+
 function outlook(period,rows){
   const votes=rows.filter(r=>r.votes && r.tone!=='unavailable');
   const pressure=votes.filter(r=>r.tone==='pressure').length;
   const support=votes.filter(r=>r.tone==='support').length;
-  let label='Limited evidence',tone='neutral';
-  if(votes.length>=2){
-    if(pressure && support)label='Mixed signals';
-    else if(pressure){label='Depreciation pressure';tone='pressure';}
-    else if(support){label='Support for the peso';tone='support';}
-    else label='Little directional change';
-  }
+  const score=votes.length>=2 ? 3+2*(support-pressure)/votes.length : null;
+  const levels=['Strong pressure','Depreciation pressure','Balanced','Peso support','Strong peso support'];
+  let label=score===null?'Limited evidence':levels[Math.round(score)-1];
+  if(score===3 && pressure && support)label='Mixed signals';
+  const tone=score===null || score===3?'neutral':score<3?'pressure':'support';
   const block=element('div',undefined,'fx-outlook');
-  block.append(element('h3',period),element('strong',label,'fx-'+tone));
+  block.append(element('h4',period),healthDial(score));
+  const reading=element('div',undefined,'fx-reading');
+  reading.append(element('strong',label,'fx-'+tone));
+  if(score!==null)reading.append(element('span',score.toFixed(0)+' / 5'));
+  block.append(reading);
   const relevant=rows.filter(r=>r.votes && (r.tone==='pressure'||r.tone==='support'));
   if(relevant.length)block.append(element('p',relevant.map(r=>r.label+' ('+toneNames[r.tone].toLowerCase()+')').join(' · ')));
-  block.append(element('small',pressure+' pressure · '+support+' support · '+votes.length+' usable directional inputs','us-muted'));
+  block.append(element('small',pressure+' pressure · '+support+' support · '+votes.length+' of 2 inputs available','us-muted'));
   return block;
 }
 
@@ -74,7 +106,10 @@ export async function mountFx(host,ctx,economicData,reloadEconomy){
   const spot=market.series.spot,rows=spot?.rows||[],last=rows.at(-1);
   const top=element('div',undefined,'fx-top');
   const summary=element('div',undefined,'fx-summary');
-  summary.append(outlook('Next 1–4 weeks',evidence.near),outlook('Next 3–6 months',evidence.medium));
+  summary.append(element('h3','Peso FX health monitor'));
+  const dials=element('div',undefined,'fx-dials');
+  dials.append(outlook('Next 1–4 weeks',evidence.near),outlook('Next 3–6 months',evidence.medium));
+  summary.append(dials);
   const marketPanel=element('div',undefined,'fx-market');
   marketPanel.append(element('h3','Peso spot · MXN per U.S. dollar'));
   if(last){
@@ -97,7 +132,7 @@ export async function mountFx(host,ctx,economicData,reloadEconomy){
   const groups=element('div',undefined,'fx-evidence');
   groups.append(evidenceGroup('Market conditions · 1–4 weeks',evidence.near),evidenceGroup('External financing · 3–6 months',evidence.medium));
   evidenceDetails.append(groups);
-  host.append(element('p','The outlook summarizes observed signals. A direction needs at least two usable inputs. Opposing signals are shown as mixed. The counts show how many signals point each way. Forecast probabilities require separate testing.','us-muted'),evidenceDetails,renderFxHistory(rows,market));
+  host.append(element('p','Each gauge averages two signals. Pressure scores 1, neutral scores 3 and support scores 5. A 3 can mean two neutral signals or two opposing signals. Both inputs must be available to show a needle.','us-muted'),evidenceDetails,renderFxHistory(rows,market));
   if(marketResult.status==='rejected'||econResult.status==='rejected'){
     const warning=element('p',marketResult.status==='rejected'?'Market data could not load. ':'Economic data could not load. ','us-muted');
     const retry=element('button','Retry');retry.type='button';
