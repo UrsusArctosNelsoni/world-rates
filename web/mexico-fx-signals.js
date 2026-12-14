@@ -7,8 +7,8 @@ const stamp = date => Date.parse(date + 'T00:00:00Z');
 const days = (later, earlier) => (stamp(later) - stamp(earlier)) / dayMs;
 const direction = (value, limit) => value >= limit ? 'pressure' : value <= -limit ? 'support' : 'neutral';
 const unhealthy = s => s?.available === false || s?.stale === true || ['down','cached','stale','archived','unavailable'].includes(s?.status);
-function evidence(label, s, date, detail, tone='neutral', votes=false) {
-  return {label,tone,votes,date:date || '',detail,source:s?.source || '',url:s?.sourceUrl || s?.url || ''};
+function evidence(label, s, date, detail, tone='neutral', votes=false, summary='') {
+  return {label,tone,votes,summary,date:date || '',detail,source:s?.source || '',url:s?.sourceUrl || s?.url || ''};
 }
 function missing(label, s, date, detail) {
   return evidence(label,s,date,detail,'unavailable');
@@ -31,7 +31,7 @@ function marketMove(s,today,spot) {
   const change=100*((spot?old/last:last/old)-1);
   if(!spot)return evidence(label,s,date,
     'The broad dollar moved '+signed(change)+'% since '+start+'. A rise of at least 1% signals dollar pressure on MXN. A fall of at least 1% signals support.',
-    direction(change,1),true);
+    direction(change,1),true,'The broad U.S. dollar index moved '+signed(change)+'% over four weeks');
   const period=rows.filter(([d])=>d>=start);
   let volatility='Daily coverage is insufficient to estimate volatility.';
   if(period.length>=16 && period.every(([d],i)=>!i || days(d,period[i-1][0])<=5)){
@@ -65,7 +65,7 @@ function carry(market,policy,today) {
   const detail=(proxy?'Valid one-month bills were unavailable. Mexican policy rate minus the US target midpoint':'Mexican 28-day CETES minus the US one-month Treasury constant-maturity yield')+
     ' was '+signed(spread)+' percentage points, a '+signed(delta)+' bp change since '+start+'. US observation dates were '+usStart+' and '+usDate+
     '. Narrowing by at least 25 bp flags pressure. Widening by at least 25 bp flags support. This measures the short-rate incentive for a dollar-funded position.';
-  const row=evidence(label,mx,date,detail,direction(-delta,25),true);
+  const row=evidence(label,mx,date,detail,direction(-delta,25),true,'The Mexico–U.S. '+(proxy?'policy-rate':'bill yield')+' spread changed by '+signed(delta)+' bp over four weeks');
   row.sources=[mx,us].map(s=>({source:s.nationalSource || s.source,url:s.url}));return row;
 }
 function annual(economy,key,today,label,describe) {
@@ -80,7 +80,7 @@ function external(e,today){
   return annual(e,'ca_gdp',today,'Current-account financing need',(label,s,year,value,old)=>{
     if(old===null)return missing(label,s,year,'The current account was '+fmt(value)+'% of GDP. Prior-year comparison unavailable.');
     const delta=value-old;
-    return evidence(label,s,year,'The balance was '+signed(value)+'% of GDP, changing '+signed(delta)+' percentage points from '+(Number(year)-1)+'. Deterioration of at least 0.25 points flags pressure. Improvement of that size flags support.',direction(-delta,.25),true);
+    return evidence(label,s,year,'The balance was '+signed(value)+'% of GDP, changing '+signed(delta)+' percentage points from '+(Number(year)-1)+'. Deterioration of at least 0.25 points flags pressure. Improvement of that size flags support.',direction(-delta,.25),true,'The current-account balance changed by '+signed(delta)+' percentage points of GDP in '+year);
   });
 }
 function buffer(e,today){
@@ -88,7 +88,7 @@ function buffer(e,today){
     const delta=old===null?null:value-old;
     const detail='Short-term external debt equaled '+fmt(value)+'% of reserves'+(delta===null?'.':', a '+signed(delta)+' percentage-point change from '+(Number(year)-1)+'.')+
       ' Above 100% flags refinancing pressure. Otherwise a rise or fall of at least two points flags weakening or improving coverage.';
-    return evidence(label,s,year,detail,value>100?'pressure':delta===null?'neutral':direction(delta,2),value>100 || delta!==null);
+    return evidence(label,s,year,detail,value>100?'pressure':delta===null?'neutral':direction(delta,2),value>100 || delta!==null,'Short-term external debt reached '+fmt(value)+'% of reserves in '+year+(delta===null?'':' ('+signed(delta)+' percentage points year over year)'));
   });
 }
 function financing(e,today){

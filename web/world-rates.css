@@ -151,12 +151,12 @@ body[data-workspace="rates"] select:focus-visible {
 .fx-badge{font-size:10px;text-transform:uppercase;letter-spacing:.04em}
 @media(max-width:800px){.fx-top,.fx-evidence{grid-template-columns:minmax(0,1fr);gap:10px}}
 
-.fx-dials{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
-.fx-dials .fx-outlook{border:1px solid var(--line);border-radius:6px;text-align:center;padding:12px 10px;background:var(--card)}
-.fx-outlook h4{margin:0;color:var(--muted);font-size:12px;font-weight:600;line-height:1.4}
 .fx-dial{display:block;width:min(100%,215px);height:auto;margin:4px auto 6px;color:var(--fg)}
 .fx-dial text{fill:var(--fg);font:10px Consolas,monospace}
 .fx-reading{display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;column-gap:6px}
 .fx-reading strong{font-size:clamp(14px,1.15vw,18px);margin:2px 0}
 .fx-reading span{color:var(--muted);white-space:nowrap;font-size:12px}
-.fx-dials .fx-outlook small{display:block;margin-top:6px}
+.fx-summary .fx-outlook{text-align:center;padding:6px 10px 12px}
+.fx-horizon{padding:9px 0;border-top:1px solid var(--line)}
+.fx-horizon h4{margin:0 0 4px;color:var(--fg);font-size:13px}
+.fx-horizon p{margin:2px 0;font-size:12px}
