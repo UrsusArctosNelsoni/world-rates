@@ -151,7 +151,7 @@ export function setupCurve(host,title,series,subtitle='Government Bonds',attribu
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
   chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)','Observation date',...(attribution?['Source']:[])],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p,s.dates?.[p[0]]||s.date||'',...(attribution?[attribution]:[])]))]);draw();
 }
-export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread'){
+export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread',onRangeChange){
   host.className='detail-chart';if(!points.length){host.innerHTML='<p class="dt-missing">Historical observations are unavailable for this series.</p>';return;}
   host.innerHTML='<div class="dc-heading">'+esc(title)+'</div><div class="dc-controls"><div class="dc-ranges"></div><div class="dc-dates"><label>From <input type="date"></label><label>To <input type="date"></label></div></div><div class="dc-plot"></div><div class="dc-mini"><svg viewBox="0 0 800 48" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" aria-label="Navigator start"><input type="range" aria-label="Navigator end"></div><p class="dc-chart-note"></p>';
   const [from,to]=host.querySelectorAll('input[type=date]'),[left,right]=host.querySelectorAll('input[type=range]'),plot=host.querySelector('.dc-plot'),mini=host.querySelector('.dc-mini svg'),note=host.querySelector('.dc-chart-note');
@@ -161,18 +161,25 @@ export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yiel
   mini.append(svgEl('polygon',{points:'0,48 '+coords+' 800,48',fill:'#dce8f0'}),svgEl('polyline',{points:coords,fill:'none',stroke:'#7295ad'}));
   const selection=svgEl('rect',{y:0,height:48,fill:'#7992af','fill-opacity':'.18',stroke:'#899fb4'});mini.append(selection);
   let subset=[];
-  function draw(current){
-    if(!from.value||!to.value||from.value>to.value){note.textContent='Choose a start date on or before the end date.';plot.replaceChildren();return;}
+  function draw(current, baseline){
+    for(const b of host.querySelectorAll('.dc-ranges button'))b.setAttribute('aria-pressed',String(b.textContent===current));
+    if(!from.value||!to.value||from.value>to.value){
+      subset=[];note.textContent='Choose a start date on or before the end date.';plot.replaceChildren();
+      onRangeChange?.({period:current});return;
+    }
     subset=points.filter(([d])=>d>=from.value&&d<=to.value);let start=points.findIndex(([d])=>d>=from.value),end=points.findLastIndex(([d])=>d<=to.value);start=Math.max(0,start);end=Math.max(start,end);left.value=start;right.value=end;selection.setAttribute('x',800*start/Math.max(1,lastIndex));selection.setAttribute('width',800*(end-start)/Math.max(1,lastIndex));
     const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:seriesLabel,color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit);
     note.textContent=subset.length?humanDate(subset[0][0])+' – '+humanDate(subset.at(-1)[0])+' · '+subset.length+(subset.length===1?' observation':' observations'):'No observations in this range.';
-    for(const b of host.querySelectorAll('.dc-ranges button'))b.setAttribute('aria-pressed',String(b.textContent===current));
+    onRangeChange?.({period:current, start:current && current!=='All'?baseline:subset[0], end:subset.at(-1)});
   }
   const presets=[['1m',1],['3m',3],['6m',6],['YTD','YTD'],['1y',12],['All','All']];
   function preset(label,length){let beginning=first;
     if(length==='YTD')beginning=last.slice(0,4)+'-01-01';
     else if(typeof length==='number')beginning=calendarMonthsBefore(last,length);
-    from.value=beginning<first?first:beginning;to.value=last;draw(label);}
+    from.value=beginning<first?first:beginning;to.value=last;
+    const baseline=onRangeChange && length!=='All'
+      ? points.findLast(([date])=>length==='YTD'?date<beginning:date<=beginning) : undefined;
+    draw(label,baseline);}
   for(const [label,length] of presets){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>preset(label,length);host.querySelector('.dc-ranges').append(b);}
   from.onchange=to.onchange=()=>draw(null);left.oninput=()=>{left.value=Math.min(+left.value,+right.value);from.value=points[+left.value][0];draw(null);};right.oninput=()=>{right.value=Math.max(+right.value,+left.value);to.value=points[+right.value][0];draw(null);};
   chartMenu(host,()=>[['Date',unit?'Value ('+unit+')':seriesLabel],...subset]);preset('1y',12);

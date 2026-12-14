@@ -172,6 +172,29 @@ function stableReference(spot,today){
   return Math.max(...values)/Math.min(...values)-1<0.001;
 }
 
+const quoteFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
+const periodNames = {'1m':'Past month','3m':'Past 3 months','6m':'Past 6 months',YTD:'Year to date','1y':'Past year',All:'All time'};
+
+function indexPerformance(node, {period, start, end}) {
+  const label = periodNames[period] || 'Selected range';
+  node.className = 'fx-performance';
+  node.removeAttribute('title');
+  if (!start || !end || start[0] === end[0] || !(start[1] > 0)) {
+    node.textContent = '— · ' + label;
+    node.title = 'A starting and ending index observation are needed for this comparison.';
+    return;
+  }
+  const points = end[1] - start[1];
+  const percent = points / start[1] * 100;
+  const sign = points > 0 ? '+' : points < 0 ? '−' : '';
+  const arrow = points > 0 ? '↑ ' : points < 0 ? '↓ ' : '';
+  if (points) node.classList.add(points > 0 ? 'pos' : 'neg');
+  node.textContent = arrow + sign + Math.abs(percent).toFixed(2) + '% (' + sign +
+    quoteFormat.format(Math.abs(points)) + ' pts) · ' + label;
+  node.title = start[0] + ' (' + quoteFormat.format(start[1]) + ') → ' +
+    end[0] + ' (' + quoteFormat.format(end[1]) + ')';
+}
+
 export async function mountFx(host,ctx,slug,economicData,readEconomy){
   host.textContent='Loading currency observations…';
   if(!ctx.fxIndex && slug!=='mexico'){
@@ -196,11 +219,27 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
   const top=element('div',undefined,'fx-top');
   const marketPanel=element('div',undefined,'fx-market');
   marketPanel.append(element('h3',priceTitle));
+  let onRangeChange;
   if(last){
     const obs=element('p',undefined,'fx-quote');
-    obs.append(element('strong',new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6}).format(last[1])),element('span',unit));
-    const dated=element('small',last[0]+' · ','us-muted');
-    dated.append(sourceLink(spot.source,spot.url));
+    const quote=element('strong',quoteFormat.format(last[1]));
+    obs.append(quote,element('span',unit));
+    const date=element('time',last[0]);
+    date.dateTime=last[0];
+    const dated=element('small',undefined,'us-muted');
+    dated.append(date,' · ',sourceLink(spot.source,spot.url));
+    if(basket){
+      const performance=element('span');
+      performance.setAttribute('role','status');
+      obs.append(performance);
+      onRangeChange=range=>{
+        const end=range.end;
+        quote.textContent=end?quoteFormat.format(end[1]):'—';
+        date.textContent=end?end[0]:'No observation';
+        date.dateTime=end?.[0] || '';
+        indexPerformance(performance,range);
+      };
+    }
     if(spot.status!=='ok')dated.append(' · '+(spot.status==='down'?'Feed down':'Stale'));
     if(spot.status==='ok' && Date.parse(today)-Date.parse(last[0])>({annual:730,monthly:62}[spot.frequency]||14)*86400000)dated.append(' · Older observation');
     marketPanel.append(obs,dated);
@@ -209,7 +248,7 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
   if(last){
     const chart=element('div');
     marketPanel.append(chart,element('small',basket?'A higher index means a stronger U.S. dollar.':'A higher value means a weaker '+profile.code+' against USD.','us-muted'));
-    setupHistory(chart,priceTitle,rows,'',unit);
+    setupHistory(chart,priceTitle,rows,'',unit,onRangeChange);
     if(spot.note)marketPanel.append(element('p',spot.note,'us-muted'));
   }
   const evidenceDetails=element('details',undefined,'us-disclosure');
