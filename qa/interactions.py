@@ -148,7 +148,7 @@ def main():
             return page.locator('.us-quotes').inner_text()
         verify('U.S. profile snapshot and maturity disclosure', us_profile)
 
-        for slug, label in [('germany', 'Germany'), ('chile', 'Chile'), ('afghanistan', 'Afghanistan')]:
+        for slug, label in [('germany', 'Germany'), ('mexico', 'Mexico'), ('bahamas', 'Bahamas'), ('afghanistan', 'Afghanistan')]:
             visit('/world-rates.html?view=/country/'+slug+'/')
             def country_profile():
                 heading = page.locator('.us-header h1')
@@ -156,7 +156,14 @@ def main():
                 assert label in heading.inner_text()
                 assert page.locator('.us-disclosure[open]').count() == 0
                 page.locator('.us-metric').first.wait_for()
-                assert page.locator('.us-metric').count() == 4
+                cards = page.locator('.us-metric')
+                assert 1 <= cards.count() <= 4
+                assert cards.locator('strong').count() == cards.count()
+                if slug == 'mexico':
+                    assert page.locator('#profile-benchmark .dc-plot svg').is_visible()
+                if slug == 'bahamas':
+                    assert page.locator('.us-curve').count() == 0
+                    assert page.locator('.us-header + .us-macro').is_visible()
                 assert page.locator('#market').input_value() == slug
                 assert '/economic-environment/'+slug+'/' in unquote(page.get_by_role('link', name='All indicators').get_attribute('href'))
                 return heading.inner_text()

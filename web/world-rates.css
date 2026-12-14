@@ -113,7 +113,7 @@ body[data-workspace="rates"] select:focus-visible {
 .us-curve .dc-subtitle{text-align:left;margin-right:38px;font-style:normal}
 .us-curve .dc-legend{margin:4px 0}
 .us-curve .dc-plot svg{max-height:260px}
-.us-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.us-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:0}
 .us-metric{padding:8px 14px;min-width:0;border-left:1px solid var(--line)}
 .us-metric:first-child{padding-left:0;border-left:0}
 .us-metric strong small{color:var(--muted);font-size:12px;font-weight:normal}
@@ -124,6 +124,10 @@ body[data-workspace="rates"] select:focus-visible {
 .us-disclosure{margin:0;border-top:1px solid var(--line);background:transparent;color:var(--fg)}
 .us-disclosure summary{padding:9px 2px;color:#e0e7ed;cursor:pointer;font-weight:600}
 .us-disclosure[open]>summary{color:var(--accent)}.us-detail-content{min-width:0;overflow-x:auto}
-@media(max-width:800px){.us-top{grid-template-columns:minmax(0,1fr)}.us-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.us-metric:nth-child(odd){padding-left:0;border-left:0}.us-metric:nth-child(n+3){border-top:1px solid var(--line)}.us-jumps{gap:8px}}
+@media(max-width:800px){.us-top{grid-template-columns:minmax(0,1fr)}.us-metrics{grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}.us-metric:nth-child(odd){padding-left:0;border-left:0}.us-metric:nth-child(n+3){border-top:1px solid var(--line)}.us-jumps{gap:8px}}
 #app .us-curve .dc-plot svg text,.us-curve .dt-calendar,.us-curve input,.us-curve .dc-tooltip{font-family:Consolas,"Liberation Mono",monospace}
 .us-profile .us-review-link{display:inline-block;margin-top:4px;color:#ffad8a;font-size:11px}
+
+.us-top>.us-rates:only-child{grid-column:1/-1}
+.us-metrics>p{grid-column:1/-1}
+#profile-benchmark .dc-controls{padding-right:32px}

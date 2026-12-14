@@ -103,7 +103,7 @@ function chartMenu(container,getRows){
 function drawChart(plot,series,mode,unit){
   plot.replaceChildren();const values=series.flatMap(s=>s.points.map(p=>p[1])),xs=[...new Set(series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);
   if(!xs.length){plot.textContent='No observations in the selected range.';return;}
-  const compact=mode==='curve' && plot.closest('.us-curve');
+  const compact=plot.closest('.us-curve');
   const W=compact?Math.max(280,plot.clientWidth):860,H=compact?Math.min(260,Math.max(185,W*.34)):320,L=mode==='time'?18:40,R=mode==='time'?55:15,T=16,B=42;
   const extent=values.reduce(([l,h],v)=>[Math.min(l,v),Math.max(h,v)],[Infinity,-Infinity]);
   const raw=(extent[1]-extent[0]||Math.max(Math.abs(extent[0])*.04,0.1))/5;
@@ -240,7 +240,8 @@ function page(ctx,title,hero,sections,tail){
   bindDetailControls(ctx);if(location.hash)requestAnimationFrame(()=>{const el=document.getElementById(location.hash.slice(1));if(el)el.scrollIntoView();});
 }
 function countryPage(ctx,k){
-  const n=ctx.names[k],rows=ctx.rows(k),r=rows.at(-1),termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
+  const n=ctx.names[k],rows=ctx.rows(k),r=ctx.countrySnapshot?rows.findLast(row=>curvePoints(row).length):rows.at(-1);
+  const termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
   const rate=bankRate(ctx,k),cds=cdsQuote(ctx,k),grade=rating(ctx,k),info=source(ctx.yields[n])||'<p class="detail-source">A reusable government yield series has not been connected for this market.</p>';
   const hero=titleCard('COUNTRY • SUMMARY',flag(k)+esc(n.toUpperCase()),r?.date)+'<div class="detail-indicators"><h3>Main Indicators</h3><div class="indicator-grid"><div><b>10-Year Gov.Bond Yield:</b> '+show(s10)+'<br><b>Spread vs 2-Year Bond:</b> '+bp(spreadValue(s10,s2))+'</div><div><b>S&amp;P Rating:</b> '+esc(grade||'—')+'</div><div><b>Central Bank Rate:</b> '+rate+'</div><div><b>5Y Credit Default Swap:</b> '+(valid(cds)?show(cds,2,' bp'):'—')+'</div></div></div>';
   const spreadPeers=Object.keys(ctx.names).filter(b=>b!==k && (!ctx.countrySnapshot || ctx.rows(b).length));
@@ -254,10 +255,18 @@ function countryPage(ctx,k){
     [n+' 10 Year Bond Yield Spread',ctx.countrySnapshot && !rows.length?'<p>No government yield history is available for this comparison.</p>':marketSelector(ctx,k)+table(['Country','10Y yield spread','Comparison'],spreadPeers.map(b=>{const p=pairs(ctx,k,10,b,10).at(-1);return [link(countryURL(b),ctx.names[b]),p?link(spreadURL(k,10,b,10),bp(p[1]))+'<small>'+p[0]+' · '+([k,b].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly')?'monthly':'daily')+'</small>':'—',link(compareURL(k,b),'Compare curves')];}))],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   if(ctx.countrySnapshot){
-    ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,yield10:s10,yield2:s2});
+    const points=curvePoints(r),benchmark=points.length===1?points[0][0]:null;
+    ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,points,yield10:s10,yield2:s2,
+      benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
+    const history=ctx.app.querySelector('#profile-benchmark');
+    if(history)setupHistory(history,termName(benchmark)+' government yield',seriesFor(rows,benchmark),'%');
     bindDetailControls(ctx);
   }else page(ctx,title,hero,sections,info);
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');
+  if(!date){
+    if(tableNode && r){tableNode.innerHTML=latestCountryTable(ctx,k,r.date);sortTables(tableNode);}
+    return;
+  }
   const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=d?atLag(rows,day,d):current;return {name,date:old?.date,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(curvePoints(current).length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+latestCountryTable(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
 }
 function historyPage(ctx,k,t){
