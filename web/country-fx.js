@@ -173,7 +173,7 @@ function stableReference(spot,today){
 }
 
 const quoteFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
-const periodNames = {'1m':'Past month','3m':'Past 3 months','6m':'Past 6 months',YTD:'Year to date','1y':'Past year',All:'All time'};
+const periodNames = {'1d':'Past day','1w':'Past week','5y':'Past 5 years','1m':'Past month','3m':'Past 3 months','6m':'Past 6 months',YTD:'Year to date','1y':'Past year',All:'All time'};
 
 function indexPerformance(node, {period, start, end}) {
   const label = periodNames[period] || 'Selected range';
@@ -248,7 +248,7 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
   if(last){
     const chart=element('div');
     marketPanel.append(chart,element('small',basket?'A higher index means a stronger U.S. dollar.':'A higher value means a weaker '+profile.code+' against USD.','us-muted'));
-    setupHistory(chart,priceTitle,rows,'',unit,onRangeChange);
+    setupHistory(chart,priceTitle,rows,'',unit,onRangeChange,basket);
     if(spot.note)marketPanel.append(element('p',spot.note,'us-muted'));
   }
   const evidenceDetails=element('details',undefined,'us-disclosure');

@@ -169,3 +169,11 @@ body[data-workspace="rates"] select:focus-visible {
 .fx-horizon{padding:9px 0;border-top:1px solid var(--line)}
 .fx-horizon h4{margin:0 0 4px;color:var(--fg);font-size:13px}
 .fx-horizon p{margin:2px 0;font-size:12px}
+
+.fx-market .dc-index-history .dc-controls{justify-content:flex-start;padding:8px 0 0;border-top:1px solid var(--line);gap:8px 12px}
+.dc-index-history .dc-styles,.dc-index-history .dc-ranges{display:flex;gap:3px;flex-wrap:wrap}
+.dc-index-history .dc-styles{padding-right:10px;border-right:1px solid var(--line)}
+.dc-index-history .dc-ranges button{text-transform:uppercase}
+.dc-index-history .dc-dates{margin-left:auto;max-width:100%}
+.fx-market .dc-index-history .dc-menu{z-index:2}
+@media(max-width:650px){.dc-index-history .dc-dates{margin-left:0}.dc-index-history .dc-controls{row-gap:6px}}

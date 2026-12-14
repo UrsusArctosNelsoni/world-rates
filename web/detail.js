@@ -103,7 +103,27 @@ function chartMenu(container,getRows){
   const actions={'View in full screen':()=>container.requestFullscreen?.(),'Print chart':()=>window.print(),'Download SVG image':()=>save(new Blob([graphic()],{type:'image/svg+xml'}),'bond-chart.svg'),'Download PNG image':()=>{const url=URL.createObjectURL(new Blob([graphic()],{type:'image/svg+xml'})),img=new Image();img.onload=()=>{const canvas=document.createElement('canvas');canvas.width=900;canvas.height=350;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,900,350);ctx.drawImage(img,0,0,900,350);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&save(blob,'bond-chart.png'));};img.onerror=()=>URL.revokeObjectURL(url);img.src=url;},'Download data (CSV)':()=>save(new Blob([getRows().map(r=>r.map(c=>'"'+String(c).replaceAll('"','""')+'"').join(',')).join('\n')],{type:'text/csv'}),'bond-chart.csv')};
   for(const [label,fn] of Object.entries(actions)){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();fn();};panel.append(b);}
 }
-function drawChart(plot,series,mode,unit){
+// Use published levels only. Combine adjacent observations when individual bars would overlap.
+function drawIndexBars(points, x, y, add, width){
+  const groupSize = Math.max(1, Math.ceil(points.length / Math.max(1, Math.floor(width / 7))));
+  for(let i=0;i<points.length;i+=groupSize){
+    const group=points.slice(i,i+groupSize);
+    const [endDate,end]=group.at(-1);
+    const start=points[Math.max(0,i-1)][1];
+    const levels=[start,...group.map(point=>point[1])];
+    const high=y(Math.max(...levels)), low=y(Math.min(...levels));
+    const center=(x(group[0][0])+x(endDate))/2;
+    const slot=Math.max(1, width*group.length/points.length);
+    const next=points[i+groupSize], previous=points[i-1];
+    const space=Math.min(slot,next?x(next[0])-center:slot,previous?center-x(previous[0]):slot);
+    const barWidth=Math.max(1,Math.min(14,space*.72));
+    const color=end>start?'#38d6a2':end<start?'#ff7884':'#a4b1c0';
+    add('path',{d:'M'+center+' '+high+' V'+low,stroke:color,fill:'none'});
+    add('rect',{class:'dc-index-bar',x:center-barWidth/2,y:Math.min(y(start),y(end)),
+      width:barWidth,height:Math.max(1.5,Math.abs(y(end)-y(start))),fill:color});
+  }
+}
+function drawChart(plot,series,mode,unit,style='line'){
   plot.replaceChildren();const values=series.flatMap(s=>s.points.map(p=>p[1])),xs=[...new Set(series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);
   if(!xs.length){plot.textContent='No observations in the selected range.';return;}
   const compact=plot.closest('.us-curve, .fx-market');
@@ -115,7 +135,7 @@ function drawChart(plot,series,mode,unit){
   let ymin=Math.floor(extent[0]/step)*step,ymax=Math.ceil(extent[1]/step)*step;if(ymin===ymax){ymin-=step;ymax+=step;}
   const xmin=mode==='curve'?0:xs[0],xmax=xs.at(-1);
   const x=v=>L+(v-xmin)/Math.max(1e-7,xmax-xmin)*(W-L-R),y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
-  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,style:'width:100%;height:auto;display:block',role:'img','aria-label':mode==='curve'?'Yield curve by residual maturity':'Historical series by date'});
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,style:'width:100%;height:auto;display:block',role:'img','aria-label':mode==='curve'?'Yield curve by residual maturity':style==='bars'?'Historical index movement bars by date':'Historical series by date'});
   const add=(tag,attrs,text)=>{const n=svgEl(tag,attrs,text);svg.append(n);return n;};
   for(let i=0;i<=Math.round((ymax-ymin)/step);i++){const v=ymin+i*step;add('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'#dedfe0','stroke-width':1});add('text',{x:mode==='curve'?L-5:W-R+4,y:y(v)+4,'text-anchor':mode==='curve'?'end':'start',fill:'#444','font-size':11},v.toFixed(step<.1?2:1)+unit);}
   const xFormatter=n=>mode==='time'?iso(n):termShort(n);
@@ -124,6 +144,7 @@ function drawChart(plot,series,mode,unit){
   let prev=-Infinity;for(const n of ticks){if(x(n)-prev<(mode==='time'?70:28))continue;prev=x(n);add('text',{x:x(n),y:H-B+18,'text-anchor':'middle','font-size':11,fill:'#444'},mode==='time'&&period>DAY*400?iso(n).slice(0,7):xFormatter(n));}
   if(mode==='curve')add('text',{x:W/2,y:H-4,'text-anchor':'middle','font-size':12,fill:'#666'},'Residual Maturity');
   for(const s of series){
+    if(style==='bars'){drawIndexBars(s.points,x,y,add,W-L-R);continue;}
     const line=s.points.map(([a,b],i)=>(i?'L':'M')+x(a).toFixed(2)+' '+y(b).toFixed(2)).join(' ');
     add('path',{d:line,stroke:s.color,'stroke-width':s.thick?4:2,fill:'none','stroke-dasharray':s.dashed?'6 5':'none','stroke-linejoin':'round','stroke-linecap':'round'});
     if(s.points.length===1)add('circle',{cx:x(s.points[0][0]),cy:y(s.points[0][1]),r:4,fill:s.color});
@@ -151,9 +172,31 @@ export function setupCurve(host,title,series,subtitle='Government Bonds',attribu
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
   chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)','Observation date',...(attribution?['Source']:[])],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p,s.dates?.[p[0]]||s.date||'',...(attribution?[attribution]:[])]))]);draw();
 }
-export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread',onRangeChange){
+export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread',onRangeChange,indexControls=false){
   host.className='detail-chart';if(!points.length){host.innerHTML='<p class="dt-missing">Historical observations are unavailable for this series.</p>';return;}
   host.innerHTML='<div class="dc-heading">'+esc(title)+'</div><div class="dc-controls"><div class="dc-ranges"></div><div class="dc-dates"><label>From <input type="date"></label><label>To <input type="date"></label></div></div><div class="dc-plot"></div><div class="dc-mini"><svg viewBox="0 0 800 48" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" aria-label="Navigator start"><input type="range" aria-label="Navigator end"></div><p class="dc-chart-note"></p>';
+  let style='line';
+  let currentRange, currentBaseline;
+  if(indexControls){
+    host.classList.add('dc-index-history');
+    const controls=host.querySelector('.dc-controls');
+    const styles=document.createElement('div');
+    styles.className='dc-styles';
+    styles.setAttribute('role','group');styles.setAttribute('aria-label','Chart style');
+    for(const [value,label] of [['line','Line'],['bars','Bars']]){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;
+      button.setAttribute('aria-pressed',String(value===style));
+      button.onclick=()=>{
+        style=value;
+        for(const item of styles.children)item.setAttribute('aria-pressed',String(item===button));
+        draw(currentRange,currentBaseline);
+      };
+      styles.append(button);
+    }
+    controls.prepend(styles);
+    host.querySelector('.dc-mini').after(controls);
+  }
   const [from,to]=host.querySelectorAll('input[type=date]'),[left,right]=host.querySelectorAll('input[type=range]'),plot=host.querySelector('.dc-plot'),mini=host.querySelector('.dc-mini svg'),note=host.querySelector('.dc-chart-note');
   const first=points[0][0],last=points.at(-1)[0],lastIndex=points.length-1;
   for(const input of [from,to]){input.min=first;input.max=last;}for(const input of [left,right]){input.min=0;input.max=lastIndex;input.step=1;input.disabled=lastIndex===0;}
@@ -162,19 +205,27 @@ export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yiel
   const selection=svgEl('rect',{y:0,height:48,fill:'#7992af','fill-opacity':'.18',stroke:'#899fb4'});mini.append(selection);
   let subset=[];
   function draw(current, baseline){
+    currentRange=current;currentBaseline=baseline;
     for(const b of host.querySelectorAll('.dc-ranges button'))b.setAttribute('aria-pressed',String(b.textContent===current));
     if(!from.value||!to.value||from.value>to.value){
       subset=[];note.textContent='Choose a start date on or before the end date.';plot.replaceChildren();
       onRangeChange?.({period:current});return;
     }
     subset=points.filter(([d])=>d>=from.value&&d<=to.value);let start=points.findIndex(([d])=>d>=from.value),end=points.findLastIndex(([d])=>d<=to.value);start=Math.max(0,start);end=Math.max(start,end);left.value=start;right.value=end;selection.setAttribute('x',800*start/Math.max(1,lastIndex));selection.setAttribute('width',800*(end-start)/Math.max(1,lastIndex));
-    const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:seriesLabel,color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit);
+    const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:seriesLabel,color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit,style);
     note.textContent=subset.length?humanDate(subset[0][0])+' – '+humanDate(subset.at(-1)[0])+' · '+subset.length+(subset.length===1?' observation':' observations'):'No observations in this range.';
+    if(style==='bars' && subset.length)note.textContent+=' · Bars show changes between published index levels. Dense periods group observations.';
     onRangeChange?.({period:current, start:current && current!=='All'?baseline:subset[0], end:subset.at(-1)});
   }
   const presets=[['1m',1],['3m',3],['6m',6],['YTD','YTD'],['1y',12],['All','All']];
+  if(indexControls){
+    presets.unshift(['1d','day'],['1w','week']);
+    presets.splice(presets.length-1,0,['5y',60]);
+  }
   function preset(label,length){let beginning=first;
     if(length==='YTD')beginning=last.slice(0,4)+'-01-01';
+    else if(length==='day')beginning=points.at(-2)?.[0] || first;
+    else if(length==='week')beginning=iso(utc(last)-7*DAY);
     else if(typeof length==='number')beginning=calendarMonthsBefore(last,length);
     from.value=beginning<first?first:beginning;to.value=last;
     const baseline=onRangeChange && length!=='All'
