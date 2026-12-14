@@ -40,6 +40,15 @@ a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted
 #app button[aria-pressed=true]{background:#352b1a;color:#ffc260;border-color:#785925}.legend-bands span{color:#172331}.chart-source{margin:10px 0 0}.detail-page p{margin:10px 0}
 @media(max-width:800px){.board{grid-template-columns:1fr}.snapshot{grid-template-columns:repeat(2,1fr)}.rate-tabs a{padding:10px}.workspace-strip{flex-wrap:wrap;gap:6px}.workspace-strip label{font-size:11px}.workspace-strip select{max-width:140px}.workspace-strip>a:last-child{font-size:10px}.terminal-head strong{font-size:18px}#app{width:calc(100% - 20px)}}
 
+/* Let the chart set the desktop row height and distribute spare space across markets. */
+@media (min-width:801px){
+  .board{align-items:stretch}
+  .daily-benchmarks{display:grid;grid-template-rows:auto 1fr;container-type:inline-size}
+  #app .daily-benchmarks table{height:100%;font-size:clamp(13px,3cqi,17px);font-variant-numeric:tabular-nums}
+  #app .daily-benchmarks th{height:1px;font-size:clamp(11px,2.4cqi,14px)}
+  #app .daily-benchmarks :is(th,td){padding-inline:clamp(6px,1.6cqi,12px);vertical-align:middle}
+}
+
 /* Keep native controls legible in every workspace panel and menu. */
 body[data-workspace="rates"] select,
 body[data-workspace="rates"] select option,
