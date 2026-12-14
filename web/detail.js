@@ -59,14 +59,24 @@ function monthlySeries(points){
   }
   return result;
 }
-export function pairs(ctx,k,t,b,u){
+function matchedSpreads(ctx,k,t,b,u){
   const aFrequency=ctx.yields[ctx.names[k]]?.frequency,bFrequency=ctx.yields[ctx.names[b]]?.frequency;
   const a=ctx.rows(k),bRows=ctx.rows(b);
-  if(!a.length || !bRows.length)return [];
+  if(!a.length || !bRows.length)return {series:[],peerYield:undefined};
   let left=seriesFor(a,t),right=seriesFor(bRows,u);
   if(aFrequency==='monthly'&&bFrequency!=='monthly')right=monthlySeries(right);
   if(bFrequency==='monthly'&&aFrequency!=='monthly')left=monthlySeries(left);
-  const lookup=new Map(right);return left.flatMap(([d,v])=>lookup.has(d)?[[d,(v-lookup.get(d))*100]]:[]);
+  const lookup=new Map(right),series=[];
+  let peerYield;
+  for(const [date,homeYield] of left){
+    if(!lookup.has(date))continue;
+    peerYield=lookup.get(date);
+    series.push([date,spreadValue(homeYield,peerYield)]);
+  }
+  return {series,peerYield};
+}
+export function pairs(ctx,k,t,b,u){
+  return matchedSpreads(ctx,k,t,b,u).series;
 }
 function pairNote(ctx,k,b){
   const monthly=[k,b].some(n=>ctx.yields[ctx.names[n]]?.frequency==='monthly');
@@ -408,10 +418,10 @@ function mountPeerPanel(ctx,k){
   for(const [other,label] of Object.entries(ctx.names)){
     if(!last || other===k || !ctx.rows(other).length)continue;
     const fit=peerFit(home,ctx.peerMarkets?.[other] || {},grade,rating(ctx,other));
-    const series=pairs(ctx,k,10,other,10), latest=series.at(-1);
+    const {series,peerYield}=matchedSpreads(ctx,k,10,other,10), latest=series.at(-1);
     if(!latest)continue;
     const monthly=[k,other].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly');
-    const market = {other,label,fit,series,latest,monthly};
+    const market = {other,label,fit,series,latest,monthly,peerYield};
     allMarkets.push(market);
     if(!fit.score || utc(iso(Date.now()))-utc(latest[0])>(monthly?62:7)*DAY)continue;
     peers.push(market);
@@ -420,11 +430,12 @@ function mountPeerPanel(ctx,k){
   const matched = new Map(allMarkets.map(market => [market.other, market]));
   const method='<details class="peer-method"><summary>How peers and spreads are calculated</summary><p>Among markets with recent matched 10Y observations, GDP size contributes up to 4 points (one point less each time the size ratio doubles). The latest common annual GDP comes from the past three completed years. S&amp;P grade proximity contributes up to 3 points (half a point less per notch). World Bank income group adds 3 points for a match or 1 for adjacent groups. A shared World Bank region and a shared currency each add 2. Missing inputs earn no points. Ties are alphabetical.</p><p>Daily yields use a common trading date. Comparisons involving a monthly yield use the same calendar month, averaging daily yields in completed months with at least ten readings and coverage near both ends. Daily matches must be within seven days and monthly matches within 62 days. Changes use each row’s matched period as the starting point for the lookback. Daily lookbacks allow up to seven days before the target date. A dash means the required history is missing.</p></details>';
   const guide='<p>Spread = '+esc(name)+' 10Y yield minus the peer’s 10Y yield. Red means higher or widening. Green means lower or narrowing. Select a spread for its history.</p>';
-  const all=allMarkets.sort((a,b)=>a.label.localeCompare(b.label)).map(({other,label,latest,monthly})=>[
+  const all=allMarkets.sort((a,b)=>a.label.localeCompare(b.label)).map(({other,label,latest,monthly,peerYield})=>[
+    show(peerYield),
     link(countryURL(other),label),signedPeerValue(latest[1],spreadURL(k,10,other,10)),
     esc(latest[0])+' · '+(monthly?'monthly':'daily'),link(compareURL(k,other),'Compare')
   ]);
-  const directory=all.length?'<details class="peer-method"><summary>All markets with matched spreads ('+all.length+')</summary>'+table(['Market','Latest matched spread','Observation','Comparison'],all)+'</details>':'';
+  const directory=all.length?'<details class="peer-method"><summary>All markets with matched spreads ('+all.length+')</summary>'+table(['10-year yield','Market','Latest matched spread','Observation','Comparison'],all)+'</details>':'';
   panel.dataset.countryName = name;
   panel.innerHTML = '<div class="peer-toolbar">'+intro+'<button type="button" data-edit-peers>Modify peers</button></div><div data-peer-table></div><small data-peer-notice role="status"></small>'+method+directory+selector;
   function missingReason(key){
@@ -442,13 +453,18 @@ function mountPeerPanel(ctx,k){
         const market=matched.get(other), label=ctx.names[other];
         const details=market?.fit.reasons.slice(0,2).join(' · ') || '';
         const latest=market?.latest, monthly=market?.monthly;
-        return [link(countryURL(other),label)+(details?'<small>'+esc(details)+'</small>':''),
+        let yieldCell=show(market?.peerYield);
+        if(!market){
+          const quote=ctx.rows(other).findLast(row=>valid(value(row,10)));
+          if(quote)yieldCell=show(value(quote,10))+'<small>Latest · '+esc(quote.date)+'</small>';
+        }
+        return [yieldCell,link(countryURL(other),label)+(details?'<small>'+esc(details)+'</small>':''),
           signedPeerValue(latest?.[1],spreadURL(k,10,other,10)),
           ...[1,6,12].map(m=>signedPeerValue(market?spreadChange(market.series,m,monthly):undefined)),
           latest?esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>':esc(missingReason(other)),
           link(compareURL(k,other),'Compare')];
       });
-      host.innerHTML=(rows.length?guide+table(['Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'')+
+      host.innerHTML=(rows.length?guide+table(['10-year yield','Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'')+
         (custom && !rows.length?'<p>No peers selected.</p>':!custom && rows.length<10?'<p>'+rows.length+' of 10 recommended peers have recent matched spreads and comparable country data.</p>':'');
       sortTables(host);
     }
