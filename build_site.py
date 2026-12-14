@@ -7,6 +7,7 @@ from credit_sources import build_credit
 from decision_calendars import attach_calendars
 from economy_build import build_economy
 from economy_dashboards import build_dashboards
+from mexico_fx import build_mexico_fx
 from public_ratings import refresh_public
 from sources import MARKETS
 from policy_sources import policy_snapshot
@@ -41,3 +42,4 @@ if __name__ == '__main__':
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))
     build_economy(dist / "economy")
     build_dashboards(dist / "economy", dist / "yields.json")
+    build_mexico_fx(dist / 'mexico-fx.json')

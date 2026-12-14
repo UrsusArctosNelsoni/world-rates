@@ -103,7 +103,7 @@ function chartMenu(container,getRows){
 function drawChart(plot,series,mode,unit){
   plot.replaceChildren();const values=series.flatMap(s=>s.points.map(p=>p[1])),xs=[...new Set(series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);
   if(!xs.length){plot.textContent='No observations in the selected range.';return;}
-  const compact=plot.closest('.us-curve');
+  const compact=plot.closest('.us-curve, .fx-market');
   const W=compact?Math.max(280,plot.clientWidth):860,H=compact?Math.min(260,Math.max(185,W*.34)):320,L=mode==='time'?18:40,R=mode==='time'?55:15,T=16,B=42;
   const extent=values.reduce(([l,h],v)=>[Math.min(l,v),Math.max(h,v)],[Infinity,-Infinity]);
   const raw=(extent[1]-extent[0]||Math.max(Math.abs(extent[0])*.04,0.1))/5;
@@ -148,7 +148,7 @@ export function setupCurve(host,title,series,subtitle='Government Bonds'){
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
   chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)'],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p]))]);draw();
 }
-function setupHistory(host,title,points,unit){
+export function setupHistory(host,title,points,unit,seriesLabel=unit==='%'?'Yield':'Spread'){
   host.className='detail-chart';if(!points.length){host.innerHTML='<p class="dt-missing">Historical observations are unavailable for this series.</p>';return;}
   host.innerHTML='<div class="dc-heading">'+esc(title)+'</div><div class="dc-controls"><div class="dc-ranges"></div><div class="dc-dates"><label>From <input type="date"></label><label>To <input type="date"></label></div></div><div class="dc-plot"></div><div class="dc-mini"><svg viewBox="0 0 800 48" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" aria-label="Navigator start"><input type="range" aria-label="Navigator end"></div><p class="dc-chart-note"></p>';
   const [from,to]=host.querySelectorAll('input[type=date]'),[left,right]=host.querySelectorAll('input[type=range]'),plot=host.querySelector('.dc-plot'),mini=host.querySelector('.dc-mini svg'),note=host.querySelector('.dc-chart-note');
@@ -161,7 +161,7 @@ function setupHistory(host,title,points,unit){
   function draw(current){
     if(!from.value||!to.value||from.value>to.value){note.textContent='Choose a start date on or before the end date.';plot.replaceChildren();return;}
     subset=points.filter(([d])=>d>=from.value&&d<=to.value);let start=points.findIndex(([d])=>d>=from.value),end=points.findLastIndex(([d])=>d<=to.value);start=Math.max(0,start);end=Math.max(start,end);left.value=start;right.value=end;selection.setAttribute('x',800*start/Math.max(1,lastIndex));selection.setAttribute('width',800*(end-start)/Math.max(1,lastIndex));
-    const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:unit==='%'?'Yield':'Spread',color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit);
+    const mapped=subset.map(([d,v])=>[utc(d),v]);drawChart(plot,[{name:seriesLabel,color:'#2b80bf',points:mapped,lookup:new Map(mapped)}],'time',unit);
     note.textContent=subset.length?humanDate(subset[0][0])+' – '+humanDate(subset.at(-1)[0])+' · '+subset.length+(subset.length===1?' observation':' observations'):'No observations in this range.';
     for(const b of host.querySelectorAll('.dc-ranges button'))b.setAttribute('aria-pressed',String(b.textContent===current));
   }
@@ -172,7 +172,7 @@ function setupHistory(host,title,points,unit){
     from.value=beginning<first?first:beginning;to.value=last;draw(label);}
   for(const [label,length] of presets){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>preset(label,length);host.querySelector('.dc-ranges').append(b);}
   from.onchange=to.onchange=()=>draw(null);left.oninput=()=>{left.value=Math.min(+left.value,+right.value);from.value=points[+left.value][0];draw(null);};right.oninput=()=>{right.value=Math.max(+right.value,+left.value);to.value=points[+right.value][0];draw(null);};
-  chartMenu(host,()=>[['Date','Value ('+unit+')'],...subset]);preset('1y',12);
+  chartMenu(host,()=>[['Date',unit?'Value ('+unit+')':seriesLabel],...subset]);preset('1y',12);
 }
 function curvePoints(r) {return r?Object.entries(r.yields).map(([t,v])=>[Number(t),v]).filter(([t,v])=>valid(t)&&valid(v)).sort((a,b)=>a[0]-b[0]):[];}
 function termSelector(ctx,k,term){

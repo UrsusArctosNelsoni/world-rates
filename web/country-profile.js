@@ -93,12 +93,18 @@ function signal(host,label,message,tone){
   const line=node('p',undefined,'us-signal '+tone);
   line.append(node('b',label),document.createTextNode(' '+message));host.append(line);
 }
-async function loadEconomy(ctx,slug,host,signals){
+async function readEconomy(slug){
+  const response=await fetch('/economy/'+encodeURIComponent(slug)+'.json');
+  if(!response.ok)throw Error('Economic observations unavailable');
+  const raw=await response.json();
+  if(!raw?.series)throw Error('Missing economic series');
+  return raw;
+}
+async function loadEconomy(ctx,slug,host,signals,data=readEconomy(slug)){
   host.textContent='Loading economic indicators…';
   signals.replaceChildren();
   try{
-    const r=await fetch('/economy/'+encodeURIComponent(slug)+'.json');if(!r.ok)throw Error();
-    const raw=await r.json();if(!raw?.series)throw Error();
+    const raw=await data;
     const cards=metrics.map(m=>economicCard(ctx,slug,raw,...m)).filter(Boolean);
     const preferred=['cpi_3y_avg','reserves_gdp','nominal_gdp_usd_bn','goods_services','niip','short_debt_reserves_wdi','ca_gdp'];
     const used=new Set(metrics.map(m=>m[0]));
@@ -221,6 +227,17 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(quotes.childElementCount || rateNotes.childElementCount)top.append(summary);
   if(hasYields)top.append(curve);
   if(top.childElementCount)root.append(top);
+  const economicData=readEconomy(slug);
+  // Both sections share the same country observations on the initial load.
+  if(slug==='mexico'){
+    const fx=node('section',undefined,'us-box fx-pressure');
+    fx.id='fx-pressure';fx.setAttribute('aria-labelledby','fx-pressure-title');
+    const title=node('h2','FX pressure · Mexican peso');title.id='fx-pressure-title';
+    const body=node('div','Loading currency observations…');
+    fx.append(title,body);root.append(fx);jumps.prepend(link('FX pressure','#fx-pressure'));
+    import('./mexico-fx.js').then(({mountFx})=>mountFx(body,ctx,economicData,()=>readEconomy(slug)))
+      .catch(()=>{body.textContent='Currency section unavailable. Reload to try again.';});
+  }
   const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
   macro.id='us-economy';
   mh.append(node('h2','Economic environment'),link('All indicators ↗',econURL(ctx,slug)));
@@ -247,7 +264,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
   else jumps.querySelector('a[href="#us-details"]').remove();
-  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(root.contains(item) && item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}};
+  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(!item || !root.contains(item))return;if(item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}else if(item.id==='fx-pressure')item.scrollIntoView();};
   if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
-  loadEconomy(ctx,slug,metricsHost,signals);
+  loadEconomy(ctx,slug,metricsHost,signals,economicData);
 }

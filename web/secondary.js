@@ -211,6 +211,11 @@ function connections(ctx) {
     return [safe(record.label||feed),...status(health),String(record.countries||0)];
   });
   if(!economic.length)economic.push(['Economic Environment',...status(['Down','Economic source checks could not be loaded.']),'—']);
+  const fx=Object.entries({spot:'Peso spot',dollar:'Broad U.S. dollar',mx_bill:'28-day CETES',us_bill:'U.S. one-month Treasury yield'}).map(([key,label])=>{
+    const feed=ctx.mexicoFx?.series?.[key],day=feed?.rows?.at(-1)?.[0];
+    const health=connectionHealth(['ok','stale'].includes(feed?.status),day,14,feed?.checkedAt || ctx.mexicoFx?.checkedAt);
+    return [label,...status(health),validLink(feed?.url)?a(feed.url,feed.source):'—',safe(day||'—')];
+  });
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
   const filters=[['All',total],['Needs attention',total-(counts.OK||0)],
     ...['OK','Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
@@ -221,6 +226,7 @@ function connections(ctx) {
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
     '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data'],economic)+
+    '<h2>Mexican peso FX pressure</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+
     '<h2>Policy provider checks</h2>'+table(['Connection','Status','Details'],checks)+
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
