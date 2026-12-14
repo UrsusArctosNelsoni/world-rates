@@ -1,3 +1,4 @@
+import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
 import {prependCountryFlag} from './global.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
@@ -149,7 +150,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const country=ctx.names[slug],isUS=slug==='united-states';
   const policy=ctx.rates[country],policyRow=policy?.rows?.at(-1),yieldFeed=ctx.yields[country];
   const hasCurve=points.length>=2,hasYields=points.length>0;
-  const latestRating=(ctx.credit.ratings?.[country] || []).filter(r=>r.grade).sort((a,b)=>(a.date || '').localeCompare(b.date || '')).at(-1);
+  const ratings=latestRatings(ctx.credit.ratings?.[country]);
   const cds=ctx.credit.cds?.[country]?.findLast(r=>finite(r.bps));
   const root=node('article',undefined,'us-profile');
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
@@ -179,7 +180,6 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   }
   if(finite(lower))quote(isUS?'Fed target range':range?'Policy target range':'Policy rate',target,
     (policy?.discontinued?'Historical · ':'')+(policyRow?.[0] || 'Unavailable'));
-  if(!hasCurve && latestRating)quote(latestRating.agency+' rating',latestRating.grade,latestRating.date || 'Undated');
   if(!hasCurve && cds)quote('5-year sovereign CDS',number.format(cds.bps)+' bp',cds.date || 'Undated');
   summary.append(quotes);
   const rateNotes=node('div',undefined,'us-rate-notes');
@@ -205,7 +205,24 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     else if(!day)feeds.append(' (unavailable)');
     else if(Date.now()-Date.parse(day)>limit*dayMs)feeds.append(' (stale)');
   }
-  summary.append(rateNotes,feeds);
+  summary.append(rateNotes);
+  if(ratings.size){
+    const block=node('div',undefined,'us-rating-block');
+    const jump=link('Credit ratings ↓','#section-4');
+    jump.addEventListener('click',()=>{root.querySelector('#section-4').open=true;});
+    block.append(jump);
+    const list=node('dl');
+    for(const agency of agencies){
+      const row=ratings.get(agency);
+      if(!row)continue;
+      const band=gradeBand(agency,row.grade),item=node('div'),value=node('dd',row.grade,band.tone);
+      value.title=band.label+' · '+row.date;
+      value.setAttribute('aria-label',row.grade+', '+band.label);
+      item.append(node('dt',agency),value);list.append(item);
+    }
+    block.append(list);summary.append(block);
+  }
+  summary.append(feeds);
   const curve=node('section',undefined,'us-box us-curve');curve.id='section-1';
   const staging=node('div');staging.innerHTML=sections[1][1];
   const calendar=staging.querySelector('.dt-calendar'),curveHost=staging.querySelector('#country-curves');
@@ -222,7 +239,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     curve.append(node('h2',benchmarkLabel+' benchmark history'),
       node('p','One reported maturity · '+(yieldFeed.frequency || 'historical')+' observations · latest '+latest.date,'us-muted'),chart,tableLink);
   }
-  if(quotes.childElementCount || rateNotes.childElementCount)top.append(summary);
+  if(quotes.childElementCount || rateNotes.childElementCount || ratings.size)top.append(summary);
   if(hasYields)top.append(curve);
   if(top.childElementCount)root.append(top);
   const economicData=readEconomy(slug);
@@ -255,7 +272,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     maturities.lastChild.append(staging.querySelector('#curve-table'));details.append(maturities);
   }
   const drilldowns=[
-    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],[4,'Credit ratings',latestRating],
+    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],[4,'Credit ratings',true],
     [5,'Monetary policy',finite(lower)],[6,'Sovereign CDS',cds],[8,'Illustrative bond prices',hasYields]
   ];
   for(const [i,label,available] of drilldowns){

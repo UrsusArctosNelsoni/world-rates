@@ -1,0 +1,82 @@
+[
+  {
+    "country": "Mexico",
+    "agency": "S&P",
+    "grade": "BBB",
+    "outlook": "negative",
+    "date": "2026-05-12",
+    "action": "Outlook lowered from stable to negative (rating affirmed)",
+    "source": "S&P Global Ratings",
+    "url": "https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3560935"
+  },
+  {
+    "country": "Mexico",
+    "agency": "Moody's",
+    "grade": "Baa3",
+    "outlook": "stable",
+    "date": "2026-05-20",
+    "action": "Rating downgraded from Baa2",
+    "source": "Mexico · Secretaría de Hacienda y Crédito Público",
+    "url": "https://www.gob.mx/shcp/prensa/comunicado-no-41"
+  },
+  {
+    "country": "Mexico",
+    "agency": "Fitch",
+    "grade": "BBB-",
+    "outlook": "stable",
+    "date": "2026-04-10",
+    "action": "Rating affirmed",
+    "source": "Fitch Ratings",
+    "url": "https://www.fitchratings.com/research/sovereigns/fitch-affirms-mexico-at-bbb-outlook-stable-10-04-2026"
+  },
+  {
+    "country": "Mexico",
+    "agency": "DBRS",
+    "grade": "BBB",
+    "outlook": "stable",
+    "date": "2026-04-30",
+    "action": "Rating confirmed",
+    "source": "Morningstar DBRS",
+    "url": "https://dbrs.morningstar.com/research/480141/morningstar-dbrs-confirms-mexico-at-bbb-stable-trend"
+  },
+  {
+    "country": "United States",
+    "agency": "S&P",
+    "grade": "AA+",
+    "outlook": "stable",
+    "date": "2026-06-26",
+    "action": "Rating affirmed",
+    "source": "S&P Global Ratings",
+    "url": "https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3587371"
+  },
+  {
+    "country": "United States",
+    "agency": "Moody's",
+    "grade": "Aa1",
+    "outlook": "stable",
+    "date": "2025-05-16",
+    "action": "Rating downgraded from Aaa",
+    "source": "Moody's Ratings",
+    "url": "https://www.moodys.com/web/en/us/about-us/usrating.html"
+  },
+  {
+    "country": "United States",
+    "agency": "Fitch",
+    "grade": "AA+",
+    "outlook": "stable",
+    "date": "2026-08-13",
+    "action": "Rating affirmed",
+    "source": "Fitch Ratings",
+    "url": "https://www.fitchratings.com/research/sovereigns/fitch-affirms-united-states-of-america-at-aa-outlook-stable-13-08-2026"
+  },
+  {
+    "country": "United States",
+    "agency": "DBRS",
+    "grade": "AAA",
+    "outlook": "stable",
+    "date": "2026-09-18",
+    "action": "Rating confirmed",
+    "source": "Morningstar DBRS",
+    "url": "https://dbrs.morningstar.com/research/489430/morningstar-dbrs-confirms-the-united-states-of-america-at-aaa-stable-trend"
+  }
+]

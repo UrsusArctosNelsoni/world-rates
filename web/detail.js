@@ -1,3 +1,4 @@
+import {ratingHeaders, ratingRows} from './sovereign-ratings.js';
 import {mountPeerEditor} from './peer-editor.js';
 import {bondChangeCell, formatBondChange} from './bond-change.js';
 import {peerFit} from './peer-ranking.js';
@@ -462,7 +463,7 @@ function countryPage(ctx,k){
     [n+' Yield Curve','<p>The yield curve displays government bond yields across residual maturities. Hover over a maturity to compare observations. Use the legend to show or hide a curve.</p><div id="country-curves"></div><label class="dt-calendar">Observation <input id="curve-date" type="date" '+(r?'min="'+rows[0].date+'" max="'+r.date+'" value="'+r.date+'"':'disabled')+'></label><div id="curve-table"></div>'],
     [n+' Yield History',yearEndCurve(ctx,k)],
     [n+' Yield Analysis','<p>Internal spread on key maturities, in basis points. '+help('One basis point is 0.01 percentage point. Negative values indicate a lower yield for the longer maturity.')+'</p>'+table(['Long vs short term','Last spread','Observation'],[[10,2],[5,2],[2,1]].map(([a,b])=>{const p=pairs(ctx,k,a,k,b).at(-1);return [link(spreadURL(k,a,k,b),termShort(a)+' vs '+termShort(b)),p?bp(p[1]):'—',p?p[0]:'—'];}))],
-    [n+' Credit Ratings',table(['Agency','Rating'],[['S&amp;P',esc(grade||'—')]])+link('/credit-rating/'+k+'/',n+' Credit Ratings History')],
+    [n+' Credit Ratings',table(ratingHeaders,ratingRows(ctx.credit.ratings?.[n]))+link('/credit-rating/'+k+'/',n+' Credit Ratings History')],
     [n+' Interest Rates',table(['Interest rates','Value'],[['Central Bank Rate',rate]])+link('/central-bank-rates/','World central bank rates')],
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
     ['10-year sovereign spread peers','<div class="peer-panel"></div>'],

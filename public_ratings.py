@@ -141,6 +141,12 @@ def refresh_public(credit, countries, previous=None, fetch=fetch_snapshot, polan
         if old:
             entries['Poland'] = old
     url = 'https://en.wikipedia.org/wiki/Special:PermanentLink/' + snapshot['revision']
+    # Include dated releases before importing the compilation so a same-day
+    # summary cannot erase the agency's reported action. Later observations win.
+    for release in json.loads(SEED.with_name('sovereign-rating-actions.json').read_text()):
+        country = release.pop('country')
+        if country in countries and release['date'] <= date.today().isoformat():
+            entries.setdefault(country, []).append(release)
     counts = Counter()
     for country, agency, grade, outlook, day in snapshot['records']:
         if country not in countries:

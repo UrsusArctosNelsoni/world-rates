@@ -177,3 +177,9 @@ body[data-workspace="rates"] select:focus-visible {
 .dc-index-history .dc-dates{margin-left:auto;max-width:100%}
 .fx-market .dc-index-history .dc-menu{z-index:2}
 @media(max-width:650px){.dc-index-history .dc-dates{margin-left:0}.dc-index-history .dc-controls{row-gap:6px}}
+
+.us-rating-block{margin:8px 0 12px;padding-top:10px;border-top:1px solid var(--line)}
+.us-rating-block>a{font-size:12px}
+.us-rating-block dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:8px;margin:7px 0 0}
+.us-rating-block dt{color:var(--muted);font-size:12px}
+.us-rating-block dd{margin:2px 0 0;font-size:clamp(15px,1.4vw,21px);font-weight:700}

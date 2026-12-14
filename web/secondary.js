@@ -1,8 +1,5 @@
 import {bondChangeCell} from './bond-change.js';
-const agencies = ['S&P', "Moody's", 'Fitch', 'DBRS'];
-const standard = 'AAA AA+ AA AA- A+ A A- BBB+ BBB BBB- BB+ BB BB- B+ B B- CCC+ CCC CCC- CC C D'.split(' ');
-const moodys = 'Aaa Aa1 Aa2 Aa3 A1 A2 A3 Baa1 Baa2 Baa3 Ba1 Ba2 Ba3 B1 B2 B3 Caa1 Caa2 Caa3 Ca C'.split(' ');
-const dbrs = standard.map(g => g.replace('+',' (high)').replace('-',' (low)'));
+import {agencies, ratingScale, latestRatings, ratingHeaders, ratingRows, ratingCell, actionCell} from './sovereign-ratings.js';
 const MS_DAY=86400000;
 
 function safe(value) {
@@ -56,10 +53,10 @@ function pointChart(points,unit,options={}) {
 }
 
 function ratingPage(ctx,k,name) {
-  const entries=ctx.credit.ratings[name]||[], latest=agency=>entries.filter(row=>row.agency===agency).at(-1);
-  let agency=agencies.find(a=>latest(a))||agencies[0];
+  const entries=ctx.credit.ratings[name]||[], latest=latestRatings(entries);
+  let agency=agencies.find(a=>latest.has(a))||agencies[0];
   heading(ctx,name+' Credit Rating',hero(k,name,'Credit ratings · summary')+
-    table(['Rating Agency','Rating','Outlook','Last Update','Action'],agencies.map(s=>{const r=latest(s);return [safe(s),safe(r?.grade||'—'),safe(r?.outlook||'—'),safe(r?.date||'—'),safe(r?.action||'—')];}))+
+    table(ratingHeaders,ratingRows(entries))+
     (entries.length?'':note('No dated rating observation is available for this country.'))+
     help('What is a credit rating?','A sovereign credit rating is an agency’s opinion of the government’s credit risk. An outlook indicates the possible direction of a future rating change.')+
     '<h2>'+safe(name)+': Long-term Rating Scales Comparison</h2>'+
@@ -69,11 +66,11 @@ function ratingPage(ctx,k,name) {
     '<h2>'+safe(name)+' Credit Ratings historical data</h2><div class="sec-tabs" id="rating-agencies"></div><div id="grade-chart"></div><div id="grade-rows"></div>'+
     panels([marketLinks(k,name),['/world-credit-ratings/','World Credit Ratings']]));
   function show() {
-    const scale=agency==="Moody's"?moodys:agency==='DBRS'?dbrs:standard;
+    const scale=ratingScale(agency);
     const selected=entries.filter(r=>r.agency===agency);
     const points=selected.map(r=>[r.date,scale.length-scale.indexOf(r.grade),r.grade]).filter(p=>p[1]<=scale.length);
     ctx.app.querySelector('#grade-chart').innerHTML=pointChart(points,'',{step:true,title:agency+' ratings',axisLabel:v=>scale[scale.length-Math.round(v)]||''});
-    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action','Source'],selected.slice().reverse().map(r=>[safe(r.date),safe(r.grade),safe(r.outlook||'—'),safe(r.action||'—'),validLink(r.url)?a(r.url,r.source):safe(r.source)]));
+    ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action','Source'],selected.slice().reverse().map(r=>[safe(r.date),ratingCell(r),safe(r.outlook||'—'),actionCell(r.action),validLink(r.url)?a(r.url,r.source):safe(r.source)]));
     for(const b of ctx.app.querySelectorAll('#rating-agencies button'))b.setAttribute('aria-pressed',String(b.textContent===agency));
   }
   for(const label of agencies){const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>{agency=label;show();};ctx.app.querySelector('#rating-agencies').append(btn);}show();

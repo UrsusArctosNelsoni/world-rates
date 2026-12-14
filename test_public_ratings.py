@@ -49,6 +49,19 @@ class PublicRatingTests(unittest.TestCase):
         self.assertEqual(cached['ratings'], credit['ratings'])
         self.assertEqual(cached['publicRatingSnapshot']['retrieved'], self.snapshot['retrieved'])
 
+    def test_reported_action_is_dated_and_newer_rows_supersede_it(self):
+        snapshot = dict(self.snapshot, records=[
+            ['Mexico', "Moody's", 'Baa3', 'stable', '2026-05-20'],
+            ['Mexico', 'Fitch', 'BBB-', 'stable', '2026-06-01']])
+        result = build_credit({})
+        refresh_public(result, {'Mexico'}, fetch=lambda _: snapshot, poland=lambda _: None)
+        rows = result['ratings']['Mexico']
+        moodys = [r for r in rows if r['agency'] == "Moody's"]
+        self.assertEqual(len(moodys), 1)
+        self.assertEqual(moodys[0]['action'], 'Rating downgraded from Baa2')
+        fitch = [r for r in rows if r['agency'] == 'Fitch']
+        self.assertEqual([r['action'] for r in fitch], ['Rating affirmed', ''])
+
     def test_configured_export_keeps_precedence(self):
         configured = build_credit({})
         configured['status']['ratings'] = 'available'
