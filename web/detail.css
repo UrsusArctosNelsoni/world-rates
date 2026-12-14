@@ -12,3 +12,27 @@
 body[data-workspace="rates"] #app .peer-panel .peer-higher{color:#ff8893}
 body[data-workspace="rates"] #app .peer-panel .peer-lower{color:#59d8ac}
 body[data-workspace="rates"] #app .peer-panel table{font-family:inherit}
+
+.peer-toolbar,.peer-editor footer{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.peer-toolbar{justify-content:space-between}
+.peer-toolbar button,.peer-editor button,.peer-editor input{font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--line,#aab5bf);border-radius:5px;padding:.4em .7em}
+.peer-toolbar button,.peer-editor button{cursor:pointer}
+.peer-editor{box-sizing:border-box;width:min(42rem,calc(100% - 1.5rem));max-height:90vh;max-height:90dvh;overflow:auto;padding:1rem;border:1px solid var(--line,#aab5bf);border-radius:10px;background:var(--card,#fff);color:var(--fg,#172231);font:inherit}
+.peer-editor::backdrop{background:rgba(0,0,0,.65)}
+.peer-editor header p,.peer-editor section p,.peer-editor small,.peer-count{color:var(--muted,#506070);font-size:.9em}
+.peer-editor h2,.peer-editor h3,.peer-editor p{margin:0 0 .5rem}
+.peer-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:1rem}
+.peer-columns label,.peer-editor h3{display:block;font-size:1em;font-weight:bold}
+.peer-columns input{box-sizing:border-box;width:100%;margin:.35rem 0}
+.peer-options,.peer-order{list-style:none;margin:0;padding:0;overflow:auto;max-height:min(45vh,23rem)}
+.peer-options button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line,#d4dce1);border-radius:0}
+.peer-options small{display:block}
+.peer-editor button:disabled{opacity:.45;cursor:default}
+.peer-order li{display:flex;align-items:center;gap:.2rem;padding:.25rem 0;border-bottom:1px solid var(--line,#d4dce1);cursor:grab}
+.peer-order li span{flex:1}
+.peer-order button{min-width:1.8rem;padding:.2rem}
+.peer-order .peer-drop{outline:2px dashed var(--accent,#236185);outline-offset:-2px}
+.peer-editor footer{margin-top:.9rem;border-top:1px solid var(--line,#d4dce1);padding-top:.75rem}
+.peer-editor [data-reset]{margin-right:auto}
+.peer-editor [data-save]{background:var(--accent,#205775);color:var(--bg,#fff);font-weight:bold}
+@media(max-width:560px){.peer-columns{grid-template-columns:1fr;gap:.6rem}.peer-options{max-height:17vh}.peer-order{max-height:28vh}}

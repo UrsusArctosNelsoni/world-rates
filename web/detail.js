@@ -1,3 +1,4 @@
+import {mountPeerEditor} from './peer-editor.js';
 import {bondChangeCell, formatBondChange} from './bond-change.js';
 import {peerFit} from './peer-ranking.js';
 const DAY = 86400000;
@@ -307,42 +308,54 @@ function signedPeerValue(value, url){
   return url ? '<a class="peer-value peer-'+direction+'" href="'+esc(url)+'" aria-label="'+esc('Spread history, '+label)+'">'+label+' <span aria-hidden="true">●</span></a>'
     : '<span class="peer-value peer-'+direction+'">'+label+'</span>';
 }
-function peerPanel(ctx,k){
+function mountPeerPanel(ctx,k){
+  const panel = ctx.app.querySelector('.peer-panel');
   const name=ctx.names[k], home=ctx.peerMarkets?.[k] || {}, grade=rating(ctx,k);
   const last=ctx.rows(k).findLast(r=>valid(value(r,10)));
   const selector=marketSelector(ctx,k);
-  if(!last)return '<p>No 10-year government yield is available for '+esc(name)+'.</p>'+selector;
-  const intro='<p><strong>'+esc(name)+' 10Y · '+show(value(last,10))+'</strong> on '+esc(last.date)+'.</p>';
+  const intro=last?'<p><strong>'+esc(name)+' 10Y · '+show(value(last,10))+'</strong> on '+esc(last.date)+'.</p>':'<p>No 10-year government yield is available for '+esc(name)+'.</p>';
   const peers=[],allMarkets=[];
   for(const [other,label] of Object.entries(ctx.names)){
-    if(other===k || !ctx.rows(other).length)continue;
+    if(!last || other===k || !ctx.rows(other).length)continue;
     const fit=peerFit(home,ctx.peerMarkets?.[other] || {},grade,rating(ctx,other));
     const series=pairs(ctx,k,10,other,10), latest=series.at(-1);
     if(!latest)continue;
     const monthly=[k,other].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly');
-    allMarkets.push({other,label,latest,monthly});
+    const market = {other,label,fit,series,latest,monthly};
+    allMarkets.push(market);
     if(!fit.score || utc(iso(Date.now()))-utc(latest[0])>(monthly?62:7)*DAY)continue;
-    peers.push({other,label,fit,series,latest,monthly});
+    peers.push(market);
   }
   peers.sort((a,b)=>b.fit.score-a.fit.score || a.label.localeCompare(b.label));
-  const selected=peers.slice(0,10);
+  const matched = new Map(allMarkets.map(market => [market.other, market]));
   const method='<details class="peer-method"><summary>How peers and spreads are calculated</summary><p>Among markets with recent matched 10Y observations, GDP size contributes up to 4 points (one point less each time the size ratio doubles). The latest common annual GDP comes from the past three completed years. S&amp;P grade proximity contributes up to 3 points (half a point less per notch). World Bank income group adds 3 points for a match or 1 for adjacent groups. A shared World Bank region and a shared currency each add 2. Missing inputs earn no points. Ties are alphabetical.</p><p>Daily yields use a common trading date. Comparisons involving a monthly yield use the same calendar month, averaging daily yields in completed months with at least ten readings and coverage near both ends. Daily matches must be within seven days and monthly matches within 62 days. Changes use each row’s matched period as the starting point for the lookback. Daily lookbacks allow up to seven days before the target date. A dash means the required history is missing.</p></details>';
   const guide='<p>Spread = '+esc(name)+' 10Y yield minus the peer’s 10Y yield. Red means higher or widening. Green means lower or narrowing. Select a spread for its history.</p>';
-  const rows=selected.map(({other,label,fit,series,latest,monthly})=>[
-    link(countryURL(other),label)+'<small>'+esc(fit.reasons.slice(0,2).join(' · '))+'</small>',
-    signedPeerValue(latest[1],spreadURL(k,10,other,10)),
-    ...[1,6,12].map(m=>signedPeerValue(spreadChange(series,m,monthly))),
-    esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>',
-    link(compareURL(k,other),'Compare')
-  ]);
-  const body=rows.length?guide+table(['Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'';
-  const coverage=rows.length<10?'<p>'+rows.length+' of 10 peers available with a recent matched spread and comparable country data.</p>':'';
   const all=allMarkets.sort((a,b)=>a.label.localeCompare(b.label)).map(({other,label,latest,monthly})=>[
     link(countryURL(other),label),signedPeerValue(latest[1],spreadURL(k,10,other,10)),
     esc(latest[0])+' · '+(monthly?'monthly':'daily'),link(compareURL(k,other),'Compare')
   ]);
   const directory=all.length?'<details class="peer-method"><summary>All markets with matched spreads ('+all.length+')</summary>'+table(['Market','Latest matched spread','Observation','Comparison'],all)+'</details>':'';
-  return '<div class="peer-panel">'+intro+body+coverage+method+directory+selector+'</div>';
+  panel.dataset.countryName = name;
+  panel.innerHTML = '<div class="peer-toolbar">'+intro+'<button type="button" data-edit-peers>Modify peers</button></div><div data-peer-table></div><small data-peer-notice role="status"></small>'+method+directory+selector;
+  const markets = Object.entries(ctx.names).filter(([key])=>key!==k)
+    .map(([key,label])=>({key,label,matched:matched.has(key)})).sort((a,b)=>a.label.localeCompare(b.label));
+  mountPeerEditor(panel, {country:k, markets, recommended:peers.slice(0,10).map(p=>p.other),
+    render(host,keys,custom) {
+      const rows=keys.map(other=>{
+        const market=matched.get(other), label=ctx.names[other];
+        const details=market?.fit.reasons.slice(0,2).join(' · ') || '';
+        const latest=market?.latest, monthly=market?.monthly;
+        return [link(countryURL(other),label)+(details?'<small>'+esc(details)+'</small>':''),
+          signedPeerValue(latest?.[1],spreadURL(k,10,other,10)),
+          ...[1,6,12].map(m=>signedPeerValue(market?spreadChange(market.series,m,monthly):undefined)),
+          latest?esc(monthly?latest[0].slice(0,7):latest[0])+'<small>'+(monthly?'monthly':'daily')+'</small>':'No matched yield',
+          link(compareURL(k,other),'Compare')];
+      });
+      host.innerHTML=(rows.length?guide+table(['Peer market','Current spread','Change 1M','Change 6M','Change 12M','Matched period','Comparison'],rows):'')+
+        (custom && !rows.length?'<p>No peers selected.</p>':!custom && rows.length<10?'<p>'+rows.length+' of 10 recommended peers have recent matched spreads and comparable country data.</p>':'');
+      sortTables(host);
+    }
+  });
 }
 function countryPage(ctx,k){
   const n=ctx.names[k],rows=ctx.rows(k),r=ctx.countrySnapshot?rows.findLast(row=>curvePoints(row).length):rows.at(-1);
@@ -356,7 +369,7 @@ function countryPage(ctx,k){
     [n+' Credit Ratings',table(['Agency','Rating'],[['S&amp;P',esc(grade||'—')]])+link('/credit-rating/'+k+'/',n+' Credit Ratings History')],
     [n+' Interest Rates',table(['Interest rates','Value'],[['Central Bank Rate',rate]])+link('/central-bank-rates/','World central bank rates')],
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
-    ['10-year sovereign spread peers',peerPanel(ctx,k)],
+    ['10-year sovereign spread peers','<div class="peer-panel"></div>'],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   if(ctx.countrySnapshot){
     const points=curvePoints(curveSnapshot(rows,r?.date,ctx.yields[n]?.frequency)),benchmark=points.length===1?points[0][0]:null;
@@ -364,8 +377,9 @@ function countryPage(ctx,k){
       benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
     const history=ctx.app.querySelector('#profile-benchmark');
     if(history)setupHistory(history,termName(benchmark)+' government yield',seriesFor(rows,benchmark),'%');
-    bindDetailControls(ctx);
   }else page(ctx,title,hero,sections,info);
+  mountPeerPanel(ctx,k);
+  bindDetailControls(ctx);
   const pageMarker=ctx.app.firstElementChild;
   import('./fitted-curves.js').then(({mountFittedCurve})=>{
     if(pageMarker===ctx.app.firstElementChild)mountFittedCurve(ctx,n,curvePoints(r).length>=2);

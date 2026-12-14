@@ -81,10 +81,11 @@ async function main() {
   const countryScope=terminal && (section==='country-detail' || (subject && [
     'country','credit-rating','cds-historical-data','bond-forecast','bond-historical-data','country-comparison','spread'
   ].includes(section)));
+  const includeEconomicCountries = countryScope || section === 'country' || section === 'country-comparison';
   const [yields, rates, geography, credit, inventory, economy, mexicoFx, fxIndex, peerMarkets] = await Promise.all([
     readData('yields',{}), readData('policy',{}), readData('map',[]),
     readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[]),
-    (countryScope || path==='/connections/') ? readData('economy/index',{feeds:{},countries:{}}) : null,
+    (includeEconomicCountries || path==='/connections/') ? readData('economy/index',{feeds:{},countries:{}}) : null,
     section==='connections' ? readData('mexico-fx',null) : null,
     section==='connections' || (countryScope && section==='country') ? readData('fx/index',null) : null,
     section==='country' ? readData('peer-markets',{}) : {}
@@ -98,7 +99,7 @@ async function main() {
       names[key] = label;
     }
   }
-  if(countryScope){
+  if(includeEconomicCountries){
     for(const [key,entry] of Object.entries(economy?.countries || {}))names[key] ??= entry.name;
   }
   function normalize(records) {
