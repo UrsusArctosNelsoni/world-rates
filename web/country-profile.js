@@ -229,21 +229,19 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(top.childElementCount)root.append(top);
   const economicData=readEconomy(slug);
   // Both sections share the same country observations on the initial load.
-  if(slug==='mexico'){
-    const fx=node('section',undefined,'us-box fx-pressure');
-    fx.id='fx-pressure';fx.setAttribute('aria-labelledby','fx-pressure-title');
-    const title=node('h2','FX pressure · Mexican peso');title.id='fx-pressure-title';
-    const body=node('div','Loading currency observations…');
-    fx.append(title,body);root.append(fx);jumps.prepend(link('FX pressure','#fx-pressure'));
-    import('./mexico-fx.js').then(({mountFx})=>mountFx(body,ctx,economicData,()=>readEconomy(slug)))
-      .catch(()=>{body.textContent='Currency section unavailable. Reload to try again.';});
-  }
+  const fx=node('section',undefined,'us-box fx-pressure');
+  fx.id='fx-pressure';fx.setAttribute('aria-labelledby','fx-pressure-title');
+  const title=node('h2','FX pressure · '+(slug==='mexico'?'Mexican peso':country));title.id='fx-pressure-title';
+  const body=node('div','Loading currency observations…');
+  fx.append(title,body);root.append(fx);jumps.prepend(link('FX pressure','#fx-pressure'));
+  import('./country-fx.js').then(({mountFx})=>mountFx(body,ctx,slug,economicData,readEconomy))
+    .catch(()=>{body.textContent='Currency section unavailable. Reload to try again.';});
   const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
   macro.id='us-economy';
   mh.append(node('h2','Economic environment'),link('All indicators ↗',econURL(ctx,slug)));
   const metricsHost=node('div',undefined,'us-metrics');macro.append(mh,metricsHost);root.append(macro);
   if(!hasYields){
-    if(top.parentNode)root.insertBefore(macro,top);
+    root.insertBefore(macro,top.parentNode?top:fx);
     macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'Government yield observations are unavailable for '+country+'.','us-muted'));
   }
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);

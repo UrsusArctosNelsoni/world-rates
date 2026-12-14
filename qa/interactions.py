@@ -164,6 +164,10 @@ def main():
                 if slug == 'bahamas':
                     assert page.locator('.us-curve').count() == 0
                     assert page.locator('.us-header + .us-macro').is_visible()
+                monitor = page.locator('#fx-pressure')
+                monitor.locator('.fx-dial').wait_for()
+                assert monitor.locator('.fx-dial').count() == 1
+                assert monitor.locator('.fx-horizon h4').all_text_contents() == ['Short term · 1–4 weeks', 'Medium term · 3–6 months']
                 assert page.locator('#market').input_value() == slug
                 assert '/economic-environment/'+slug+'/' in unquote(page.get_by_role('link', name='All indicators').get_attribute('href'))
                 return heading.inner_text()

@@ -216,6 +216,15 @@ function connections(ctx) {
     const health=connectionHealth(['ok','stale'].includes(feed?.status),day,14,feed?.checkedAt || ctx.mexicoFx?.checkedAt);
     return [label,...status(health),validLink(feed?.url)?a(feed.url,feed.source):'—',safe(day||'—')];
   });
+  const fxCurrencies=entries(ctx.fxIndex?.currencies||{}).filter(([code])=>!['USD','MXN'].includes(code)).map(([code,feed])=>{
+    let health;
+    if(feed.status==='setup-needed')health=['Setup needed','No published series is connected for this currency.'];
+    else if(feed.status==='down')health=['Down',feed.latestDate?'Refresh failed. Dated observations retained.':'Refresh failed. No validated observations.'];
+    else if(feed.status==='stale')health=['Stale','Latest available exchange-rate observations are outside the freshness window.'];
+    else health=connectionHealth(feed.status==='ok',feed.latestDate,feed.freshnessDays || 14,feed.checkedAt || ctx.fxIndex.checkedAt);
+    return [safe(code),...status(health),validLink(feed.url)?a(feed.url,feed.source):safe(feed.source||'—'),safe(feed.latestDate||'—'),safe(feed.frequency||'—')];
+  });
+  if(!fxCurrencies.length)fxCurrencies.push(['FX currency directory',...status(['Down','The currency snapshot could not be loaded.']),'—','—','—']);
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
   const filters=[['All',total],['Needs attention',total-(counts.OK||0)],
     ...['OK','Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
@@ -226,7 +235,8 @@ function connections(ctx) {
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
     '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data'],economic)+
-    '<h2>Mexican peso FX pressure</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
+    '<h2>FX benchmarks and Mexico market feeds</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
+    '<h2>Currency exchange rates</h2>'+table(['Currency','Status','Details','Provider','Latest observation','Frequency'],fxCurrencies)+
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+
     '<h2>Policy provider checks</h2>'+table(['Connection','Status','Details'],checks)+
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
