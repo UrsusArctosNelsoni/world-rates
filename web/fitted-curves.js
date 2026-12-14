@@ -94,12 +94,7 @@ export async function mountFittedCurve(ctx, country, nationalCurve) {
       if(!r.ok)throw new Error('Unavailable');return r.json();
     }).catch(e=>{catalogue=undefined;throw e;});
     const data=await catalogue,current=data.markets[country];
-    if(!root.isConnected)return;
-    if(!current){
-      const quotes=root.querySelector('.tradingview-widget-container')?.closest('details');
-      if(quotes && !nationalCurve)quotes.open=true;
-      return;
-    }
+    if(!root.isConnected || !current)return;
     const label=current.currency==='local'?'local currency':current.currency;
     const host=element('section',undefined,'us-box us-curve');
     const top=root.querySelector('.us-top');
