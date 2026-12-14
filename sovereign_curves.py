@@ -16,7 +16,10 @@ BANXICO = 'https://www.banxico.org.mx/SieInternet/consultarDirectorioInternetAct
 MX_TABLE = BANXICO + '?accion=consultarCuadro&idCuadro=CF300&locale=en'
 SNB = 'https://data.snb.ch/api/cube/rendeiduebd/data/csv/en'
 SG_TABLE = 'https://eservices.mas.gov.sg/Statistics/fdanet/BenchmarkPricesAndYields.aspx'
+ITALY = 'https://a2a.bancaditalia.it/infostat/dataservices/export/EN/CSV/ALL/CUBE/BANKITALIA/DIFF/BMK0100'
 SOURCES = {
+    'Italy': ('Banca d’Italia · BDS BMK0100', ITALY,
+              'Monthly gross yields to maturity of benchmark fixed-rate Italian Treasury bonds (BTPs) in euros.'),
     'Singapore': ('Monetary Authority of Singapore · SGS benchmark issues', SG_TABLE,
                   'Closing dealer bid yields on Singapore government benchmark bills and nominal bonds in SGD.'),
     'Spain': ('Banco de España · daily interest rates, table 1.3',
@@ -164,6 +167,24 @@ def spain(today):
                     if re.fullmatch(r'-?\d+(?:\.\d+)?', row[i])}
 
 
+def italy(today):
+    with zipfile.ZipFile(io.BytesIO(get(ITALY))) as book:
+        def table(name):
+            return csv.DictReader(io.StringIO(book.read(name).decode('utf-8-sig')), delimiter=';')
+        terms = {}
+        for row in table('BMK0100_LEGEND.csv'):
+            label = row.get('Description') or ''
+            match = re.fullmatch(r'Gross yield of benchmark (\d+)-year BTP', label)
+            if match:
+                terms[row['Code']] = int(match[1])
+        if 10 not in terms.values():
+            raise ValueError('Italian BTP benchmark series missing')
+        for row in table('BMK0100_DATA.csv'):
+            if re.fullmatch(r'\d{4}/\d{2}/\d{2}', row['DATA_OSS'] or ''):
+                yield datetime.strptime(row['DATA_OSS'], '%Y/%m/%d').date(), {
+                    term: float(row[code]) for code, term in terms.items() if row[code]}
+
+
 class MASDownloadForm(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -212,4 +233,4 @@ def singapore(today):
                                               if re.fullmatch(r'-?\d+(?:\.\d+)?', row[i])}
 
 
-LOADERS = {'Mexico': mexico, 'Switzerland': swiss, 'Spain': spain, 'Singapore': singapore}
+LOADERS = {'Mexico': mexico, 'Switzerland': swiss, 'Spain': spain, 'Singapore': singapore, 'Italy': italy}

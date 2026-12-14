@@ -74,9 +74,11 @@ def refresh_market(market, previous, seed=None):
     labels = {t: 'BONO · ' + label.replace(' to ', '–') + ' years' for label,t in sovereign_curves.BONDS.items()} if market == 'Mexico' else {}
     if labels:
         labels[12] = 'BONO MS · 12 years'
+    monthly = market == 'Italy'
     result = dict(source=source, url=url, methodology=method, rows=rows, available=True, tenorLabels=labels,
-                frequency='daily', periodConvention='observation date',
-                freshnessDays=40 if market == 'Switzerland' else 7,
+                frequency='monthly' if monthly else 'daily',
+                periodConvention='calendar month, stored at month end' if monthly else 'observation date',
+                freshnessDays=62 if monthly else 40 if market == 'Switzerland' else 7,
                 fetched=datetime.now(timezone.utc).isoformat(),
                 tenors=sorted({float(t) for row in rows for t in row['yields']}))
 

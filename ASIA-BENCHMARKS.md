@@ -10,6 +10,8 @@ Mexico uses Banco de México SIE CF300. CETES have quoted yields. For nominal BO
 
 Singapore uses the MAS daily export for benchmark government bills and bonds, including the 50-year issue. Switzerland uses fitted CHF Confederation spot yields from the SNB. These Swiss daily values are released in monthly batches. [MAS benchmark issues](https://eservices.mas.gov.sg/Statistics/fdanet/BenchmarkPricesAndYields.aspx) · [SNB Confederation spot rates](https://data.snb.ch/en/topics/ziredev/cube/rendeiduebd)
 
+Italy uses the Banca d’Italia BDS monthly benchmark BTP series at 3, 5, 10 and 30 years. [Banca d’Italia statistical database](https://www.bancaditalia.it/statistiche/basi-dati/bds/index.html)
+
 Spain uses daily secondary-market yields from table 1.3. The separately dated monthly bill and bond tables extend the available maturities through 30 years. [Banco de España daily interest rates](https://www.bde.es/webbe/es/estadisticas/otras-clasificaciones/publicaciones/tipos-interes/tipos-interes.html) · [Statistical Bulletin tables 22.6 and 22.7](https://www.bde.es/webbe/es/estadisticas/otras-clasificaciones/publicaciones/boletin-estadistico/capitulo-22.html)
 
 ## OECD monthly observations
