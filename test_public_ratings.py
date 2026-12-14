@@ -1,5 +1,7 @@
+import json
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 from credit_sources import build_credit
 from public_ratings import AGENCIES, HEADINGS, parse_snapshot, refresh_public
@@ -44,7 +46,10 @@ class PublicRatingTests(unittest.TestCase):
             raise OSError('offline')
 
         cached = build_credit({})
-        refresh_public(cached, self.countries, previous=credit, fetch=offline, poland=lambda _: None)
+        with patch('public_ratings.SEED') as seed:
+            seed.read_text.return_value = json.dumps(dict(self.snapshot, retrieved='2026-12-01'))
+            seed.with_name.return_value.read_text.return_value = '[]'
+            refresh_public(cached, self.countries, previous=credit, fetch=offline, poland=lambda _: None)
         self.assertEqual(cached['status']['ratings'], 'unavailable')
         self.assertEqual(cached['ratings'], credit['ratings'])
         self.assertEqual(cached['publicRatingSnapshot']['retrieved'], self.snapshot['retrieved'])

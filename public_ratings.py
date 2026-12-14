@@ -130,7 +130,10 @@ def refresh_public(credit, countries, previous=None, fetch=fetch_snapshot, polan
         snapshot = fetch(countries)
     except (OSError, HTTPException, ValueError) as error:
         print(f'Public rating table refresh failed: {error}')
-        snapshot = (previous or {}).get('publicRatingSnapshot') or json.loads(SEED.read_text())
+        saved = (previous or {}).get('publicRatingSnapshot')
+        bundled = json.loads(SEED.read_text())
+        snapshot = max((s for s in (saved, bundled) if s),
+                       key=lambda s: (s['retrieved'], len(s['records'])))
         cached = True
     credit['publicRatingSnapshot'] = snapshot
     entries = credit['ratings']

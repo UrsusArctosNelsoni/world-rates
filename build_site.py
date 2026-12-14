@@ -35,6 +35,7 @@ if __name__ == '__main__':
     previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
     credit = build_credit()
     countries = set(json.loads((dist/'inventory.json').read_text())) | set(MARKETS) | set(rates)
+    countries.update(name for _, name in json.loads((ROOT/'data/economies.json').read_text()).values())
     refresh_public(credit, countries, previous_credit)
     credit['policyChecks'] = policy_checks
     credit['checkedAt'] = datetime.now(timezone.utc).isoformat()
