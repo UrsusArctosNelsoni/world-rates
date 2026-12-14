@@ -101,7 +101,8 @@ function chartMenu(container,getRows){
 function drawChart(plot,series,mode,unit){
   plot.replaceChildren();const values=series.flatMap(s=>s.points.map(p=>p[1])),xs=[...new Set(series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);
   if(!xs.length){plot.textContent='No observations in the selected range.';return;}
-  const W=860,H=320,L=mode==='time'?18:40,R=mode==='time'?55:15,T=16,B=42;
+  const compact=mode==='curve' && plot.closest('.us-curve');
+  const W=compact?Math.max(280,plot.clientWidth):860,H=compact?Math.min(260,Math.max(185,W*.34)):320,L=mode==='time'?18:40,R=mode==='time'?55:15,T=16,B=42;
   const extent=values.reduce(([l,h],v)=>[Math.min(l,v),Math.max(h,v)],[Infinity,-Infinity]);
   const raw=(extent[1]-extent[0]||Math.max(Math.abs(extent[0])*.04,0.1))/5;
   const base=Math.pow(10,Math.floor(Math.log10(raw)));
@@ -227,11 +228,14 @@ function compareTable(ctx,k,b){
   const terms=[...new Set([...tenors(aRows),...tenors(bRows)])].sort((x,y)=>x-y);
   return '<p class="detail-source">'+esc(pairNote(ctx,k,b))+'</p>'+table(['Residual maturity',ctx.names[k],ctx.names[b],'Current spread'],terms.map(t=>{const p=pairs(ctx,k,t,b,t).at(-1);return [esc(termName(t)),valid(value(a,t))?link(yieldURL(k,t),show(value(a,t))):'—',valid(value(other,t))?link(yieldURL(b,t),show(value(other,t))):'—',p?link(spreadURL(k,t,b,t),bp(p[1]))+'<small>'+p[0]+'</small>':'—'];}));
 }
+function bindDetailControls(ctx){
+  for(const select of ctx.app.querySelectorAll('[data-navigate]'))select.onchange=()=>{if(select.value)location.href=select.value;};
+  sortTables(ctx.app);
+}
 function page(ctx,title,hero,sections,tail){
   document.title=title+' | World Government Bonds';
   ctx.app.innerHTML='<div class="detail-page"><h1>'+esc(title)+'</h1>'+hero+sectionsHTML(sections)+(tail||'')+'</div>';
-  for(const select of ctx.app.querySelectorAll('[data-navigate]'))select.onchange=()=>{if(select.value)location.href=select.value;};
-  sortTables(ctx.app);if(location.hash)requestAnimationFrame(()=>{const el=document.getElementById(location.hash.slice(1));if(el)el.scrollIntoView();});
+  bindDetailControls(ctx);if(location.hash)requestAnimationFrame(()=>{const el=document.getElementById(location.hash.slice(1));if(el)el.scrollIntoView();});
 }
 function countryPage(ctx,k){
   const n=ctx.names[k],rows=ctx.rows(k),r=rows.at(-1),termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
@@ -246,7 +250,10 @@ function countryPage(ctx,k){
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
     [n+' 10 Year Bond Yield Spread',marketSelector(ctx,k)+table(['Country','10Y yield spread','Comparison'],Object.keys(ctx.names).filter(b=>b!==k).map(b=>{const p=pairs(ctx,k,10,b,10).at(-1);return [link(countryURL(b),ctx.names[b]),p?link(spreadURL(k,10,b,10),bp(p[1]))+'<small>'+p[0]+' · '+([k,b].some(id=>ctx.yields[ctx.names[id]]?.frequency==='monthly')?'monthly':'daily')+'</small>':'—',link(compareURL(k,b),'Compare curves')];}))],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
-  page(ctx,title,hero,sections,info);
+  if(ctx.countrySnapshot){
+    ctx.countrySnapshot(ctx,{sections,info,latest:r,yield10:s10,yield2:s2});
+    bindDetailControls(ctx);
+  }else page(ctx,title,hero,sections,info);
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');
   const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=d?atLag(rows,day,d):current;return {name,date:old?.date,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(curvePoints(current).length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+latestCountryTable(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
 }

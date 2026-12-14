@@ -83,3 +83,47 @@ body[data-workspace="rates"] select:focus-visible {
 
 #app .econ-dashboards button.quadrant-title{display:block;max-width:100%;background:transparent;border:0;border-radius:2px;padding:2px 4px;font:600 10px/15px Consolas,"Liberation Mono",monospace;white-space:nowrap;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 #app .quadrant-title:focus-visible{outline:1px solid currentColor;outline-offset:-1px}
+
+.us-profile{display:grid;gap:12px;font-variant-numeric:tabular-nums}
+.us-header,.us-profile .us-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#app .us-header h1{margin:0;font-size:clamp(22px,2.1vw,30px)}
+.us-header h1 .flag{vertical-align:middle;margin:0 10px 3px 0}
+.us-jumps{display:flex;gap:14px;flex-wrap:wrap}
+.us-jumps a,.us-profile .us-head a,.us-curve>a,.us-metric a span{font-size:12px}
+.us-box{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:14px 16px}
+.us-profile [id]{scroll-margin-top:54px}
+#app .us-box h2{font-size:13px;line-height:1.4;margin:0 0 12px}
+.us-top{display:grid;grid-template-columns:minmax(290px,.85fr) minmax(0,1.45fr);gap:12px}
+.us-rates{display:flex;flex-direction:column}
+.us-quotes{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.us-quotes>div{min-width:0;padding:11px 4px 10px 0;border-bottom:1px solid var(--line)}
+#app .us-profile h3{margin:0;color:#b5c1cd;font-size:12px;font-weight:500}
+.us-quotes strong,.us-metric strong{display:block;margin:4px 0 2px;color:#f1f4f8;font-size:clamp(19px,2vw,28px);line-height:1.1}
+.us-quotes>div:first-child strong{color:#ffbf68}
+.us-muted,.us-muted a,.us-rate-notes,.us-signal{color:var(--muted);font-size:12px}
+.us-rate-notes{flex:1;padding:6px 0}.us-rate-notes p,.us-signal{margin:5px 0}
+.us-signal b{font-weight:600}.us-signal.neutral b{color:#c3d4e5}
+.us-profile .favorable,.us-signal.favorable b{color:#53d9b0}.us-profile .adverse,.us-signal.adverse b{color:#ff9ca5}
+.us-signal.review b{color:#ffad8a}.us-signal.review{border-left:2px solid #ca7251;padding-left:9px}
+.us-signal.favorable,.us-signal.adverse{color:var(--muted)}
+.us-profile .us-head{margin-bottom:8px}.us-profile .us-head h2{margin:0!important}
+.us-curve .dt-calendar{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin:0}
+.us-curve .detail-chart{margin:0 0 5px}
+.us-curve .dc-heading{display:none}
+.us-curve .dc-subtitle{text-align:left;margin-right:38px;font-style:normal}
+.us-curve .dc-legend{margin:4px 0}
+.us-curve .dc-plot svg{max-height:260px}
+.us-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.us-metric{padding:8px 14px;min-width:0;border-left:1px solid var(--line)}
+.us-metric:first-child{padding-left:0;border-left:0}
+.us-metric strong small{color:var(--muted);font-size:12px;font-weight:normal}
+.us-metric svg{display:block;width:100%;height:48px;color:#83bddb}
+.us-metric a span{display:block;text-align:right;color:var(--muted);font-size:10px}
+.us-metric>.us-muted{display:block;margin-top:7px}
+.us-signals .us-signal{padding-block:3px}
+.us-disclosure{margin:0;border-top:1px solid var(--line);background:transparent;color:var(--fg)}
+.us-disclosure summary{padding:9px 2px;color:#e0e7ed;cursor:pointer;font-weight:600}
+.us-disclosure[open]>summary{color:var(--accent)}.us-detail-content{min-width:0;overflow-x:auto}
+@media(max-width:800px){.us-top{grid-template-columns:minmax(0,1fr)}.us-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.us-metric:nth-child(odd){padding-left:0;border-left:0}.us-metric:nth-child(n+3){border-top:1px solid var(--line)}.us-jumps{gap:8px}}
+#app .us-curve .dc-plot svg text,.us-curve .dt-calendar,.us-curve input,.us-curve .dc-tooltip{font-family:Consolas,"Liberation Mono",monospace}
+.us-profile .us-review-link{display:inline-block;margin-top:4px;color:#ffad8a;font-size:11px}

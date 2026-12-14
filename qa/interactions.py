@@ -138,6 +138,15 @@ def main():
             return title
         verify('Ratings agency switch', agency)
 
+        visit('/world-rates.html?view=/country/united-states/')
+        def us_profile():
+            assert page.locator('.us-rates').is_visible() and page.locator('.us-curve').is_visible()
+            assert page.locator('.us-disclosure[open]').count() == 0
+            page.get_by_role('link', name='Yields by maturity ↓').click()
+            assert page.locator('#us-maturities').get_attribute('open') is not None
+            return page.locator('.us-quotes').inner_text()
+        verify('U.S. profile snapshot and maturity disclosure', us_profile)
+
         visit('/world-rates.html?view=/economic-environment/mexico/&econView=table')
         def field_help():
             row = page.locator('tr[data-account="current_account"]')

@@ -1,0 +1,188 @@
+import {reviewReason} from './economy-accounts.js';
+import {yearChange} from './economy-statement.js';
+import {addFieldHelp} from './field-help.js';
+
+const metrics=[
+  ['current_account','Current account','quarterly','USD bn'],
+  ['niip_gdp','Net external position','annual','% GDP'],
+  ['budget_balance','Budget balance','annual','% GDP'],
+  ['government_debt','Gross government debt','annual','% GDP']
+];
+const dayMs=86400000;
+const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const finite=Number.isFinite;
+const pct=v=>finite(v)?v.toFixed(2)+'%':'—';
+const signed=v=>(v>0?'+':'')+number.format(v);
+function node(tag,text,cls){
+  const n=document.createElement(tag);
+  if(text!==undefined)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+}
+function link(text,url){const a=node('a',text);a.href=url;return a;}
+function econURL(ctx,key,freq){
+  const u=new URL(ctx.routeURL('/economic-environment/united-states/'),location.origin);
+  u.searchParams.set('econView',key?'charts':'table');
+  if(key){u.searchParams.set('econIndicator',key);u.searchParams.set('econFreq',freq);}
+  return u.href;
+}
+function periodAt(index,quarterly){
+  return quarterly?Math.floor(index/4)+'-Q'+(index%4+1):String(index);
+}
+function recent(series,quarterly){
+  const values=series?.values || {};
+  const pattern=quarterly?/^\d{4}-Q[1-4]$/:/^\d{4}$/;
+  const last=Object.keys(values).filter(p=>pattern.test(p)&&finite(values[p])).sort().at(-1);
+  if(!last)return [];
+  const end=quarterly?Number(last.slice(0,4))*4+Number(last.at(-1))-1:Number(last);
+  return Array.from({length:8},(_,i)=>{
+    const period=periodAt(end-7+i,quarterly);
+    return {period,value:values[period]};
+  });
+}
+function spark(points,label){
+  const ns='http://www.w3.org/2000/svg';
+  function shape(tag,attrs){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
+  const svg=shape('svg',{viewBox:'0 0 230 44',role:'img','aria-label':label});
+  const values=points.map(p=>p.value).filter(finite),lo=Math.min(...values),hi=Math.max(...values);
+  const y=v=>hi===lo?22:38-32*(v-lo)/(hi-lo);
+  let path='',previous=false;
+  for(const [i,p] of points.entries()){
+    if(!finite(p.value)){previous=false;continue;}
+    const x=4+i*222/7;path+=(previous?'L':'M')+x+' '+y(p.value)+' ';previous=true;
+    svg.append(shape('circle',{cx:x,cy:y(p.value),r:i===7?2.7:1.5,fill:'currentColor'}));
+  }
+  svg.prepend(shape('path',{d:path,fill:'none',stroke:'currentColor','stroke-width':1.7}));
+  return svg;
+}
+function economicCard(ctx,raw,key,label,frequency,unit){
+  const s=raw.series[key],quarterly=frequency==='quarterly',points=recent(s,quarterly);
+  const card=node('article',undefined,'us-metric');
+  const h=node('h3',label);addFieldHelp(h,key,s?.label||label);card.append(h);
+  const last=points.at(-1);
+  if(!last){card.append(node('p','No reported '+frequency+' value','us-muted'));return card;}
+  const val=node('strong',number.format(last.value));val.append(node('small',' '+unit));
+  const chart=link('Open history',econURL(ctx,key,frequency));
+  chart.setAttribute('aria-label',label+' history');
+  chart.replaceChildren(spark(points,label+' from '+points[0].period+' to '+last.period),node('span',points[0].period+' — '+last.period+' ↗'));
+  const change=yearChange(key,last.value,points.at(-2)?.value);
+  const delta=node('div',change?signed(change.delta)+' '+(key==='current_account'?'bn':'pp')+' '+(quarterly?'QoQ':'YoY'):'Prior period unavailable',change?.tone || 'us-muted');
+  if(change)delta.title=change.reason;
+  const source=node('small',last.period+' · ','us-muted');
+  if(s.sourceUrl && /^https?:\/\//i.test(s.sourceUrl))source.append(link(s.source || s.feed,s.sourceUrl));
+  else source.append(s.source || s.feed);
+  const feed=raw.feeds?.[s.feed];
+  const end=Date.UTC(+last.period.slice(0,4),quarterly?3*Number(last.period.at(-1)):12,0);
+  if(feed?.status==='down')source.append(' · Feed down');
+  if(feed?.status==='archived')source.append(' · Archived');
+  if(Date.now()-end>(quarterly?548:730)*dayMs)source.append(' · Older observation');
+  card.append(val,delta,chart,source);
+  if(!quarterly && reviewReason(key,raw.series,+last.period)){
+    const alert=link('Review signal ↓','#us-signals');alert.className='us-review-link';card.append(alert);
+  }
+  return card;
+}
+function signal(host,label,message,tone){
+  const line=node('p',undefined,'us-signal '+tone);
+  line.append(node('b',label),document.createTextNode(' '+message));host.append(line);
+}
+async function loadEconomy(ctx,host,signals){
+  host.textContent='Loading economic indicators…';
+  signals.replaceChildren();
+  try{
+    const r=await fetch('/economy/united-states.json');if(!r.ok)throw Error();
+    const raw=await r.json();if(!raw?.series)throw Error();
+    host.replaceChildren(...metrics.map(m=>economicCard(ctx,raw,...m)));
+    for(const key of ['ca_gdp','niip_gdp']){
+      const last=recent(raw.series[key],false).at(-1);
+      const reason=last && reviewReason(key,raw.series,+last.period);
+      if(reason){
+        const health=raw.feeds?.[raw.series[key].feed]?.status;
+        signal(signals,'Review · '+last.period,reason+(health==='down'?' Source unavailable at last refresh.':''),'review');
+      }
+    }
+    const recentBudget=recent(raw.series.budget_balance,false);
+    const latest=recentBudget.at(-1);
+    if(latest && latest.value<0){
+      const change=yearChange('budget_balance',latest.value,recentBudget.at(-2)?.value);
+      if(change?.delta && recentBudget.at(-2).value<0)signal(signals,(change.delta>0?'Easing':'Pressure')+' · '+latest.period,
+        'The annual fiscal deficit '+(change.delta>0?'narrowed':'widened')+' by '+number.format(Math.abs(change.delta))+' percentage points of GDP.',change.tone);
+    }
+    if(!signals.childElementCount)signals.append(node('p','No additional signal from the available annual review inputs.','us-muted'));
+  }catch{
+    const retry=node('button','Retry');retry.type='button';retry.onclick=()=>loadEconomy(ctx,host,signals);
+    host.replaceChildren('Economic snapshot unavailable. ',retry);
+    signals.textContent='Economic review inputs unavailable.';
+  }
+}
+function disclosure(label,id,html){
+  const d=node('details',undefined,'us-disclosure');d.id=id;
+  const contents=node('div',undefined,'us-detail-content');contents.innerHTML=html;
+  d.append(node('summary',label),contents);return d;
+}
+export function renderUSProfile(ctx,{sections,info,latest,yield10,yield2}){
+  const country='United States',policy=ctx.rates[country],policyRow=policy?.rows?.at(-1);
+  const root=node('article',undefined,'us-profile');
+  const header=node('header',undefined,'us-header'),heading=node('h1',country);
+  const flag=node('span',undefined,'flag flag-US');flag.setAttribute('aria-hidden','true');heading.prepend(flag);
+  const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
+  for(const [text,id] of [['Economy','us-economy'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
+  header.append(heading,jumps);
+  root.append(header);ctx.app.replaceChildren(root);
+  const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
+  summary.append(node('h2','Rates snapshot'));
+  const quotes=node('div',undefined,'us-quotes');
+  function quote(label,text,detail,helpKey){
+    const box=node('div'),h=node('h3',label);if(helpKey)addFieldHelp(h,helpKey,label);
+    box.append(h,node('strong',text),node('small',detail,'us-muted'));quotes.append(box);
+  }
+  const slope=finite(yield10)&&finite(yield2)?Math.round((yield10-yield2)*100):null;
+  const move=policy?.lastChange;
+  const target=policyRow && finite(policyRow[1]) && finite(policyRow[2])?
+    policyRow[1]===policyRow[2]?pct(policyRow[1]):policyRow[1].toFixed(2)+'–'+pct(policyRow[2]):'—';
+  quote('10-year Treasury',pct(yield10),latest?.date || 'Unavailable','yield10');
+  quote('2-year Treasury',pct(yield2),latest?.date || 'Unavailable');
+  quote('10Y − 2Y',slope===null?'—':signed(slope)+' bp',latest?.date || 'Unavailable','slope10_2');
+  quote('Fed target range',target,policyRow?.[0] || 'Unavailable');
+  summary.append(quotes);
+  const rateNotes=node('div',undefined,'us-rate-notes');
+  if(slope!==null)signal(rateNotes,slope<0?'Inverted curve':slope>0?'Upward slope':'Flat slope',
+    'The 10-year yield is '+(slope===0?'level with':Math.abs(slope)+' bp '+(slope>0?'above':'below'))+' the 2-year yield.',slope<0?'adverse':'neutral');
+  if(move && finite(move.upperBp))signal(rateNotes,'Last Fed move',signed(move.upperBp)+' bp at the upper bound on '+move.date+'.','neutral');
+  const today=new Date().toISOString().slice(0,10);
+  const next=policy?.decisionCalendar?.dates?.find(d=>d>=today);
+  if(next){const p=node('p','Next Fed decision · ');p.append(link(next,policy.decisionCalendar.url));rateNotes.append(p);}
+  const yieldFeed=ctx.yields[country];
+  const feeds=node('small',undefined,'us-muted');
+  for(const [index,[source,name,day,limit]] of [[yieldFeed,'Treasury',latest?.date,7],[policy,'Federal Reserve',policyRow?.[0],14]].entries()){
+    if(index)feeds.append(' · ');
+    feeds.append(source?.url?link(name,source.url):document.createTextNode(name));
+    if(source?.available===false)feeds.append(' (feed down)');
+    else if(!day)feeds.append(' (unavailable)');
+    else if(Date.now()-Date.parse(day)>limit*dayMs)feeds.append(' (stale)');
+  }
+  summary.append(rateNotes,feeds);
+  const curve=node('section',undefined,'us-box us-curve');curve.id='section-1';
+  const staging=node('div');staging.innerHTML=sections[1][1];
+  const curveLabel=node('h2','Treasury yield curve'),calendar=staging.querySelector('.dt-calendar');
+  const curveHead=node('div',undefined,'us-head');curveHead.append(curveLabel,calendar);
+  const tableLink=link('Yields by maturity ↓','#us-maturities');
+  tableLink.addEventListener('click',()=>{root.querySelector('#us-maturities').open=true;});
+  curve.append(curveHead,staging.querySelector('#country-curves'),tableLink);
+  top.append(summary,curve);root.append(top);
+  const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
+  macro.id='us-economy';
+  mh.append(node('h2','Economic environment'),link('All indicators ↗',econURL(ctx)));
+  const metricsHost=node('div',undefined,'us-metrics');macro.append(mh,metricsHost);root.append(macro);
+  const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
+  const details=node('section',undefined,'us-box us-drilldowns');
+  details.id='us-details';details.append(node('h2','Rates & credit detail'));
+  const maturities=disclosure('Yields by maturity','us-maturities','');
+  maturities.lastChild.append(staging.querySelector('#curve-table'));details.append(maturities);
+  const labels=['Yield history','Domestic spreads','Credit ratings','Monetary policy','Sovereign CDS','Cross-country spreads','Illustrative bond prices'];
+  for(const [i,label] of labels.entries())details.append(disclosure(label,'section-'+(i+2),sections[i+2][1]));
+  details.append(disclosure('Yield source and methodology','us-source',info));root.append(details);
+  const reveal=()=>{const item=document.getElementById(location.hash.slice(1));if(root.contains(item) && item.tagName==='DETAILS'){item.open=true;item.scrollIntoView();}};
+  if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
+  loadEconomy(ctx,metricsHost,signals);
+}

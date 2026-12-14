@@ -98,6 +98,7 @@ async function main() {
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
   if (document.body.dataset.workspace === 'rates') {
     const {openWorkspace} = await import('./world-rates.js');
+    if(path.replace(/\/$/,'')==='/country/united-states')ctx.countrySnapshot=(await import('./us-profile.js')).renderUSProfile;
     openWorkspace(ctx);
     return;
   }
