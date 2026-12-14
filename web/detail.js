@@ -179,7 +179,7 @@ function termSelector(ctx,k,term){
   const options=tenors(ctx.rows(k)).map(t=>'<option value="'+yieldURL(k,t)+'" '+(Math.abs(t-term)<.001?'selected':'')+'>'+esc(termName(t))+'</option>').join('');
   return '<label class="dt-selection">Residual maturity <select data-navigate>'+options+'</select></label>';
 }
-function marketSelector(ctx,k,relative){return '<label class="dt-selection">Compare with <select data-navigate><option value="">Select country</option>'+Object.keys(ctx.names).filter(b=>b!==k).sort((a,b)=>ctx.names[a].localeCompare(ctx.names[b])).map(b=>'<option value="'+compareURL(k,b)+'" '+(b===relative?'selected':'')+'>'+esc(ctx.names[b])+'</option>').join('')+'</select></label>';}
+function marketSelector(ctx,k,relative){return '<label class="dt-selection">Compare with <select data-country-picker data-navigate><option value="">Select country</option>'+Object.keys(ctx.names).filter(b=>b!==k).sort((a,b)=>ctx.names[a].localeCompare(ctx.names[b])).map(b=>'<option value="'+compareURL(k,b)+'" '+(b===relative?'selected':'')+'>'+esc(ctx.names[b])+'</option>').join('')+'</select></label>';}
 function bankRate(ctx,k){const row=ctx.rates?.[ctx.names[k]]?.rows?.at(-1);return row?show(row[1],2)+(row[1]!==row[2]?' – '+show(row[2],2):'')+' <small>('+esc(row[0])+')</small>':'—';}
 function rating(ctx,k){return ctx.credit?.ratings?.[ctx.names[k]]?.filter(r=>["S&P","S&P Global Ratings"].includes(r.agency)).at(-1)?.grade;}
 function cdsQuote(ctx,k){return ctx.credit?.cds?.[ctx.names[k]]?.at(-1)?.bps;}
@@ -297,7 +297,7 @@ function detailDirectory(ctx,type) {
   const header=type==='country-comparison'?'Country Comparison':'Government Bond Historical Data';
   const rows=markets.map(([k,name])=>{const obs=ctx.rows(k),terms=tenors(obs);return [link(countryURL(k),name),terms.length?terms.map(t=>link(yieldURL(k,t),termShort(t))).join(' · '):'No yield history available'];});
   let form='';
-  if(type==='country-comparison')form='<form id="pair-picker" class="dt-selection"><label>Country <select name="first">'+options+'</select></label><label>Compare with <select name="second">'+options+'</select></label><button type="submit">Compare</button></form>';
+  if(type==='country-comparison')form='<form id="pair-picker" class="dt-selection"><label>Country <select data-country-picker name="first">'+options+'</select></label><label>Compare with <select data-country-picker name="second">'+options+'</select></label><button type="submit">Compare</button></form>';
   document.title=header+' | World Government Bonds';
   ctx.app.innerHTML='<div class="detail-page"><h1>'+header+'</h1>'+form+'<label>Find a market <input id="market-query" type="search"></label>'+table(['Country','Maturities'],rows)+'</div>';
   if(form){const picker=ctx.app.querySelector('#pair-picker');picker.elements.second.selectedIndex=Math.min(1,markets.length-1);picker.onsubmit=e=>{e.preventDefault();const path=compareURL(picker.elements.first.value,picker.elements.second.value);location.href=ctx.routeURL?ctx.routeURL(path):path;};}

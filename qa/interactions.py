@@ -173,6 +173,23 @@ def main():
                 return heading.inner_text()
             verify(label+' country snapshot and economic link', country_profile)
 
+        visit('/world-rates.html?view=/country/canada/')
+        def country_prefix():
+            picker = page.get_by_role('combobox', name='Select a country')
+            picker.fill('m')
+            matches = page.get_by_role('listbox').get_by_role('option')
+            assert matches.count() > 1
+            picker.press_sequentially('e')
+            assert matches.count() == 1 and matches.inner_text().endswith('Mexico')
+            assert page.locator('#market').input_value() == 'canada'
+            picker.press('Escape')
+            assert picker.input_value().endswith('Canada')
+            picker.fill('me')
+            picker.press('Enter')
+            page.wait_for_url('**/*mexico*')
+            return page.url
+        verify('Country prefix search and keyboard selection', country_prefix)
+
         visit('/world-rates.html?view=/economic-environment/mexico/&econView=table')
         def field_help():
             row = page.locator('tr[data-account="current_account"]')

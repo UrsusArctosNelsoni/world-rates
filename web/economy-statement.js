@@ -65,6 +65,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
     wrap.append(control);
     controls.append(wrap);return caption;
   }
+  selector.dataset.countryPicker='';
   selector.add(new Option('Choose a country…', ''));
   for (const [id, name] of Object.entries(names).sort((a,b)=>a[1].localeCompare(b[1]))) {
     if (id !== slug) selector.add(new Option(name, id));

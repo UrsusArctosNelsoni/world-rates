@@ -27,7 +27,7 @@ function flagLabels(container){
   }
 }
 function dashboard(ctx){
-  ctx.app.innerHTML='<h1>World Rates</h1><div class="snapshot"></div><div class="board"><section class="panel"><div class="panel-title"><h2>Sovereign yield curves</h2><select aria-label="Chart market"></select></div><div id="benchmark-chart"></div><p class="chart-source"></p></section><section class="panel"><div class="panel-title"><h2>Daily benchmarks</h2></div><table><thead><tr><th>Market</th><th>10Y yield</th><th>10Y − 2Y</th></tr></thead><tbody></tbody></table></section></div>';
+  ctx.app.innerHTML='<h1>World Rates</h1><div class="snapshot"></div><div class="board"><section class="panel"><div class="panel-title"><h2>Sovereign yield curves</h2><select data-country-picker aria-label="Chart market"></select></div><div id="benchmark-chart"></div><p class="chart-source"></p></section><section class="panel"><div class="panel-title"><h2>Daily benchmarks</h2></div><table><thead><tr><th>Market</th><th>10Y yield</th><th>10Y − 2Y</th></tr></thead><tbody></tbody></table></section></div>';
   const columns=ctx.app.querySelectorAll('.board table th');
   addFieldHelp(columns[1],'yield10','10-year yield');
   addFieldHelp(columns[2],'slope10_2','10-year minus 2-year yield spread');
