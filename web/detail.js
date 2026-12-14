@@ -154,13 +154,34 @@ function drawChart(plot,series,mode,unit,style='line'){
   const tip=document.createElement('div');tip.className='dc-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip');plot.append(svg,tip);
   plot.tabIndex=0;plot.setAttribute('aria-label','Chart observations. Use left and right arrow keys to inspect values.');
   let active=0;
-  function inspect(index){active=Math.max(0,Math.min(index,xs.length-1));const at=xs[active];cross.setAttribute('x1',x(at));cross.setAttribute('x2',x(at));cross.setAttribute('visibility','visible');dotgroup.replaceChildren();
+  function inspect(index, pointerX){
+    active=Math.max(0,Math.min(index,xs.length-1));
+    const at=xs[active], guideX=pointerX ?? x(at);
+    cross.setAttribute('x1',guideX);cross.setAttribute('x2',guideX);
+    cross.setAttribute('visibility','visible');dotgroup.replaceChildren();
     const details=[xFormatter(at)];
     for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+(unit===''?Number(p.toPrecision(8)).toString():show(p,unit==='%'?3:1,unit))+(s.dates?.[at]?' · '+s.dates[at]:''));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
-    tip.textContent=details.join('\n');tip.hidden=false;tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,x(at)/W*plot.clientWidth+10))+'px';tip.style.top='8px';
+    tip.textContent=details.join('\n');tip.hidden=false;
+    const matrix=svg.getScreenCTM(), bounds=plot.getBoundingClientRect();
+    if(matrix && bounds.width){
+      const screenX=new DOMPoint(guideX,T).matrixTransform(matrix).x;
+      const anchor=(screenX-bounds.left)*plot.clientWidth/bounds.width;
+      const left=anchor+10+tip.offsetWidth<=plot.clientWidth?anchor+10:anchor-tip.offsetWidth-10;
+      tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,left))+'px';
+    }
+    tip.style.top='8px';
   }
   const hide=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden');dotgroup.replaceChildren();};
-  const pointer=e=>{const box=svg.getBoundingClientRect(),pos=((e.clientX-box.left)/box.width*W-L)/(W-L-R)*(xmax-xmin)+xmin;let lo=0,hi=xs.length-1;while(lo<hi){const m=(lo+hi)>>1;if(xs[m]<pos)lo=m+1;else hi=m;}inspect(lo>0&&pos-xs[lo-1]<xs[lo]-pos?lo-1:lo);};
+  const pointer=e=>{
+    const matrix=svg.getScreenCTM();
+    if(!matrix)return hide();
+    const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+    if(!(point.x>=L && point.x<=W-R && point.y>=T && point.y<=H-B))return hide();
+    const pos=xmin+(point.x-L)/(W-L-R)*(xmax-xmin);
+    let lo=0,hi=xs.length-1;
+    while(lo<hi){const mid=(lo+hi)>>1;if(xs[mid]<pos)lo=mid+1;else hi=mid;}
+    inspect(lo>0 && pos-xs[lo-1]<xs[lo]-pos?lo-1:lo,point.x);
+  };
   svg.onpointermove=pointer;svg.onpointerdown=pointer;svg.onpointerleave=hide;plot.onblur=hide;plot.onfocus=()=>inspect(active);
   plot.onkeydown=e=>{if(e.key==='Escape')hide();if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();inspect(active+(e.key==='ArrowLeft'?-1:1));}};
 }
