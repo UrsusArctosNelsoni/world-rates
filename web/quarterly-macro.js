@@ -29,6 +29,24 @@ export function surveyProjection(series,period){
   return finite(survey?.[0])?{growth:survey[0],vintage:survey[1],source:series.consensus.source,url:series.consensus.url}:null;
 }
 
+// History and SPF forecasts are stored as single-quarter changes. Calendar
+// observations already use their publisher's units and must pass through unchanged.
+function annualizedGrowth(qoq){
+  return finite(qoq) ? 100 * Math.expm1(4 * Math.log1p(qoq/100)) : null;
+}
+
+function seasonallyAdjusted(series){
+  return series.feed==='us_gdp' || /^seasonally adjusted\b/i.test(series.basis||'');
+}
+
+function headlineGdpHistory(series){
+  const values=Object.fromEntries(Object.entries(series.values).map(([p,[qoq,yoy]])=>
+    [p,[annualizedGrowth(qoq),yoy]]));
+  const consensus=series.consensus && {...series.consensus,values:Object.fromEntries(
+    Object.entries(series.consensus.values).map(([p,[qoq,vintage]])=>[p,[annualizedGrowth(qoq),vintage]]))};
+  return {...series,values,consensus};
+}
+
 function rate(value,prior,inflation){
   if(!finite(value))return el('span','—');
   const display=Number(value.toFixed(2));
@@ -74,7 +92,7 @@ function difference(actual,forecast,inflation){
   return el('span',text+(delta>0?' above':' below'),(inflation?delta<0:delta>0)?'pos':'neg');
 }
 
-function periodTable(series,freq,inflation,label,expectedPeriod,rowsView){
+function periodTable(series,freq,inflation,label,expectedPeriod,rowsView,headline){
   const annual=freq==='annual',monthly=freq==='monthly';
   const periods=Object.keys(series.values).sort();
   if(expectedPeriod)periods.push(expectedPeriod);
@@ -83,9 +101,9 @@ function periodTable(series,freq,inflation,label,expectedPeriod,rowsView){
   const growth=(p,i=0)=>annual?series.values[p]:series.values[p]?.[i];
   const estimate=p=>series.consensus?.values?.[p];
   add('Actual level'+(series.unit?' · '+series.unit:''),p=>numberCell(series.levels?.[p],series.unit));
-  add(annual?'Actual · annual growth':monthly?'Actual · MoM growth':'Actual · QoQ growth',p=>rate(growth(p),growth(priorPeriod(p,1)),inflation));
+  add(annual?'Actual · annual growth':monthly?'Actual · MoM growth':headline?'Actual · annualized QoQ':'Actual · QoQ growth',p=>rate(growth(p),growth(priorPeriod(p,1)),inflation));
   if(!annual)add('Year-over-year growth',p=>rate(growth(p,1),growth(priorPeriod(p,1),1),inflation));
-  add('Forecast · consensus',p=>rate(estimate(p)?.[0],undefined,false).textContent);
+  add(headline?'Forecast · SPF median (annualized)':'Forecast · consensus',p=>rate(estimate(p)?.[0],undefined,false).textContent);
   add('Previous',p=>rate(growth(priorPeriod(p,1)),undefined,false).textContent);
   add('Actual minus forecast',p=>difference(growth(p),estimate(p)?.[0],inflation));
   if(series.consensus)add('Survey vintage',p=>estimate(p)?.[1]||'—');
@@ -93,10 +111,10 @@ function periodTable(series,freq,inflation,label,expectedPeriod,rowsView){
     p=>p===expectedPeriod?p+'E':p);
 }
 
-function releaseTable(series,inflation,rowsView){
+function releaseTable(series,inflation,rowsView,usGdp){
   const {rows,title}=series;
   const keys=Object.keys(rows).sort((a,b)=>rows[a].time.localeCompare(rows[b].time)||Number(a)-Number(b));
-  const pct=n=>rate(n,undefined,false).textContent;
+  const pct=n=>usGdp && finite(n)?(n>0?'+':'')+n.toFixed(1)+'%':rate(n,undefined,false).textContent;
   const measures=[
     {name:'Period',cell:k=>rows[k].period||'—'},
     {name:'Time (UTC)',cell:k=>rows[k].time.slice(11,16)},
@@ -168,7 +186,7 @@ function limitPeriodRows(scroll){
   return observer;
 }
 
-function measure(box,records,inflation,label,spark){
+function measure(box,records,inflation,label,spark,usGdp){
   const tabs=el('div',undefined,'macro-tabs'),content=el('div',undefined,'macro-measure');
   box.replaceChildren(tabs,content);
   if(!records?.quarterly && !records?.annual && !records?.monthly){
@@ -186,7 +204,9 @@ function measure(box,records,inflation,label,spark){
     frequency=freq;
     const calendarView=freq.endsWith('Releases');
     if(!hasPreference)rowsView=calendarView;
-    const series=records[freq.replace('Releases','')],annual=freq==='annual',monthly=freq==='monthly';
+    const original=records[freq.replace('Releases','')],annual=freq==='annual',monthly=freq==='monthly';
+    const headline=usGdp && freq==='quarterly' && seasonallyAdjusted(original);
+    const series=headline?headlineGdpHistory(original):original;
     const period=Object.keys(series.values).sort().at(-1);
     const year=String(new Date().getUTCFullYear());
     const expectedPeriod=annual?(!period || period<year?year:null):monthly||calendarView?null:upcomingQuarter(period);
@@ -196,32 +216,44 @@ function measure(box,records,inflation,label,spark){
     let scroll;
     if(calendarView){
       const calendar=series.calendar;
-      const basis=calendar.title==='U.S. Gross Domestic Product (GDP) QoQ'?' · annualized':'';
-      content.append(el('p',calendar.title+basis,'us-muted macro-source'));
-      scroll=releaseTable(calendar,inflation,rowsView);
+      const description=usGdp?'U.S. real GDP growth · seasonally adjusted annual rate (SAAR)':calendar.title;
+      content.append(el('p',description,'us-muted macro-source'));
+      if(usGdp){
+        content.append(el('p','Each release compares the BEA reading with the market forecast for that release date. Several releases can cover the same quarter as GDP is revised.','us-muted macro-key'));
+      }
+      scroll=releaseTable(calendar,inflation,rowsView,usGdp);
       content.append(scroll);
       const p=el('p',undefined,'us-muted macro-source');
       const link=el('a','Investing.com economic calendar');link.href=calendar.url;
       p.append(link,' · Previous is the prior reading shown for that release, including revisions. A dash means the figure was unavailable.');
       content.append(p);
     }else{
-      const summary=el('div',undefined,'macro-reading'),main=el('div'),reading=annual?series.values[period]:series.values[period]?.[monthly?0:1];
+      const summary=el('div',undefined,'macro-reading'),main=el('div');
+      const actualLabel=annual?'Annual growth':monthly?'Month-over-month growth':headline?'Annualized QoQ growth':'Year-over-year growth';
+      const actualAt=p=>annual?series.values[p]:series.values[p]?.[monthly || headline?0:1];
+      const reading=actualAt(period);
       const last=projection?expectedPeriod:period;
       const prev=last?series.values[priorPeriod(last,1)]:null;
-      const estimateLabel=annual?'Expected annual growth':'Expected QoQ growth';
-      main.append(el('small',projection?expectedPeriod+'E · '+estimateLabel:(period||year)+' · '+(annual?'Annual growth':monthly?'Month-over-month growth':'Year-over-year growth')),
+      const estimateLabel=annual?'Expected annual growth':headline?'SPF median forecast · annualized QoQ':'Expected QoQ growth';
+      main.append(el('small',projection?expectedPeriod+'E · '+estimateLabel:(period||year)+' · '+actualLabel),
         rate(projection?projection.growth:reading,annual?prev:prev?.[projection||monthly?0:1],inflation));
       summary.append(main);
       const points=Array.from({length:period?(annual?5:8):0},(_,i)=>{
         const p=priorPeriod(period,(annual?4:7)-i);
-        return {period:p,value:annual?series.values[p]:series.values[p]?.[monthly?0:1]};
+        return {period:p,value:actualAt(p)};
       });
       if(points.filter(p=>finite(p.value)).length>=2){
-        const fig=el('figure');fig.append(spark(points,label+' growth'),el('figcaption',points[0].period+' – '+period));
+        const fig=el('figure');fig.append(spark(points,label+' · '+actualLabel),el('figcaption',points[0].period+' – '+period));
         summary.append(fig);
       }
-      scroll=periodTable(series,freq,inflation,label,expectedPeriod,rowsView);
+      scroll=periodTable(series,freq,inflation,label,expectedPeriod,rowsView,headline);
       content.append(summary,scroll);
+      if(headline){
+        const note=el('p',undefined,'us-muted macro-key'),link=el('a','BEA methodology');
+        link.href='https://www.bea.gov/help/faq/122';
+        note.append('U.S. headline growth compounds one quarter of inflation-adjusted growth over four quarters. Year-over-year growth compares with the same quarter a year earlier. ',link);
+        content.append(note);
+      }
       if(period)content.append(sourceNote(series,period));
       if(expectedPeriod){
         const p=el('p',undefined,'us-muted macro-key');
@@ -236,7 +268,8 @@ function measure(box,records,inflation,label,spark){
       const note=el('p',undefined,'us-muted macro-key');
       if(series.consensus){
         const a=el('a',series.consensus.source);a.href=series.consensus.url;
-        note.append('Consensus from ',a,'. Previous is the preceding reported period. Actuals may include revisions.');
+        note.append(headline?'Prior-quarter survey median from ':'Consensus from ',a,'. Previous is the preceding reported period. Actuals may include revisions.');
+        if(headline && series.calendar)note.append(' See Headline releases for the market forecast at each release date.');
       }else{
         note.textContent='No matching economist consensus for this series. Previous is the preceding reported period.';
       }
@@ -254,8 +287,10 @@ function measure(box,records,inflation,label,spark){
   const choices=[];
   if(records.monthly?.calendar)choices.push(['monthlyReleases','Monthly']);
   if(Object.keys(records.monthly?.values||{}).length)choices.push(['monthly',records.monthly.calendar?'Monthly history':'Monthly']);
-  if(records.quarterly || records.annual)choices.push(['quarterly','Quarterly'],['annual','Annual']);
-  if(records.quarterly?.calendar)choices.push(['quarterlyReleases','Quarterly releases']);
+  const headlineCalendar=usGdp && Object.keys(records.quarterly?.calendar?.rows||{}).length>0;
+  if(headlineCalendar)choices.push(['quarterlyReleases','Headline releases']);
+  if(records.quarterly || records.annual)choices.push(['quarterly',headlineCalendar?'Quarterly history':'Quarterly'],['annual','Annual']);
+  if(!headlineCalendar && records.quarterly?.calendar)choices.push(['quarterlyReleases','Quarterly releases']);
   for(const [key,title] of choices){
     const button=el('button',title);button.type='button';button.disabled=!records[key.replace('Releases','')];
     button.onclick=()=>display(key);buttons.set(key,button);tabs.append(button);
@@ -267,13 +302,13 @@ function measure(box,records,inflation,label,spark){
   };
   expand.onclick=()=>{expanded=!expanded;display(frequency);};
   tabs.append(layout,expand);
-  display(records.quarterly?'quarterly':records.monthly?choices[0][0]:'annual');
+  display(headlineCalendar?'quarterlyReleases':records.quarterly?'quarterly':records.monthly?choices[0][0]:'annual');
 }
 
 const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 // Compare reference periods, since a revision released today can describe an older quarter.
-export function latestMacroReading(records,slug){
+export function latestMacroReading(records,slug,metric){
   let latest;
   function consider(year,month,period,value,basis,source){
     const end=year*12+month;
@@ -290,6 +325,10 @@ export function latestMacroReading(records,slug){
         const monthly=frequency==='monthly';
         const month=monthly?Number(period.slice(5)):3*Number(period.at(-1));
         const label=monthly?months[month-1]+' '+year:'Q'+period.at(-1)+' '+year;
+        if(frequency==='quarterly' && metric==='gdp' && slug==='united-states' && seasonallyAdjusted(series) && finite(rates?.[0])){
+          consider(year,month,label,annualizedGrowth(rates[0]),'QoQ ann.',series.source);
+          continue;
+        }
         const yoy=finite(rates?.[1]);
         consider(year,month,label,yoy?rates[1]:rates?.[0],yoy?'YoY':monthly?'MoM':'QoQ',series.source);
       }
@@ -350,7 +389,7 @@ export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosur
     async function render(body){
       try{
         const data=await macroData();
-        measure(body,data[key],key!=='gdp',label,spark);
+        measure(body,data[key],key!=='gdp',label,spark,key==='gdp' && slug==='united-states');
       }catch{
         const retry=el('button','Retry');retry.type='button';retry.onclick=()=>render(body);
         body.replaceChildren('Couldn’t load observations. ',retry);

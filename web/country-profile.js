@@ -167,9 +167,10 @@ function snapshotMacro(slug,macroData,gdpData){
     item.append(node('span',label),value,period);group.append(item);
     item.onclick=()=>{const detail=document.getElementById(id);if(detail)detail.open=true;};
     try{
-      const reading=key==='nominal'?nominalGdpReading(await gdpData()):latestMacroReading((await macroData())[key],slug);
+      const reading=key==='nominal'?nominalGdpReading(await gdpData()):latestMacroReading((await macroData())[key],slug,key);
       if(!reading){period.textContent='Unavailable';return;}
-      value.textContent=(reading.value>0?'+':'')+pct(reading.value);
+      const formatted=us && key==='gdp' && reading.basis==='QoQ ann.'?reading.value.toFixed(1)+'%':pct(reading.value);
+      value.textContent=(reading.value>0?'+':'')+formatted;
       if(key==='gdp'||key==='nominal')value.className=reading.value>0?'pos':reading.value<0?'neg':'';
       period.textContent=reading.period+' · '+reading.basis;
       item.title=[description,reading.source].filter(Boolean).join(' · ');

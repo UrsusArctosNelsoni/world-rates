@@ -76,3 +76,14 @@ test('nominal GDP snapshot matches chart growth across missing quarters and annu
   assert.equal(nominalGdpReading(data).value,0);
   assert.equal(nominalGdpReading({}),undefined);
 });
+
+test('U.S. headline GDP compounds domestic quarter growth once and preserves published release rates',()=>{
+  const records={quarterly:{feed:'us_gdp',source:'BEA via FRED',values:{'2026-Q3':[1.053711,2.290199]}}};
+  const headline=latestMacroReading(records,'united-states','gdp');
+  assert.equal(headline.value.toFixed(1),'4.3');
+  assert.equal(headline.basis,'QoQ ann.');
+  assert.equal(latestMacroReading(records,'mexico','gdp').basis,'YoY');
+  assert.equal(latestMacroReading(records,'united-states','cpi').value,2.290199);
+  records.quarterly.calendar={title:'U.S. GDP',rows:{newer:{time:'2027-01-28T13:30:00Z',period:'Q4',actual:2.2}}};
+  assert.equal(latestMacroReading(records,'united-states','gdp').value,2.2);
+});

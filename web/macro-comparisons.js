@@ -250,7 +250,7 @@ export async function mountGdpChart(gdpHost,load){
     const names=['Nominal GDP growth','Real GDP growth','GDP-deflator inflation'];
     renderOptions(gdpHost,[
       {label:'Quarterly YoY',series:gdpGrowth(data.quarterly,4),names},
-      {label:'Quarterly QoQ',series:gdpGrowth(data.quarterly,1),names},
+      {label:'QoQ · single quarter',series:gdpGrowth(data.quarterly,1),names},
       {label:'Annual YoY',series:gdpGrowth(data.annual,1),names},
       {label:'Quarterly levels',series:data.quarterly},{label:'Annual levels',series:data.annual}
     ],['Nominal GDP','Real GDP'],'Real and nominal GDP','No matched current- and constant-price GDP levels are available.');
