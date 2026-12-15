@@ -32,7 +32,7 @@ a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted
 #app .dc-plot path[stroke="#2b80bf"]{stroke:var(--accent)}
 #app .dc-plot path[stroke="#162bcd"]{stroke:#65b6fb}
 #app .detail-chart{font-family:inherit}.dc-tooltip{border:1px solid var(--line)}
-#app :is(table,.dt-table){font:12px/1.45 Consolas,monospace;color:var(--fg)}#app :is(th,td){border-color:var(--line);padding:7px}
+#app :is(table,.dt-table){font:12px/1.45 Consolas,"Liberation Mono",monospace;color:var(--fg)}#app :is(th,td){border-color:var(--line);padding:7px}
 #app th{color:var(--muted);background:#101822;text-transform:uppercase;font-size:11px}
 #app tbody tr:hover td{background:#172231}.inverse-cell{background:#442a31}.flat-cell{background:#40351f}.pos,.dt-positive{color:#38d6a2}.neg,.dt-negative{color:#ff7884}
 #app button,select,input{background:#111923;color:#d7dee8;border:1px solid #344255;border-radius:5px;padding:4px 7px;font:inherit}
