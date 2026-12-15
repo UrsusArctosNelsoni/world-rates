@@ -88,28 +88,22 @@ function difference(actual,forecast,inflation){
   return el('span',text+(delta>0?' above':' below'),(inflation?delta<0:delta>0)?'pos':'neg');
 }
 
-function periodTable(series,annual,inflation,label,expectedPeriod,projection){
+function periodTable(series,annual,inflation,label,expectedPeriod,projection,rowsView){
   const periods=Object.keys(series.values).sort();
   if(expectedPeriod)periods.push(expectedPeriod);
   const scroll=el('div',undefined,'macro-scroll');
   scroll.tabIndex=0;
   scroll.setAttribute('role','region');
-  scroll.setAttribute('aria-label',label+' history, oldest to newest');
+  scroll.setAttribute('aria-label',label+' history, '+(rowsView?'newest to oldest':'oldest to newest'));
+  if(rowsView)scroll.classList.add('macro-period-rows');
   const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
   table.setAttribute('aria-label',label+' '+(annual?'annual':'quarterly')+' observations');
-  for(const title of ['Measure',...periods]){
-    const th=el('th',title===expectedPeriod?title+'E':title);th.scope='col';head.append(th);
-    if(title===expectedPeriod){th.className='macro-projection';th.title=annual?'Full-year estimate':'Quarterly estimate';}
+  function header(row,title,scope,projected=false){
+    const th=el('th',title);th.scope=scope;row.append(th);
+    if(projected){th.className='macro-projection';th.title=annual?'Full-year estimate':'Quarterly estimate';}
   }
-  function add(name,cell){
-    const tr=body.insertRow(),th=el('th',name);
-    th.scope='row';tr.append(th);
-    for(const period of periods){
-      const td=tr.insertCell();
-      if(period===expectedPeriod)td.className='macro-projection';
-      td.append(cell(period));
-    }
-  }
+  const measures=[];
+  const add=(name,cell)=>measures.push({name,cell});
   const growth=(p,i=0)=>annual?series.values[p]:series.values[p]?.[i];
   const estimate=p=>series.forecast?.values[p];
   add((expectedPeriod?'Level':'Actual level')+(series.unit?' · '+series.unit:''),p=>{
@@ -126,9 +120,48 @@ function periodTable(series,annual,inflation,label,expectedPeriod,projection){
   });
   add('Actual minus forecast',p=>difference(growth(p),estimate(p)?.[0],inflation));
   if(series.forecast||projection)add(projection?.model?'Forecast vintage / model sample':'Forecast vintage',p=>(p===expectedPeriod?projection?.vintage:estimate(p)?.[1])||'—');
+  const periodName=p=>p===expectedPeriod?p+'E':p;
+  function value(row,measure,period){
+    const td=row.insertCell();
+    if(period===expectedPeriod)td.className='macro-projection';
+    td.append(measure.cell(period));
+  }
+  if(rowsView){
+    header(head,annual?'Year':'Quarter','col');
+    for(const measure of measures)header(head,measure.name,'col');
+    for(const period of periods.reverse()){
+      const row=body.insertRow();
+      header(row,periodName(period),'row',period===expectedPeriod);
+      for(const measure of measures)value(row,measure,period);
+    }
+  }else{
+    header(head,'Measure','col');
+    for(const period of periods)header(head,periodName(period),'col',period===expectedPeriod);
+    for(const measure of measures){
+      const row=body.insertRow();
+      header(row,measure.name,'row');
+      for(const period of periods)value(row,measure,period);
+    }
+  }
   scroll.append(table);
-  requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth;});
+  if(!rowsView)requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth;});
   return scroll;
+}
+
+function limitPeriodRows(scroll){
+  const table=scroll.querySelector('table'),tenth=table.tBodies[0].rows[9];
+  // Measure rendered rows so wrapped headings, zoom and native scrollbars all fit.
+  function resize(){
+    if(!scroll.isConnected){observer.disconnect();return;}
+    if(!table.offsetWidth)return;
+    const height=tenth.getBoundingClientRect().bottom-table.getBoundingClientRect().top;
+    const scrollbar=scroll.offsetHeight-scroll.clientHeight;
+    scroll.style.maxHeight=Math.ceil(height+scrollbar)+'px';
+  }
+  const observer=new ResizeObserver(resize);
+  observer.observe(table);
+  resize();
+  return observer;
 }
 
 function measure(box,records,inflation,label,spark){
@@ -138,8 +171,15 @@ function measure(box,records,inflation,label,spark){
     content.append(el('p','No observations in the connected sources.','us-muted'));
     return;
   }
-  const buttons=new Map();
+  const buttons=new Map(),layout=el('button'),expand=el('button');
+  layout.type=expand.type='button';layout.className='macro-layout-toggle';
+  const preference='world-rates.period-rows.'+box.closest('details').id;
+  let rowsView=false,expanded=false,frequency,observer;
+  try{rowsView=localStorage.getItem(preference)==='true';}catch{}
   function display(freq){
+    observer?.disconnect();
+    if(frequency!==freq)expanded=false;
+    frequency=freq;
     const series=records[freq],annual=freq==='annual',period=Object.keys(series.values).sort().at(-1);
     const year=String(new Date().getUTCFullYear());
     const expectedPeriod=annual?(!period || period<year?year:null):upcomingQuarter(period);
@@ -161,7 +201,14 @@ function measure(box,records,inflation,label,spark){
       const fig=el('figure');fig.append(spark(points,label+' growth'),el('figcaption',points[0].period+' – '+period));
       summary.append(fig);
     }
-    content.append(summary,periodTable(series,annual,inflation,label,expectedPeriod,projection));
+    const scroll=periodTable(series,annual,inflation,label,expectedPeriod,projection,rowsView);
+    content.append(summary,scroll);
+    layout.textContent=rowsView?'Show periods as columns':'Show periods as rows';
+    const count=scroll.querySelector('tbody').rows.length;
+    expand.hidden=!rowsView || count<=10;
+    expand.textContent=expanded?'Show 10 periods':'Expand full series';
+    expand.setAttribute('aria-expanded',String(expanded));
+    if(!expand.hidden && !expanded)observer=limitPeriodRows(scroll);
     if(period)content.append(sourceNote(series,period));
     if(expectedPeriod){
       const p=el('p',undefined,'us-muted macro-key');
@@ -195,6 +242,13 @@ function measure(box,records,inflation,label,spark){
     const button=el('button',title);button.type='button';button.disabled=!records[key];
     button.onclick=()=>display(key);buttons.set(key,button);tabs.append(button);
   }
+  layout.onclick=()=>{
+    rowsView=!rowsView;expanded=false;
+    try{localStorage.setItem(preference,String(rowsView));}catch{}
+    display(frequency);
+  };
+  expand.onclick=()=>{expanded=!expanded;display(frequency);};
+  tabs.append(layout,expand);
   display(records.quarterly?'quarterly':'annual');
 }
 

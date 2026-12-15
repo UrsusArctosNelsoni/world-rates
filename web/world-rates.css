@@ -220,3 +220,12 @@ body[data-workspace="rates"] select:focus-visible {
 .mc-range-result{font-size:12px;margin:0 0 8px}
 
 #app .macro-scroll .macro-projection{border-left:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}#app .macro-scroll thead .macro-projection{color:var(--accent)}
+
+.macro-tabs{flex-wrap:wrap}.macro-layout-toggle{margin-left:auto}
+.macro-period-rows{overflow:auto}
+#app .macro-period-rows thead th{position:sticky;top:0;z-index:2;background:var(--card);min-width:7.5rem;max-width:14rem;white-space:normal;vertical-align:bottom}
+#app .macro-period-rows tr>:first-child{min-width:5.5rem;max-width:none;white-space:nowrap}
+#app .macro-period-rows thead th:first-child{z-index:3}
+#app .macro-period-rows tbody :is(th,td){padding-block:4px}
+#app .macro-period-rows .macro-projection{border-left:0;border-bottom:1px dashed var(--accent)}
+#app .macro-period-rows th.macro-projection{color:var(--accent);background:var(--card)}
