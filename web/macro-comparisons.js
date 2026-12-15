@@ -244,9 +244,9 @@ function retry(host,action){
   const button=element('button','Retry');button.type='button';button.onclick=action;
   host.replaceChildren('Couldn’t load chart data. ',button);
 }
-export async function mountGdpChart(gdpHost,slug){
+export async function mountGdpChart(gdpHost,load){
   try{
-    const data=await read(encodeURIComponent(slug));
+    const data=await load();
     const names=['Nominal GDP growth','Real GDP growth','GDP-deflator inflation'];
     renderOptions(gdpHost,[
       {label:'Quarterly YoY',series:gdpGrowth(data.quarterly,4),names},
@@ -254,7 +254,7 @@ export async function mountGdpChart(gdpHost,slug){
       {label:'Annual YoY',series:gdpGrowth(data.annual,1),names},
       {label:'Quarterly levels',series:data.quarterly},{label:'Annual levels',series:data.annual}
     ],['Nominal GDP','Real GDP'],'Real and nominal GDP','No matched current- and constant-price GDP levels are available.');
-  }catch{retry(gdpHost,()=>mountGdpChart(gdpHost,slug));}
+  }catch{retry(gdpHost,()=>mountGdpChart(gdpHost,load));}
 }
 export async function mountRateChart(rateHost,slug,country,feed,macroData){
   const reload=()=>mountRateChart(rateHost,slug,country,feed,macroData);

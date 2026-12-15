@@ -1,5 +1,5 @@
 import {bindAxis} from './chart-tooltip.js';
-import {countryMacroLoader,latestMacroReading,mountQuarterlyMacro} from './quarterly-macro.js';
+import {countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
 import {prependCountryFlag} from './global.js';
 import {reviewReason} from './economy-accounts.js';
@@ -151,25 +151,32 @@ function disclosure(label,id,html){
   const contents=node('div',undefined,'us-detail-content');contents.innerHTML=html;
   d.append(node('summary',label),contents);return d;
 }
-function snapshotMacro(slug,load){
+function snapshotMacro(slug,macroData,gdpData){
   const group=node('div',undefined,'snapshot-macro');
-  const fields=[['cpi','CPI inflation','inflation'],['gdp','Real GDP growth','gdp-growth']];
-  const cells=fields.map(([key,label,id])=>{
+  const us=slug==='united-states';
+  const fields=[
+    ['cpi','CPI','Consumer price inflation','inflation'],
+    ['consumption',us?'PCE':'PCE proxy',us?'PCE inflation':'Household consumption deflator inflation (PCE proxy)','consumption-prices'],
+    ['gdp','Real GDP','Real GDP growth','gdp-growth'],
+    ['nominal','Nominal GDP','Nominal GDP growth','gdp-chart']
+  ];
+  const updates=fields.map(async ([key,label,description,id])=>{
     const item=link('','#'+id),value=node('strong','—'),period=node('small','Loading…');
+    item.title=description;
+    item.setAttribute('aria-label',description+' history');
     item.append(node('span',label),value,period);group.append(item);
-    return {key,value,period,item};
-  });
-  load().then(data=>{
-    for(const {key,value,period,item} of cells){
-      const reading=latestMacroReading(data[key],slug);
-      if(!reading){period.textContent='Unavailable';continue;}
+    item.onclick=()=>{const detail=document.getElementById(id);if(detail)detail.open=true;};
+    try{
+      const reading=key==='nominal'?nominalGdpReading(await gdpData()):latestMacroReading((await macroData())[key],slug);
+      if(!reading){period.textContent='Unavailable';return;}
       value.textContent=(reading.value>0?'+':'')+pct(reading.value);
-      if(key==='gdp')value.className=reading.value>0?'pos':reading.value<0?'neg':'';
+      if(key==='gdp'||key==='nominal')value.className=reading.value>0?'pos':reading.value<0?'neg':'';
       period.textContent=reading.period+' · '+reading.basis;
-      item.title=reading.source||'Open history';
-    }
-    group.dataset.state='ready';
-  }).catch(()=>{for(const cell of cells)cell.period.textContent='Unavailable';});
+      item.title=[description,reading.source].filter(Boolean).join(' · ');
+      item.setAttribute('aria-label',description+' '+value.textContent+', '+period.textContent+'. Open history');
+    }catch{period.textContent='Unavailable';}
+  });
+  Promise.all(updates).then(()=>{group.dataset.state='ready';});
   return group;
 }
 
@@ -187,7 +194,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   header.append(heading,jumps);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
-  const macroData=countryMacroLoader(slug);
+  const macroData=countryMacroLoader(slug),gdpData=countryMacroLoader(slug,'macro-comparisons');
   const headingRow=node('div',undefined,'snapshot-heading');
   headingRow.append(node('h2','Rates snapshot'));
   const rated=agencies.map(a=>ratings.get(a)).filter(Boolean);
@@ -259,7 +266,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     else if(Date.now()-Date.parse(day)>limit*dayMs)feeds.append(' (stale)');
   }
   summary.append(rateNotes);
-  summary.append(snapshotMacro(slug,macroData));
+  summary.append(snapshotMacro(slug,macroData,gdpData));
   summary.append(feeds);
   const curve=node('section',undefined,'us-box us-curve');curve.id='section-1';
   const staging=node('div');staging.innerHTML=sections[1][1];
@@ -300,7 +307,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const growth=node('section',undefined,'us-box us-drilldowns');
   growth.id='growth-inflation';growth.append(node('h2','GDP growth & inflation'));
   root.append(growth);
-  mountQuarterlyMacro(growth,slug,spark,country,yieldFeed,disclosure,macroData);
+  mountQuarterlyMacro(growth,slug,spark,country,yieldFeed,disclosure,macroData,gdpData);
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
   const details=node('section',undefined,'us-box us-drilldowns');
   details.id='us-details';details.append(node('h2','Rates & credit detail'));

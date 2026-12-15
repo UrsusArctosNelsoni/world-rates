@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {latestMacroReading,surveyProjection,upcomingQuarter} from '../web/quarterly-macro.js';
+import {latestMacroReading,nominalGdpReading,surveyProjection,upcomingQuarter} from '../web/quarterly-macro.js';
 import {domesticRates,gdpGrowth} from '../web/macro-comparisons.js';
 
 test('quarterly real rate uses the last nominal quote and inflation for the same quarter',()=>{
@@ -58,4 +58,21 @@ test('snapshot uses the most recent observed period, with the published growth b
   assert.equal(latestMacroReading(series,'mexico').basis,'YoY');
   assert.equal(latestMacroReading({annual:series.annual},'mexico').period,'2024');
   assert.equal(latestMacroReading({},'mexico'),undefined);
+});
+
+test('nominal GDP snapshot matches chart growth across missing quarters and annual-only countries',()=>{
+  const data={quarterly:{source:'National accounts',values:{
+    '2025-Q3':[100,100],'2026-Q2':[110,101],'2026-Q3':[120,104]
+  }}};
+  let reading=nominalGdpReading(data);
+  assert.equal(reading.period,'Q3 2026');
+  assert.equal(reading.basis,'YoY');
+  assert.ok(Math.abs(reading.value-20)<1e-10);
+  delete data.quarterly.values['2025-Q3'];
+  reading=nominalGdpReading(data);
+  assert.equal(reading.basis,'QoQ');
+  assert.ok(Math.abs(reading.value-100*(120/110-1))<1e-10);
+  data.annual={values:{'2025':[100,90],'2026':[100,95]}};
+  assert.equal(nominalGdpReading(data).value,0);
+  assert.equal(nominalGdpReading({}),undefined);
 });

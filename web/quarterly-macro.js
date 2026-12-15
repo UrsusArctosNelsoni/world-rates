@@ -1,4 +1,4 @@
-import {mountGdpChart,mountRateChart} from './macro-comparisons.js';
+import {gdpGrowth,mountGdpChart,mountRateChart} from './macro-comparisons.js';
 const finite=Number.isFinite;
 
 function el(tag,text,className){
@@ -307,18 +307,33 @@ export function latestMacroReading(records,slug){
   return latest;
 }
 
-export function countryMacroLoader(slug){
+export function nominalGdpReading(data){
+  const records={};
+  if(data.quarterly){
+    const yoy=gdpGrowth(data.quarterly,4).values,qoq=gdpGrowth(data.quarterly,1).values;
+    const values={};
+    for(const p of Object.keys(data.quarterly.values))values[p]=[qoq[p]?.[0],yoy[p]?.[0]];
+    records.quarterly={source:data.quarterly.source,values};
+  }
+  if(data.annual){
+    const growth=gdpGrowth(data.annual,1).values;
+    records.annual={source:data.annual.source,values:Object.fromEntries(Object.entries(growth).map(([p,row])=>[p,row[0]]))};
+  }
+  return latestMacroReading(records);
+}
+
+export function countryMacroLoader(slug,directory='quarterly-macro'){
   let pending;
   return function macroData(){
-    if(!pending)pending=fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json').then(response=>{
-      if(!response.ok)throw Error('Quarterly data unavailable');
+    if(!pending)pending=fetch('/'+directory+'/'+encodeURIComponent(slug)+'.json').then(response=>{
+      if(!response.ok)throw Error('Macro data unavailable');
       return response.json();
     }).catch(error=>{pending=null;throw error;});
     return pending;
   };
 }
 
-export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosure,macroData){
+export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosure,macroData,gdpData){
   function add(id,label,render){
     const row=disclosure(label,id,'');
     const body=row.lastElementChild;
@@ -344,7 +359,7 @@ export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosur
     add(id,label,render);
   }
   addMeasure('gdp-growth','Real GDP growth','gdp');
-  add('gdp-chart','Real and nominal GDP',body=>mountGdpChart(body,slug));
+  add('gdp-chart','Real and nominal GDP',body=>mountGdpChart(body,gdpData));
   addMeasure('inflation','Consumer price index (CPI)','cpi');
   addMeasure('consumption-prices',slug==='united-states'?'PCE price index':'Household consumption deflator','consumption');
   if(slug==='united-states')addMeasure('core-ppi','Core producer price index (PPI)','core_ppi');
