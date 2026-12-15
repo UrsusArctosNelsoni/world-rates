@@ -1,3 +1,4 @@
+import {bindAxis} from './chart-tooltip.js';
 import {mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
 import {prependCountryFlag} from './global.js';
@@ -43,19 +44,22 @@ function recent(series,quarterly){
     return {period,value:values[period]};
   });
 }
-function spark(points,label){
+function spark(points,label,unit='%'){
   const ns='http://www.w3.org/2000/svg';
   function shape(tag,attrs){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
   const svg=shape('svg',{viewBox:'0 0 230 44',role:'img','aria-label':label});
   const values=points.map(p=>p.value).filter(finite),lo=Math.min(...values),hi=Math.max(...values);
   const y=v=>hi===lo?22:38-32*(v-lo)/(hi-lo);
+  const observations=[];
   let path='',previous=false;
   for(const [i,p] of points.entries()){
     if(!finite(p.value)){previous=false;continue;}
     const x=4+i*222/Math.max(1,points.length-1);path+=(previous?'L':'M')+x+' '+y(p.value)+' ';previous=true;
+    observations.push({x,y:y(p.value),title:p.period,rows:[[label,number.format(p.value)+' '+unit,'currentColor']]});
     svg.append(shape('circle',{cx:x,cy:y(p.value),r:i===points.length-1?2.7:1.5,fill:'currentColor'}));
   }
   svg.prepend(shape('path',{d:path,fill:'none',stroke:'currentColor','stroke-width':1.7}));
+  bindAxis(svg,observations);
   return svg;
 }
 function economicCard(ctx,slug,raw,key,label,frequency,unit){
@@ -73,7 +77,7 @@ function economicCard(ctx,slug,raw,key,label,frequency,unit){
   const val=node('strong',number.format(last.value));val.append(node('small',' '+unit));
   const chart=link('Open history',econURL(ctx,slug,key,frequency));
   chart.setAttribute('aria-label',label+' history');
-  chart.replaceChildren(spark(points,label+' from '+points[0].period+' to '+last.period),node('span',points[0].period+' — '+last.period+' ↗'));
+  chart.replaceChildren(spark(points,label,unit),node('span',points[0].period+' — '+last.period+' ↗'));
   const change=yearChange(key,last.value,points.at(-2)?.value);
   const delta=node('div',change?signed(change.delta)+' '+(unit==='USD bn'?'bn':(unit.startsWith('%') || unit==='pp')?'pp':unit)+' '+(quarterly?'QoQ':'YoY'):'Prior period unavailable',change?.tone || 'us-muted');
   if(change)delta.title=change.reason;

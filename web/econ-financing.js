@@ -1,3 +1,4 @@
+import {bindAxis} from './chart-tooltip.js';
 const instruments = [
   ['direct', 'Direct investment', '#76c4f3', ''],
   ['portfolio_equity', 'Portfolio equity', '#ffab62', '6 3'],
@@ -52,6 +53,7 @@ function chart(country, side, title, quarters, limit, prior) {
   const p = quarters.indexOf(prior);
   if (p >= 0) svg.append(svgElement('line',{x1:x(p),x2:x(p),y1:14,y2:148,stroke:'#829199','stroke-dasharray':'3 4'}));
   [0,3,7].forEach(i => svg.append(svgElement('text',{x:x(i),y:166,'text-anchor':i===7?'end':'middle',fill:'#abb9c9'},quarters[i])));
+  const observations=quarters.map((q,i)=>({x:x(i),y:81,title:q,rows:[]}));
   let count = 0;
   for (const [key,label,color,dash] of instruments) {
     const points = quarters.map(q => observation(country,key,side,q));
@@ -61,11 +63,12 @@ function chart(country, side, title, quarters, limit, prior) {
       if(v===null) return;
       count++;
       const dot = svgElement('circle',{cx:x(i),cy:y(v),r:3,fill:color});
-      dot.append(svgElement('title',{},label+' · '+quarters[i]+' · '+v+' USD billions'));
+      observations[i].rows.push([label,v+' USD bn',color]);
       svg.append(dot);
     });
   }
   if (!count) svg.append(svgElement('text',{x:225,y:58,'text-anchor':'middle',fill:'#abb9c9'},'No reported observations'));
+  bindAxis(svg,observations);
   figure.append(svg);
   return figure;
 }

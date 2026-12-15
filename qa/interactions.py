@@ -52,7 +52,7 @@ def main():
         def map_tip():
             item = page.locator('a[data-map-label^="Canada"]').first
             item.focus()
-            tip = page.locator('.chart-tip')
+            tip = page.get_by_role('tooltip')
             assert tip.is_visible() and 'Canada' in tip.inner_text()
             return tip.inner_text()
         verify('Map country tooltip', map_tip)
@@ -90,10 +90,14 @@ def main():
             chart = page.locator('.dc-plot').first
             chart.focus()
             page.keyboard.press('ArrowRight')
-            tip = chart.get_by_role('tooltip')
+            tip = page.get_by_role('tooltip')
             assert tip.is_visible()
             text = tip.inner_text()
             assert '%' in text
+            rows = tip.locator('.chart-hover-row')
+            assert rows.count() > 0
+            assert rows.locator('.chart-hover-swatch').count() == rows.count()
+            assert all(c != 'rgba(0, 0, 0, 0)' for c in rows.locator('i').evaluate_all('(dots) => dots.map(dot => getComputedStyle(dot).backgroundColor)'))
             return text
         verify('Maturity observation tooltip', plot_tip)
 

@@ -1,3 +1,4 @@
+import {chartTooltip} from './chart-tooltip.js';
 const finite=Number.isFinite;
 const colors=['#ffb541','#80c9ee','#65dab7'];
 const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
@@ -162,21 +163,39 @@ function drawChart(host,series,names,title,range){
       graph.append(svg('path',{d:path,fill:'none',stroke:colors[index],'stroke-width':2,'stroke-dasharray':['none','6 3','2 3'][index]}));
     });
     const cursor=svg('line',{y1:12,y2:166,stroke:'var(--muted)','stroke-dasharray':'2 4'});
-    graph.append(cursor);
-    updateCursor=p=>{cursor.setAttribute('x1',xFromPeriod(p));cursor.setAttribute('x2',xFromPeriod(p));};
+    const markers=names.map((_,i)=>svg('circle',{r:4,fill:colors[i],stroke:'var(--card)','stroke-width':1.5,'pointer-events':'none'}));
+    graph.append(cursor,...markers);
+    updateCursor=p=>{
+      const x=xFromPeriod(p);
+      cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);
+      markers.forEach((dot,i)=>{
+        const v=series.values[p][i];
+        dot.setAttribute('visibility',finite(v)?'visible':'hidden');
+        if(finite(v)){dot.setAttribute('cx',x);dot.setAttribute('cy',y(v));}
+      });
+    };
     show(selected);
   }
-  graph.onpointermove=e=>{
+  const tip=chartTooltip(graph);
+  function inspect(event){
+    const p=periods[selected],v=series.values[p];
+    const rows=names.map((name,i)=>[name,fmt(v[i]),colors[i]]);
+    if(names.length===3)rows.push(['Shaded gap',finite(v[0])&&finite(v[shadeIndex])?(v[0]-v[shadeIndex]).toFixed(2)+' pp':'—',colors[shadeIndex]]);
+    const screen=new DOMPoint(xFromPeriod(p),68).matrixTransform(graph.getScreenCTM());
+    tip.show(p,rows,event||{clientX:screen.x,clientY:screen.y});
+  }
+  graph.onpointermove=graph.onpointerdown=e=>{
     const matrix=graph.getScreenCTM();if(!matrix)return;
     const x=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;
     let closest=0;
     periods.forEach((p,i)=>{if(Math.abs(xFromPeriod(p)-x)<Math.abs(xFromPeriod(periods[closest])-x))closest=i;});
-    show(closest);
+    show(closest);inspect(e);
   };
-  graph.onpointerleave=()=>show(periods.length-1);
+  graph.onfocus=()=>inspect();
+  graph.onblur=graph.onpointercancel=graph.onpointerleave=()=>{tip.hide();show(periods.length-1);};
   graph.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-    e.preventDefault();show(e.key==='Home'?0:e.key==='End'?periods.length-1:selected+(e.key==='ArrowLeft'?-1:1));
+    e.preventDefault();show(e.key==='Home'?0:e.key==='End'?periods.length-1:selected+(e.key==='ArrowLeft'?-1:1));inspect();
   };
   const total=element('p',undefined,'mc-range-result us-muted');
   const bar=rangeControls(all,range,subset=>{

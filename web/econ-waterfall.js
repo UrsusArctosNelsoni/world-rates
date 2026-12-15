@@ -1,3 +1,4 @@
+import {chartTooltip,bindMark} from './chart-tooltip.js';
 const components = [['goods', 'Goods'], ['services', 'Services'], ['primary_income', 'Primary income'], ['secondary_income', 'Secondary income']];
 const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
 
@@ -52,11 +53,12 @@ function plot(steps, country, drilldowns) {
   const high = Math.max(0,...steps.flatMap(s=>[s.start,s.end]));
   const x = v => 155 + 410 * (v-low) / (high-low || 1);
   chart.append(svg('line',{x1:x(0),x2:x(0),y1:14,y2:height-14,stroke:'currentColor',opacity:.45}));
+  const tip=chartTooltip(chart);
   steps.forEach((step,index) => {
     const y = 18 + index * 34;
     const change = step.end-step.start;
     const bar = svg('rect',{x:Math.min(x(step.start),x(step.end)),y,width:Math.max(1,Math.abs(x(step.end)-x(step.start))),height:17,fill:step.total?'#eab671':change<0?'#ea8989':'#5ec4aa'});
-    bar.append(svg('title',{},step.label+' · '+format.format(change)+' USD billions'));
+
     const group=svg('g',{});
     const details=drilldowns.get(step.key);
     if(details) {
@@ -77,6 +79,9 @@ function plot(steps, country, drilldowns) {
     }
     group.append(svg('text',{x:4,y:y+14,fill:'currentColor'},step.label),bar,
       svg('text',{x:675,y:y+14,'text-anchor':'end',fill:'currentColor'},format.format(change)));
+    group.setAttribute('tabindex','0');
+    group.setAttribute('aria-label',step.label+' · '+format.format(change)+' USD billions');
+    bindMark(group,tip,()=>[step.label,[[step.total?'Total':'Change',format.format(change)+' USD bn',bar.getAttribute('fill')]]]);
     chart.append(group);
     if(index < steps.length-1) chart.append(svg('line',{x1:x(step.end),x2:x(step.end),y1:y+17,y2:y+34,stroke:'currentColor','stroke-dasharray':'2 3',opacity:.5}));
   });

@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/favicon.ico?v=pixel-atlas" sizes="16x16 32x32 48x48 64x64" type="image/x-icon">
 <link rel="stylesheet" href="/country-picker.css">
 <script defer src="/country-picker.js"></script>
+<link rel="stylesheet" href="/chart-tooltip.css">
 <title>World Rates · Sovereign yields</title>
 <style>
 :root{font:16px/1.5 system-ui;color:#132e3c;background:#f6f5ef}body{max-width:1050px;margin:auto;padding:3vw}header{border-bottom:3px solid #173f48;padding:1rem 0;letter-spacing:.15em;color:#235950}h1{font:clamp(2.5rem,6vw,5rem)/1.05 Georgia;margin:2rem 0}main{border-top:1px solid #95aaa7;padding-top:1rem}select{font:inherit;padding:.4rem;margin-right:1rem}section{background:white;padding:1.5rem;margin:1rem 0;border:1px solid #c7d2cb}strong{font-size:2.1rem}table{width:100%;border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid #dde2df;padding:.6rem}a{color:#176459}svg{width:100%;height:auto}footer{font-size:.9rem}#status{color:#815414}
@@ -31,7 +32,16 @@ function render(){
  const values=points.map(r=>r.yields[maturity]), lo=Math.min(...values), hi=Math.max(...values),start=Date.parse(series[0].date),end=Date.parse(series.at(-1).date);
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 800 170');svg.setAttribute('role','img');svg.setAttribute('aria-label',maturity+' year yield history');
  let path='',join=false;for(const r of series){const v=r.yields[maturity];if(v==null){join=false;continue}const x=10+780*(Date.parse(r.date)-start)/Math.max(1,end-start), py=150-130*(v-lo)/Math.max(.01,hi-lo);path+=(join?' L':' M')+x+' '+py;join=true;const c=document.createElementNS(ns,'circle');c.setAttribute('cx',x);c.setAttribute('cy',py);c.setAttribute('r',3);c.setAttribute('fill','#19745f');const t=document.createElementNS(ns,'title');t.textContent=r.date+' · '+v.toFixed(2)+'%';c.append(t);svg.append(c)}
- const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke','#19745f');line.setAttribute('stroke-width',2);svg.prepend(line);chart.append(svg,document.createTextNode(points[0].date+' to '+points.at(-1).date+' · Range '+lo.toFixed(2)+'% to '+hi.toFixed(2)+'%'))}else chart.textContent='No observations for this maturity';
+ const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke','#19745f');line.setAttribute('stroke-width',2);svg.prepend(line);
+ if(location.protocol!=='file:')import('/chart-tooltip.js').then(({bindAxis})=>{
+   if(!svg.isConnected)return;
+   const dots=svg.querySelectorAll('circle');
+   bindAxis(svg,points.map((row,i)=>{
+     const dot=dots[i];dot.querySelector('title')?.remove();
+     return {x:dot.cx.baseVal.value,y:dot.cy.baseVal.value,title:row.date,rows:[[maturity+'Y yield',row.yields[maturity].toFixed(2)+'%','#19745f']]};
+   }));
+ }).catch(()=>{}); // Native point titles remain available when running standalone.
+ chart.append(svg,document.createTextNode(points[0].date+' to '+points.at(-1).date+' · Range '+lo.toFixed(2)+'% to '+hi.toFixed(2)+'%'))}else chart.textContent='No observations for this maturity';
  const a=document.createElement('a');a.href=entry.url;a.textContent=entry.source;el('source').replaceChildren(a,document.createTextNode(' · Latest observation '+(latest?.date||'unavailable')+' · Last successful retrieval '+(entry.fetched||'unavailable')+' · Spreads calculated from published yields.'))
 }
 for(const [market,entry] of Object.entries(data)){

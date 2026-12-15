@@ -1,3 +1,4 @@
+import {chartTooltip} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
 import {pairs} from './detail.js';
 
@@ -142,25 +143,29 @@ function mapView(ctx,markets,title,measure,legend,date){
     const shape='<path d="'+escape(d)+'" fill="'+escape(data?.color||'#fff')+'"/>';
     return m?'<a href="'+escape(data?.url||m.countryUrl)+'" data-map-label="'+escape(label)+'" tabindex="0" aria-label="'+escape(label)+'">'+shape+'</a>':'<g data-map-label="'+escape(label)+'">'+shape+'</g>';
   }).join('');
-  return '<div class="world-chart"><h3 data-map-title>'+escape(title)+'</h3><div class="chart-date">'+escape(date?asDate(date):'')+'</div><div class="map-zoom"><button type="button" data-zoom="1.35" aria-label="Zoom in">+</button><button type="button" data-zoom="0.74" aria-label="Zoom out">−</button></div><div class="chart-actions"><button type="button" aria-label="Chart context menu" aria-expanded="false">≡</button><ul hidden>'+['View in full screen','Print chart','Download PNG image','Download JPEG image','Download SVG vector image'].map((action,i)=>'<li><button data-export="'+i+'">'+action+'</button></li>').join('')+'</ul></div><svg class="geo-viewport" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 302" role="group" aria-label="'+escape(title)+'"><g class="map-layer">'+shapes+'</g></svg><p class="geo-credit">© Natural Earth</p><div class="chart-tip" hidden></div></div><div class="map-key"><div class="legend-bands"><strong>'+escape(legend.title)+'</strong><div>'+legend.bands.map(([v,c])=>'<span style="background:'+c+'">'+escape(v)+'</span>').join('')+'</div></div><div class="asof">Latest observation:<br>'+escape(asDate(date))+'</div></div>';
+  return '<div class="world-chart"><h3 data-map-title>'+escape(title)+'</h3><div class="chart-date">'+escape(date?asDate(date):'')+'</div><div class="map-zoom"><button type="button" data-zoom="1.35" aria-label="Zoom in">+</button><button type="button" data-zoom="0.74" aria-label="Zoom out">−</button></div><div class="chart-actions"><button type="button" aria-label="Chart context menu" aria-expanded="false">≡</button><ul hidden>'+['View in full screen','Print chart','Download PNG image','Download JPEG image','Download SVG vector image'].map((action,i)=>'<li><button data-export="'+i+'">'+action+'</button></li>').join('')+'</ul></div><svg class="geo-viewport" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 302" role="group" aria-label="'+escape(title)+'"><g class="map-layer">'+shapes+'</g></svg><p class="geo-credit">© Natural Earth</p></div><div class="map-key"><div class="legend-bands"><strong>'+escape(legend.title)+'</strong><div>'+legend.bands.map(([v,c])=>'<span style="background:'+c+'">'+escape(v)+'</span>').join('')+'</div></div><div class="asof">Latest observation:<br>'+escape(asDate(date))+'</div></div>';
 }
 function bindMap(root){
   const chart=root.querySelector('.world-chart');if(!chart)return;
-  const svg=chart.querySelector('svg'),layer=chart.querySelector('.map-layer'),tip=chart.querySelector('.chart-tip'),menu=chart.querySelector('.chart-actions ul'),menuButton=chart.querySelector('.chart-actions>button');
+  const svg=chart.querySelector('svg'),layer=chart.querySelector('.map-layer'),tip=chartTooltip(chart),menu=chart.querySelector('.chart-actions ul'),menuButton=chart.querySelector('.chart-actions>button');
   let zoom=1,tx=0,ty=0,drag=null,moved=false;
   function transform(){layer.setAttribute('transform','translate('+tx+' '+ty+') translate(360 151) scale('+zoom+') translate(-360 -151)');}
   for(const b of chart.querySelectorAll('[data-zoom]'))b.onclick=()=>{zoom=Math.max(1,Math.min(6,zoom*Number(b.dataset.zoom)));if(zoom===1){tx=0;ty=0;}transform();};
-  const show=(e,x,y)=>{const item=e.target.closest('[data-map-label]');if(!item)return;tip.textContent=item.dataset.mapLabel;tip.hidden=false;const rect=chart.getBoundingClientRect();tip.style.left=Math.max(0,Math.min(x-rect.left+10,rect.width-tip.offsetWidth))+'px';tip.style.top=Math.max(0,y-rect.top-tip.offsetHeight-8)+'px';};
-  svg.addEventListener('pointermove',e=>{if(drag){const scale=720/svg.getBoundingClientRect().width;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;tx=drag.tx+dx*scale;ty=drag.ty+dy*scale;transform();tip.hidden=true;}else show(e,e.clientX,e.clientY);});
+  const show=(e,x,y)=>{
+    const item=e.target.closest('[data-map-label]');if(!item){tip.hide();return;}
+    const [name,...reading]=item.dataset.mapLabel.split(' · ');
+    tip.show(name,[[chart.querySelector('[data-map-title]').textContent,reading.join(' · '),item.querySelector('path').getAttribute('fill')]],{clientX:x,clientY:y},item);
+  };
+  svg.addEventListener('pointermove',e=>{if(drag){const scale=720/svg.getBoundingClientRect().width;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;tx=drag.tx+dx*scale;ty=drag.ty+dy*scale;transform();tip.hide();}else show(e,e.clientX,e.clientY);});
   svg.addEventListener('pointerdown',e=>{moved=false;if(zoom>1)drag={x:e.clientX,y:e.clientY,tx,ty};});
   document.addEventListener('pointerup',()=>{drag=null;},{once:false,signal:root.globalSignals?.signal});
   svg.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false;}});
   svg.addEventListener('focusin',e=>{const r=e.target.getBoundingClientRect();show(e,r.left+r.width/2,r.top);});
-  for(const ev of ['pointerleave','focusout'])svg.addEventListener(ev,()=>tip.hidden=true);
+  for(const ev of ['pointerleave','focusout'])svg.addEventListener(ev,tip.hide);
   function setMenu(open){menu.hidden=!open;menuButton.setAttribute('aria-expanded',String(open));}
   menuButton.onclick=()=>setMenu(menu.hidden);
   document.addEventListener('click',e=>{if(!chart.querySelector('.chart-actions').contains(e.target))setMenu(false);},{signal:root.globalSignals?.signal});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMenu(false);tip.hidden=true;}},{signal:root.globalSignals?.signal});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMenu(false);tip.hide();}},{signal:root.globalSignals?.signal});
   function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);}
   for(const b of menu.querySelectorAll('button'))b.onclick=async()=>{
     setMenu(false);const n=Number(b.dataset.export);

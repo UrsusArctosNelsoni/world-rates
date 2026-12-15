@@ -1,3 +1,4 @@
+import {chartTooltip,bindMark} from './chart-tooltip.js';
 import {attachExplanation} from './field-help.js';
 import {countryCode} from './global.js';
 
@@ -127,6 +128,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
       status.setAttribute('aria-live','polite');
       const describe = d => d.name + ' · ' + zones[quadrantIndex(d,median)].label + ' · ' + metrics[key] + ' ' + format.format(d.x) + '% (' + d.year +
         ') · 10-year yield ' + format.format(d.y) + '% (' + [d.date,d.freq,d.source].filter(Boolean).join(', ') + ')';
+      const tip=chartTooltip(chart);
       let active;
       function highlight(point, d) {
         if (active) active.classList.remove('highlighted');
@@ -139,7 +141,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
         const current = d.id === slug;
         const point = svg('a',{href:routeURL('/country/'+d.id+'/'),transform:`translate(${px(d.x)} ${py(d.y)})`,
           class:'country-marker',tabindex:'0','data-current':current,'aria-label':'Open '+d.name+' country profile. '+describe(d)});
-        point.append(svg('title',{},describe(d)),svg('circle',{r:6.4,class:'marker-rim'}));
+        point.append(svg('circle',{r:6.4,class:'marker-rim'}));
         const code=countryCode(d.name);
         if(code){
           // Share the atlas used by the market tables. Center a circular crop of its 16 × 12 tile.
@@ -152,6 +154,11 @@ export function renderScatter(host, {world, slug, routeURL}) {
           point.append(svg('text',{'text-anchor':'middle',y:2.2,'font-size':6.5},initials));
         }
         for (const event of ['focus','pointerenter']) point.addEventListener(event,() => highlight(point,d));
+        const zone=zones[quadrantIndex(d,median)];
+        bindMark(point,tip,()=>[d.name+' · '+zone.label,[
+          [metrics[key],format.format(d.x)+'%',zone.fill,String(d.year)],
+          ['10-year yield',format.format(d.y)+'%',zone.fill,[d.date,d.freq].filter(Boolean).join(' · ')]
+        ]]);
         chart.append(point);
         if (current) highlight(point,d);
       }

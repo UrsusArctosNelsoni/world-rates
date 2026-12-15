@@ -1,3 +1,4 @@
+import {bindAxis} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
 import {agencies, ratingScale, latestRatings, ratingHeaders, ratingRows, ratingCell, actionCell} from './sovereign-ratings.js';
 const MS_DAY=86400000;
@@ -49,7 +50,17 @@ function pointChart(points,unit,options={}) {
   const coords=points.map(([date,v,label])=>({date,v,label,x:pad+(Date.parse(date)-start)*(W-pad*2)/(finish-start||1),y:y(v)}));
   const ticks=[min,(min+max)/2,max];
   const line=coords.map((p,i)=>i===0?'M'+p.x+' '+p.y:(options.step?'H'+p.x+'V'+p.y:'L'+p.x+' '+p.y)).join(' ');
-  return '<svg viewBox="0 0 '+W+' '+H+'" class="sec-chart" aria-label="'+safe(options.title||'Historical observations')+'">'+ticks.map(v=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="2" y="'+(y(v)-2)+'">'+safe(options.axisLabel?options.axisLabel(v):v.toFixed(1))+'</text>').join('')+'<path d="'+line+'" fill="none" stroke="#3d86b9" stroke-width="2"/>'+coords.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="4"><title>'+safe(p.date+' · '+(p.label??p.v)+' '+unit)+'</title></circle>').join('')+'<text x="'+pad+'" y="235">'+points[0][0]+'</text><text text-anchor="end" x="'+(W-pad)+'" y="235">'+points.at(-1)[0]+'</text></svg>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" class="sec-chart" aria-label="'+safe(options.title||'Historical observations')+'">'+ticks.map(v=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="2" y="'+(y(v)-2)+'">'+safe(options.axisLabel?options.axisLabel(v):v.toFixed(1))+'</text>').join('')+'<path d="'+line+'" fill="none" stroke="#3d86b9" stroke-width="2"/>'+coords.map(p=>'<circle data-period="'+safe(p.date)+'" data-value="'+safe((p.label??Number(p.v.toFixed(3)))+' '+unit)+'" cx="'+p.x+'" cy="'+p.y+'" r="4"><title>'+safe(p.date+' · '+(p.label??p.v)+' '+unit)+'</title></circle>').join('')+'<text x="'+pad+'" y="235">'+points[0][0]+'</text><text text-anchor="end" x="'+(W-pad)+'" y="235">'+points.at(-1)[0]+'</text></svg>';
+}
+
+function bindPointChart(host){
+  const graph=host.querySelector('.sec-chart');if(!graph)return;
+  const label=graph.getAttribute('aria-label'),color=getComputedStyle(graph.querySelector('path')).stroke;
+  const points=Array.from(graph.querySelectorAll('circle'),dot=>{
+    dot.querySelector('title')?.remove();
+    return {title:dot.dataset.period,x:dot.cx.baseVal.value,y:dot.cy.baseVal.value,rows:[[label,dot.dataset.value,color]]};
+  });
+  bindAxis(graph,points);
 }
 
 function ratingPage(ctx,k,name) {
@@ -70,6 +81,7 @@ function ratingPage(ctx,k,name) {
     const selected=entries.filter(r=>r.agency===agency);
     const points=selected.map(r=>[r.date,scale.length-scale.indexOf(r.grade),r.grade]).filter(p=>p[1]<=scale.length);
     ctx.app.querySelector('#grade-chart').innerHTML=pointChart(points,'',{step:true,title:agency+' ratings',axisLabel:v=>scale[scale.length-Math.round(v)]||''});
+    bindPointChart(ctx.app.querySelector('#grade-chart'));
     ctx.app.querySelector('#grade-rows').innerHTML=table(['Date','Rating','Outlook','Action','Source'],selected.slice().reverse().map(r=>[safe(r.date),ratingCell(r),safe(r.outlook||'—'),actionCell(r.action),validLink(r.url)?a(r.url,r.source):safe(r.source)]));
     for(const b of ctx.app.querySelectorAll('#rating-agencies button'))b.setAttribute('aria-pressed',String(b.textContent===agency));
   }
@@ -96,10 +108,10 @@ function cdsPage(ctx,k,name) {
   const range=ctx.app.querySelector('#cds-range');
   for(const [label,days] of [['1M',30],['3M',90],['6M',180],['1Y',365],['All',Infinity]]){
     const btn=document.createElement('button');btn.textContent=label;btn.disabled=!last;
-    btn.onclick=()=>{for(const b of range.children)b.setAttribute('aria-pressed',String(b===btn));chart.innerHTML=pointChart(obs.filter(([d])=>Date.parse(d)>=Date.parse(last.date)-days*MS_DAY),'bp');};
+    btn.onclick=()=>{for(const b of range.children)b.setAttribute('aria-pressed',String(b===btn));chart.innerHTML=pointChart(obs.filter(([d])=>Date.parse(d)>=Date.parse(last.date)-days*MS_DAY),'bp',{title:'5-year CDS'});bindPointChart(chart);};
     range.append(btn);
   }
-  chart.innerHTML=pointChart(obs,'bp');range.lastChild.setAttribute('aria-pressed','true');
+  chart.innerHTML=pointChart(obs,'bp',{title:'5-year CDS'});bindPointChart(chart);range.lastChild.setAttribute('aria-pressed','true');
 }
 
 // An independently specified trend calculation. Anchor at the latest observation
@@ -126,6 +138,7 @@ function forecastPage(ctx,k,name,slug) {
     (result.targets.length?pointChart([last,...result.targets],'% · projected path',{title:'Independent forecast path'}):note('Insufficient dated observations for the trend calculation.'))+
     help('How is this projection calculated?','Fit a least-squares yield trend against elapsed calendar days over the latest year, anchor the trend at the latest observed yield, and extrapolate to the next four quarter ends. At least 60 daily or nine monthly observations are required. The model has no calibrated confidence interval.')+
     sourceCitation(last&&{date:last[0],url:entry.url,source:entry.source})+panels([['/bond-historical-data/'+k+'/'+slug+'/',title,'Historical Data'],marketLinks(k,name)]));
+  bindPointChart(ctx.app);
 }
 
 const glossary = {

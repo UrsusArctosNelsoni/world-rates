@@ -1,3 +1,4 @@
+import {chartTooltip} from './chart-tooltip.js';
 import {ratingHeaders, ratingRows} from './sovereign-ratings.js';
 import {mountPeerEditor} from './peer-editor.js';
 import {bondChangeCell, formatBondChange} from './bond-change.js';
@@ -115,7 +116,7 @@ function chartMenu(container,getRows){
   for(const [label,fn] of Object.entries(actions)){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();fn();};panel.append(b);}
 }
 // Use published levels only. Combine adjacent observations when individual bars would overlap.
-function drawIndexBars(points, x, y, add, width){
+function drawIndexBars(points, x, y, add, width,barColors){
   const groupSize = Math.max(1, Math.ceil(points.length / Math.max(1, Math.floor(width / 7))));
   for(let i=0;i<points.length;i+=groupSize){
     const group=points.slice(i,i+groupSize);
@@ -129,6 +130,7 @@ function drawIndexBars(points, x, y, add, width){
     const space=Math.min(slot,next?x(next[0])-center:slot,previous?center-x(previous[0]):slot);
     const barWidth=Math.max(1,Math.min(14,space*.72));
     const color=end>start?'#38d6a2':end<start?'#ff7884':'#a4b1c0';
+    for(const [at] of group)barColors.set(at,color);
     add('path',{d:'M'+center+' '+high+' V'+low,stroke:color,fill:'none'});
     add('rect',{class:'dc-index-bar',x:center-barWidth/2,y:Math.min(y(start),y(end)),
       width:barWidth,height:Math.max(1.5,Math.abs(y(end)-y(start))),fill:color});
@@ -155,34 +157,34 @@ function drawChart(plot,series,mode,unit,style='line'){
   const ticks=mode==='time'?xs.filter((_,i)=>i===0||i===xs.length-1||i%Math.max(1,Math.ceil(xs.length/5))===0):xs.filter((v,i)=>i===0||i===xs.length-1||v>=1&&(xs.length<12||v%2===0));
   let prev=-Infinity;for(const n of ticks){if(x(n)-prev<(mode==='time'?70:28))continue;prev=x(n);add('text',{x:x(n),y:H-B+18,'text-anchor':'middle','font-size':11,fill:'#444'},mode==='time'&&period>DAY*400?iso(n).slice(0,7):xFormatter(n));}
   if(mode==='curve')add('text',{x:W/2,y:H-4,'text-anchor':'middle','font-size':12,fill:'#666'},'Residual Maturity');
+  const strokes=new Map(),barColors=new Map();
   for(const s of series){
-    if(style==='bars'){drawIndexBars(s.points,x,y,add,W-L-R);continue;}
+    if(style==='bars'){drawIndexBars(s.points,x,y,add,W-L-R,barColors);continue;}
     const line=s.points.map(([a,b],i)=>(i?'L':'M')+x(a).toFixed(2)+' '+y(b).toFixed(2)).join(' ');
-    add('path',{d:line,stroke:s.color,'stroke-width':s.thick?4:2,fill:'none','stroke-dasharray':s.dashed?'6 5':'none','stroke-linejoin':'round','stroke-linecap':'round'});
+    const stroke=add('path',{d:line,stroke:s.color,'stroke-width':s.thick?4:2,fill:'none','stroke-dasharray':s.dashed?'6 5':'none','stroke-linejoin':'round','stroke-linecap':'round'});
+    strokes.set(s,stroke);
     if(s.points.length===1)add('circle',{cx:x(s.points[0][0]),cy:y(s.points[0][1]),r:4,fill:s.color});
   }
   const cross=add('line',{x1:L,x2:L,y1:T,y2:H-B,stroke:'#8597a3','stroke-dasharray':'3 3',visibility:'hidden'}),dotgroup=add('g',{});
-  const tip=document.createElement('div');tip.className='dc-tooltip';tip.hidden=true;tip.setAttribute('role','tooltip');plot.append(svg,tip);
+  plot.append(svg);const tip=chartTooltip(plot);
   plot.tabIndex=0;plot.setAttribute('aria-label','Chart observations. Use left and right arrow keys to inspect values.');
   let active=0;
-  function inspect(index, pointerX){
+  function inspect(index, pointerX,event){
     active=Math.max(0,Math.min(index,xs.length-1));
     const at=xs[active], guideX=pointerX ?? x(at);
     cross.setAttribute('x1',guideX);cross.setAttribute('x2',guideX);
     cross.setAttribute('visibility','visible');dotgroup.replaceChildren();
-    const details=[xFormatter(at)];
-    for(const s of series){const p=s.lookup.get(at);if(p===undefined)continue;details.push(s.name+'  '+(unit===''?Number(p.toPrecision(8)).toString():show(p,unit==='%'?3:1,unit))+(s.dates?.[at]?' · '+s.dates[at]:''));dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:s.color,stroke:'white'}));}
-    tip.textContent=details.join('\n');tip.hidden=false;
-    const matrix=svg.getScreenCTM(), bounds=plot.getBoundingClientRect();
-    if(matrix && bounds.width){
-      const screenX=new DOMPoint(guideX,T).matrixTransform(matrix).x;
-      const anchor=(screenX-bounds.left)*plot.clientWidth/bounds.width;
-      const left=anchor+10+tip.offsetWidth<=plot.clientWidth?anchor+10:anchor-tip.offsetWidth-10;
-      tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,left))+'px';
+    const rows=[];
+    for(const s of series){
+      const p=s.lookup.get(at);if(p===undefined)continue;
+      const color=barColors.get(at)||(strokes.has(s)?getComputedStyle(strokes.get(s)).stroke:s.color);
+      rows.push([s.name,unit===''?Number(p.toPrecision(8)).toString():show(p,unit==='%'?3:1,unit),color,s.dates?.[at]||s.date]);
+      dotgroup.append(svgEl('circle',{cx:x(at),cy:y(p),r:4,fill:color,stroke:'white'}));
     }
-    tip.style.top='8px';
+    const anchor=new DOMPoint(guideX,T+24).matrixTransform(svg.getScreenCTM());
+    tip.show(xFormatter(at),rows,event||{clientX:anchor.x,clientY:anchor.y});
   }
-  const hide=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden');dotgroup.replaceChildren();};
+  const hide=()=>{tip.hide();cross.setAttribute('visibility','hidden');dotgroup.replaceChildren();};
   const pointer=e=>{
     const matrix=svg.getScreenCTM();
     if(!matrix)return hide();
@@ -191,7 +193,7 @@ function drawChart(plot,series,mode,unit,style='line'){
     const pos=xmin+(point.x-L)/(W-L-R)*(xmax-xmin);
     let lo=0,hi=xs.length-1;
     while(lo<hi){const mid=(lo+hi)>>1;if(xs[mid]<pos)lo=mid+1;else hi=mid;}
-    inspect(lo>0 && pos-xs[lo-1]<xs[lo]-pos?lo-1:lo,point.x);
+    inspect(lo>0 && pos-xs[lo-1]<xs[lo]-pos?lo-1:lo,point.x,e);
   };
   svg.onpointermove=pointer;svg.onpointerdown=pointer;svg.onpointerleave=hide;plot.onblur=hide;plot.onfocus=()=>inspect(active);
   plot.onkeydown=e=>{if(e.key==='Escape')hide();if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();inspect(active+(e.key==='ArrowLeft'?-1:1));}};

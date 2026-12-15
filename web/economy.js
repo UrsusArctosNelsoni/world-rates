@@ -1,3 +1,4 @@
+import {chartTooltip} from './chart-tooltip.js';
 import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
 import {mountDashboards} from './econ-dashboards.js';
@@ -97,9 +98,8 @@ function historyChart(points, series) {
   figure.append(graphic, valueLabel);
   const svg = svgEl('svg', {role:'img', 'aria-label': series.label+' history in '+(series.unit || 'source units')});
   graphic.append(svg);
-  const tooltip = node('output', '', 'econ-tooltip');
-  tooltip.hidden = true;
-  graphic.append(tooltip);
+  const tip=chartTooltip(graphic);
+  let inspecting=false;
   const latestPoint = points.at(-1);
   const base = points[0];
   let high = Math.max(...points.map(p=>p.value)), low = Math.min(...points.map(p=>p.value));
@@ -108,19 +108,18 @@ function historyChart(points, series) {
   low -= pad; high += pad;
   let x, y, width, left, right, active, activeIndex = points.length-1;
   const height = 245, top = 15, bottom = 207;
-  function select(i, display=true) {
+  function select(i, display=true,event) {
     activeIndex = i;
     const item=points[i];
     const caption = item.label+' · '+quantity(item.value, series.unit);
     valueLabel.textContent = display ? caption : 'Latest: '+latestPoint.label+' · '+quantity(latestPoint.value,series.unit);
     active.setAttribute('transform','translate('+x(item.t)+' '+y(item.value)+')');
     active.style.display = display ? '' : 'none';
-    tooltip.hidden = !display;
-    if(display) {
-      tooltip.textContent=caption;
-      tooltip.style.left=Math.max(2,Math.min(width-tooltip.offsetWidth-2,x(item.t)-tooltip.offsetWidth/2))+'px';
-      tooltip.style.top=Math.max(0,y(item.value)-tooltip.offsetHeight-9)+'px';
-    }
+    inspecting=display;
+    if(display){
+      const screen=new DOMPoint(x(item.t),y(item.value)).matrixTransform(svg.getScreenCTM());
+      tip.show(item.label,[[series.label,quantity(item.value,series.unit),getComputedStyle(active.firstChild).stroke]],event||{clientX:screen.x,clientY:screen.y});
+    }else tip.hide();
   }
   function draw(){
     width = Math.max(240,Math.round(graphic.clientWidth || 640));
@@ -147,16 +146,16 @@ function historyChart(points, series) {
     });
     active=svgEl('g',{});
     active.append(svgEl('circle',{r:5,class:'econ-active-point'}));
-    svg.append(active);select(activeIndex,!tooltip.hidden);
+    svg.append(active);select(activeIndex,inspecting);
   }
   graphic.tabIndex=0;
   graphic.setAttribute('aria-label','Inspect '+series.label+' observations. Use left and right arrow keys.');
-  graphic.addEventListener('pointermove',e=>{
-    const px=e.clientX-graphic.getBoundingClientRect().left;
+  graphic.onpointerdown=graphic.onpointermove=e=>{
+    const px=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x;
     const nearest=points.reduce((best,p,i)=>Math.abs(x(p.t)-px)<Math.abs(x(points[best].t)-px)?i:best,0);
-    select(nearest);
-  });
-  graphic.onpointerleave=()=>select(activeIndex,false);
+    select(nearest,true,e);
+  };
+  graphic.onpointercancel=graphic.onpointerleave=()=>select(activeIndex,false);
   graphic.onfocus=()=>select(activeIndex);
   graphic.onblur=()=>select(activeIndex,false);
   graphic.onkeydown=e=>{

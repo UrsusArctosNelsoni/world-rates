@@ -1,3 +1,4 @@
+import {chartTooltip,bindMark} from './chart-tooltip.js';
 import {setupHistory} from './detail.js';
 import {assessFx} from './mexico-fx-signals.js';
 import {renderFxHistory} from './mexico-fx-history.js';
@@ -18,14 +19,14 @@ function sourceLink(label,url){
 }
 
 // Five equal sectors. Scores of 1 and 5 point into the first and last sectors.
-function healthDial(score){
+function healthDial(score,title,label){
   const ns='http://www.w3.org/2000/svg';
   function shape(tag,attrs){
     const node=document.createElementNS(ns,tag);
     for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
     return node;
   }
-  const svg=shape('svg',{viewBox:'0 0 220 112',class:'fx-dial','aria-hidden':'true'});
+  const svg=shape('svg',{viewBox:'0 0 220 112',class:'fx-dial',role:'img',tabindex:0,'aria-label':title+' · '+label});
   function point(angle,r){
     const rad=angle*Math.PI/180;
     return [110+r*Math.cos(rad),105-r*Math.sin(rad)];
@@ -44,6 +45,7 @@ function healthDial(score){
     const [x,y]=point(162-(score-1)*36,85);
     svg.append(shape('line',{x1:110,y1:105,x2:x,y2:y,stroke:'currentColor','stroke-width':2.5,'stroke-linecap':'round'}),shape('circle',{cx:110,cy:105,r:4,fill:'currentColor'}));
   }
+  bindMark(svg,chartTooltip(svg),()=>[title,[[label,score===null?'—':score+' / 5',colors[Math.round(score)-1]||'#a4b1c0']]]);
   return svg;
 }
 
@@ -91,7 +93,7 @@ function healthMonitor(evidence,profile){
   const reading=element('div',undefined,'fx-reading');
   reading.append(element('strong',label,'fx-'+tone));
   if(score!==null)reading.append(element('span',score+' / 5'));
-  card.append(healthDial(score),reading);
+  card.append(healthDial(score,title,label),reading);
   summary.append(element('h3',title),card);
   if(profile.note)summary.append(element('p',profile.note,'us-muted'));
   const spotContext=evidence.near.find(row=>!row.votes && row.summary);

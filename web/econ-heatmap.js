@@ -1,3 +1,4 @@
+import {chartTooltip} from './chart-tooltip.js';
 import {addFieldHelp} from './field-help.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
@@ -47,7 +48,6 @@ export function renderHeatmap(host,{world,slug}) {
 #app .econ-heatmap table td{background:#15202e;color:#e2e9f2;text-align:right}#app .econ-heatmap table td.hm-favorable{background:#193c32}
 #app .econ-heatmap table td.hm-adverse{background:#4b2a32}#app .econ-heatmap table td.hm-review{background:#651e2c;color:#fff2f4;box-shadow:inset 3px 0 #f16b7d}
 .econ-heatmap small{display:block}.econ-heatmap [tabindex]:focus-visible{outline:3px solid #ffb552;outline-offset:-3px}
-.econ-heatmap .hm-tip{position:fixed;z-index:1500;width:min(24rem,85vw);padding:.75rem;background:#172432;color:white;border-radius:4px;pointer-events:none}
 `);
   const controls=el('div');controls.className='hm-controls';
   function field(name,input){input.setAttribute('aria-label',name);const l=el('label',name);l.append(input);controls.append(l);return input;}
@@ -56,20 +56,19 @@ export function renderHeatmap(host,{world,slug}) {
   const filter=field('Countries with',select([['','Any observation or gap'],['review','Review threshold'],['adverse','Rising pressure'],['favorable','Easing pressure'],['flag','Source warning'],['missing','Missing observations']]));
   const summary=el('p');summary.setAttribute('aria-live','polite');
   const scroll=el('div');scroll.className='hm-scroll';
-  const tip=el('div');tip.className='hm-tip';tip.hidden=true;tip.setAttribute('role','tooltip');tip.id='heatmap-tooltip-'+Math.random().toString(36).slice(2);
+  const tip=chartTooltip(root);
   const legend=el('p','Green · easing pressure. Red · rising pressure. Gray · unchanged, context-dependent, or insufficient data. Deep red · annual review threshold. Select a cell for its source and explanation.');
   const details=el('p');details.setAttribute('aria-live','polite');
-  root.append(style,controls,legend,summary,scroll,details,tip);host.replaceChildren(root);
+  root.append(style,controls,legend,summary,scroll,details);host.replaceChildren(root);
   let active;
-  function close(){if(active) active.removeAttribute('aria-describedby');active=null;tip.hidden=true;}
-  function show(cell) {
-    close();active=cell;tip.textContent=cell.dataset.info;tip.hidden=false;cell.setAttribute('aria-describedby',tip.id);
-    const b=cell.getBoundingClientRect();
-    tip.style.left=Math.max(5,Math.min(b.left,innerWidth-tip.offsetWidth-5))+'px';
-    tip.style.top=Math.max(5,b.bottom+tip.offsetHeight+5<innerHeight?b.bottom+3:b.top-tip.offsetHeight-3)+'px';
+  function close(){active=null;tip.hide();}
+  function show(cell,event){
+    active=cell;
+    const {country,metric,value,context}=cell.dataset;
+    tip.show(country,[[metric,value,getComputedStyle(cell).backgroundColor,context]],event,cell);
   }
   const target=e=>e.target.closest?.('td[data-info]');
-  scroll.onpointerover=e=>{const c=target(e);if(c && c!==active)show(c);};
+  scroll.onpointermove=e=>{const c=target(e);if(c)show(c,e);};
   scroll.onpointerout=e=>{const c=target(e);if(c && c!==document.activeElement && !c.contains(e.relatedTarget))close();};
   scroll.addEventListener('focusin',e=>{
     const c=target(e);
@@ -126,8 +125,10 @@ export function renderHeatmap(host,{world,slug}) {
         if(c.p) td.append(el('small',c.p),el('small',trend || 'No prior period'));
         if(c.reason)td.append(el('small','! Review'));
         if(c.flag)td.append(el('small','⚑ '+c.flag));
-        const info=[country.name,labels[key],c.p?fmt.format(c.value)+' '+unit+' · '+c.p:'No reported observation',
-          c.change?trend+' vs '+c.previous+'. '+c.change.reason:'',c.reason,c.s?.source || c.s?.feed,c.flag,c.s?.note].filter(Boolean).join(' · ');
+        const value=c.p?fmt.format(c.value)+' '+unit:'No reported observation';
+        const context=[c.p,c.change?trend+' vs '+c.previous+'. '+c.change.reason:'',c.reason,c.s?.source || c.s?.feed,c.flag,c.s?.note].filter(Boolean).join(' · ');
+        Object.assign(td.dataset,{country:country.name,metric:labels[key],value,context});
+        const info=[country.name,labels[key],value,context].filter(Boolean).join(' · ');
         td.dataset.info=info;td.dataset.url=c.s?.sourceUrl || '';td.setAttribute('aria-label',info);
       }
     }
