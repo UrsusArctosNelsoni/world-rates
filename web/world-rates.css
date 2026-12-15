@@ -211,3 +211,10 @@ body[data-workspace="rates"] select:focus-visible {
 .mc-legend span{display:inline-flex;align-items:baseline;gap:5px}
 .mc-legend i{align-self:center;width:12px;height:3px}
 .mc-chart .macro-key{font-size:11px;margin:4px 0}
+
+.mc-range,.mc-limits{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.mc-range{margin:4px 0 10px}
+.mc-range .mc-tabs{margin:0}
+.mc-range label{color:var(--muted);font-size:12px}
+.mc-range select{max-width:100%;font:inherit}
+.mc-range-result{font-size:12px;margin:0 0 8px}
