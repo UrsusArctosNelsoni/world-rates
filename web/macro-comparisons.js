@@ -114,7 +114,15 @@ export function drawChart(host,series,names,title,range={},formatValue){
     selected=Math.max(0,Math.min(periods.length-1,index));
     const p=periods[selected];
     time.textContent=p;
-    readings.forEach((r,i)=>{r.textContent=fmt(series.values[p][i]);});
+    readings.forEach((r,i)=>{
+      r.textContent=fmt(series.values[p][i]);
+      const signal=series.signals?.[p];
+      if(signal){
+        r.className=signal.tone;
+        r.title=signal.description;
+        if(signal.symbol)r.append(' '+signal.symbol);
+      }
+    });
     if(names.length===3){
       const [nominal]=series.values[p],other=series.values[p][shadeIndex];
       gap.textContent='Shaded gap '+(finite(nominal)&&finite(other)?(nominal-other).toFixed(2)+' pp':'—');
@@ -161,7 +169,10 @@ export function drawChart(host,series,names,title,range={},formatValue){
         if(!finite(n))continue;
         const x=xFromPeriod(p),py=y(n);
         path+=(ordinal(p)===prev+1?'L':'M')+x+' '+py+' ';
-        graph.append(svg('circle',{cx:x,cy:py,r:2.3,fill:colors[index]}));
+        const signal=series.signals?.[p];
+        const point=svg('circle',{cx:x,cy:py,r:signal?3:2.3,fill:signal?'currentColor':colors[index]});
+        if(signal)point.setAttribute('class',signal.tone);
+        graph.append(point);
         prev=ordinal(p);
       }
       graph.append(svg('path',{d:path,fill:'none',stroke:colors[index],'stroke-width':2,'stroke-dasharray':['none','6 3','2 3'][index]}));
@@ -174,6 +185,8 @@ export function drawChart(host,series,names,title,range={},formatValue){
       cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);
       markers.forEach((dot,i)=>{
         const v=series.values[p][i];
+        const signal=series.signals?.[p];
+        if(signal){dot.setAttribute('class',signal.tone);dot.setAttribute('fill','currentColor');}
         dot.setAttribute('visibility',finite(v)?'visible':'hidden');
         if(finite(v)){dot.setAttribute('cx',x);dot.setAttribute('cy',y(v));}
       });
@@ -183,7 +196,10 @@ export function drawChart(host,series,names,title,range={},formatValue){
   const tip=chartTooltip(graph);
   function inspect(event){
     const p=periods[selected],v=series.values[p];
-    const rows=names.map((name,i)=>[name,fmt(v[i]),colors[i]]);
+    const signal=series.signals?.[p];
+    const rows=names.map((name,i)=>signal
+      ? [name,readings[i].textContent,getComputedStyle(readings[i]).color,signal.description]
+      : [name,fmt(v[i]),colors[i]]);
     if(names.length===3)rows.push(['Shaded gap',finite(v[0])&&finite(v[shadeIndex])?(v[0]-v[shadeIndex]).toFixed(2)+' pp':'—',colors[shadeIndex]]);
     const screen=new DOMPoint(xFromPeriod(p),68).matrixTransform(graph.getScreenCTM());
     tip.show(p,rows,event||{clientX:screen.x,clientY:screen.y});

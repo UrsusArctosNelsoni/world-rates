@@ -97,7 +97,9 @@ function valuesTable(country, quarters) {
       row.append(cell);
       quarters.forEach(q=>{
         const v=observation(country,key,side,q);
-        row.insertCell().textContent = v===null?'Missing':String(v);
+        const cell=row.insertCell();
+        cell.className='neutral';
+        cell.textContent=v===null?'Missing':String(v);
       });
     }
   }
@@ -123,7 +125,7 @@ export function renderFinancing(host,{countries,period,prior}) {
   const limit=peak?Math.ceil(peak/step)*step:1;
   const bounds=quarters[0]+' through '+period;
   const compare=quarters.includes(prior)?' The vertical marker shows '+prior+'.':'';
-  panel.append(element('p',bounds+' · USD billions. Positive values show net purchases of assets or net increases in liabilities. Negative values show net sales or repayments. Gaps indicate missing observations.'+compare));
+  panel.append(element('p',bounds+' · USD billions. Positive values show net purchases of assets or net increases in liabilities. Negative values show net sales or repayments. Flow values use neutral text because their economic effect depends on what was financed. Gaps indicate missing observations.'+compare));
   const legend=element('div');
   legend.style.cssText='display:flex;gap:.4rem 1rem;flex-wrap:wrap';
   for(const [,label,color,dash] of instruments) {

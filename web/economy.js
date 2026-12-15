@@ -2,7 +2,7 @@ import {drawChart} from './macro-comparisons.js';
 import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
 import {mountDashboards} from './econ-dashboards.js';
-import {mountStatement} from './economy-statement.js';
+import {mountStatement,yearChange} from './economy-statement.js';
 // A country file is loaded on demand. Economic series can have distinct reporting lags.
 const sections = ['Balance of payments', 'International investment position', 'Fragility indicators'];
 const formatter = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
@@ -32,6 +32,17 @@ function quantity(value, unit) {
   return number(value) + (u === '%' ? '%' : u ? ' ' + u : '');
 }
 
+function reading(point, text) {
+  const value=node('b',text,point?.signal.tone || 'neutral');
+  if(point){
+    const signal=point.signal;
+    if(signal.symbol)value.append(' '+signal.symbol);
+    value.title=signal.description;
+    value.setAttribute('aria-label',text+'. '+signal.description);
+  }
+  return value;
+}
+
 function humanDate(raw) {
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? dateFormat.format(parsed) : 'Unknown';
@@ -56,7 +67,16 @@ function normalize(raw) {
       const p = observation(period, value);
       if (p) points[p.freq].push(p);
     }
-    for (const values of Object.values(points)) values.sort((a,b) => a.t - b.t);
+    for (const values of Object.values(points)) {
+      values.sort((a,b) => a.t - b.t);
+      for (const [i, point] of values.entries()) {
+        const prior = values[i-1];
+        const change = prior?.t === point.t-1 && yearChange(key,point.value,prior.value);
+        point.signal = change
+          ? {tone:change.tone, symbol:change.symbol, description:change.tone+' vs '+prior.label+'. '+change.reason}
+          : {tone:'neutral', symbol:'', description:'Prior calendar '+(point.freq==='annual'?'year':'quarter')+' unavailable.'};
+      }
+    }
     return {key, ...metadata, label: metadata.label || key, group: metadata.group || 'Other indicators', points};
   });
 }
@@ -181,7 +201,10 @@ export async function renderEconomy(ctx, slug, mode) {
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
   detail.id='indicator-history';detail.tabIndex=-1;
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
-  grid.append(list,detail);charts.append(grid);
+  const key=node('p',undefined,'statement-legend');
+  key.append('Change from the prior quarter or year: ',node('span','green · easing pressure','favorable'),
+    ' / ',node('span','red · rising pressure','adverse'),' / gray · context-dependent, unchanged or no comparison. Arrows show which way the value moved.');
+  grid.append(list,detail);charts.append(key,grid);
   const feedDown=Object.values(feeds).filter(f=>f?.status==='down');
   if(feedDown.length){
     const notice=node('p',feedDown.length+' source '+(feedDown.length===1?'feed is':'feeds are')+' unavailable. Previously retrieved observations are labeled below.','econ-feed-notice');
@@ -220,13 +243,14 @@ export async function renderEconomy(ctx, slug, mode) {
     if(!last){detail.append(node('p','No '+frequency+' observations are available for this indicator.','econ-empty'));return;}
     const graph=node('div',undefined,'mc-chart');
     const values=Object.fromEntries(pts.map(p=>[p.label.replace(' Q','-Q'),[p.value]]));
+    const signals=Object.fromEntries(pts.map(p=>[p.label.replace(' Q','-Q'),p.signal]));
     detail.append(graph);
-    disposeChart=drawChart(graph,{values,unit:selected.unit},[selected.label],selected.label,{},v=>quantity(v,selected.unit));
+    disposeChart=drawChart(graph,{values,signals,unit:selected.unit},[selected.label],selected.label,{},v=>quantity(v,selected.unit));
     const historical=node('details',undefined,'econ-history');historical.open=true;historical.append(node('summary','Observation history ('+pts.length+')'));
     const scroll=node('div',undefined,'econ-scroll');const table=node('table');
     table.setAttribute('aria-label',selected.label+' '+frequency+' observations');
     const header=table.createTHead().insertRow();for(const h of ['Period','Value'+(selected.unit?' ('+selected.unit.trim()+')':'')]){const th=node('th',h);th.scope='col';header.append(th);}
-    const body=table.createTBody();for(const point of [...pts].reverse()){const tr=body.insertRow();tr.insertCell().textContent=point.label;tr.insertCell().textContent=number(point.value);}
+    const body=table.createTBody();for(const point of [...pts].reverse()){const tr=body.insertRow();tr.insertCell().textContent=point.label;tr.insertCell().append(reading(point,number(point.value)));}
     scroll.append(table);historical.append(scroll);detail.append(historical);
   }
   function selectSeries(s,f){
@@ -246,7 +270,7 @@ export async function renderEconomy(ctx, slug, mode) {
       const b=button('',()=>{selectSeries(s);persist();},'econ-indicator');
       b.dataset.series=s.key;b.append(node('span',s.label,'econ-series-name'));
       const stat=node('span',undefined,'econ-stat');
-      stat.append(node('b',p?quantity(p.value,s.unit):'—'));
+      stat.append(reading(p,p?quantity(p.value,s.unit):'—'));
       const tags=[];
       if(p){tags.push(p.label);if(aged(p))tags.push('older');if(feeds[s.feed]?.status==='down')tags.push(feeds[s.feed].cached?'cached':'source unavailable');}
       else tags.push('Unavailable');

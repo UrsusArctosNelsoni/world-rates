@@ -5,12 +5,15 @@ const yearEnd = new Set(['credit_gap', 'dsr_gap', 'fx_debt_share', 'nonresident_
 const signals = {
   short_debt_reserves_wdi: [-1, 'A lower ratio means reserves cover more short-term debt.'],
   reserves_gdp: [1, 'A higher ratio means a larger reserve buffer relative to GDP.'],
+  niip: [1, 'A higher net position means more external assets relative to liabilities in reported currency.'],
+  reserves: [1, 'Higher reported reserve assets mean a larger gross reserve buffer.'],
   niip_gdp: [1, 'A higher ratio means a stronger net external asset position relative to GDP.'],
   government_debt: [-1, 'A lower ratio means a smaller gross public debt burden relative to GDP.'],
   fx_debt_share: [-1, 'A lower foreign-currency share reduces direct currency exposure, before hedging.'],
   gross_financing_need: [-1, 'A lower funding requirement reduces near-term financing pressure.'],
   projected_r_g: [-1, 'A lower interest–growth differential eases debt dynamics, other things equal.']
 };
+const componentBalances = new Set(['goods_services', 'goods', 'services', 'primary_income', 'secondary_income']);
 const neutral = 'Direction only. Its economic meaning depends on country conditions.';
 const fmt = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
 const small = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 2});
@@ -45,6 +48,10 @@ export function yearChange(key, current, previous) {
     polarity=1;
     reason=key==='budget_balance' ? 'A narrower deficit reduces the fiscal financing gap; the growth impact depends on the cycle.'
       : 'A narrower current-account deficit reduces the external financing gap. The underlying cause still matters.';
+  }
+  if (Math.min(current,previous)<0 && componentBalances.has(key)) {
+    polarity=1;
+    reason='A narrower deficit in this component reduces its drag on the current-account balance.';
   }
   const assessment = polarity * Math.sign(delta);
   return {delta, symbol: delta > 0 ? '↑' : delta < 0 ? '↓' : '→',
@@ -176,8 +183,8 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
     const cell=row.insertCell(), value=tableValue(s,index,quarterly);
     if (value===null) {cell.textContent='—';cell.title=quarterly?'No reported observation for this quarter':'No reported value';return;}
     const period=periodKey(index,quarterly).replace('-',' ');
-    cell.append(node('span',format(value)));
     const change=yearChange(s.key,value,tableValue(s,index-1,quarterly));
+    cell.append(node('span',format(value),change?.tone || 'neutral'));
     if (change) {
       const unit = s.unit.includes('%') || s.unit === 'pp' ? 'pp' : 'bn';
       const sign = change.delta > 0 ? '+' : change.delta < 0 ? '−' : '';

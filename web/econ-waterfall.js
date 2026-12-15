@@ -1,3 +1,4 @@
+import {yearChange} from './economy-statement.js';
 import {chartTooltip,bindMark} from './chart-tooltip.js';
 const components = [['goods', 'Goods'], ['services', 'Services'], ['primary_income', 'Primary income'], ['secondary_income', 'Secondary income']];
 const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
@@ -30,8 +31,14 @@ function table(rows, prior, period) {
     const tr = body.insertRow(), name = element('th', item.label);
     name.scope = 'row';
     tr.append(name);
-    for (const value of [item.previous, item.current, item.delta]) {
-      tr.insertCell().textContent = value === null ? 'Unavailable' : format.format(value);
+    const signal=yearChange(item.key,item.current,item.previous);
+    for (const field of ['previous','current','delta']) {
+      const value=item[field], cell=tr.insertCell();
+      cell.textContent=value===null?'Unavailable':format.format(value);
+      if(field!=='previous'){
+        cell.className=signal?.tone || 'neutral';
+        if(signal)cell.title=signal.tone+' vs '+prior+'. '+signal.reason;
+      }
     }
   }
   wrapper.append(grid);
@@ -57,7 +64,7 @@ function plot(steps, country, drilldowns) {
   steps.forEach((step,index) => {
     const y = 18 + index * 34;
     const change = step.end-step.start;
-    const bar = svg('rect',{x:Math.min(x(step.start),x(step.end)),y,width:Math.max(1,Math.abs(x(step.end)-x(step.start))),height:17,fill:step.total?'#eab671':change<0?'#ea8989':'#5ec4aa'});
+    const bar = svg('rect',{x:Math.min(x(step.start),x(step.end)),y,width:Math.max(1,Math.abs(x(step.end)-x(step.start))),height:17,fill:step.total?'#eab671':step.tone==='favorable'?'#4adaab':step.tone==='adverse'?'#ff858d':'#aab5c4'});
 
     const group=svg('g',{});
     const details=drilldowns.get(step.key);
@@ -109,7 +116,7 @@ export function renderWaterfall(host,{countries,period,prior}) {
       let running=total.previous;
       for(const part of parts) {
         if(part.delta===null)continue;
-        steps.push({key:part.key,label:part.label,start:running,end:running+part.delta});
+        steps.push({key:part.key,label:part.label,start:running,end:running+part.delta,tone:yearChange(part.key,part.current,part.previous)?.tone});
         running+=part.delta;
       }
       const incomplete=residual.delta===null;
@@ -120,7 +127,9 @@ export function renderWaterfall(host,{countries,period,prior}) {
     } else {
       panel.append(element('p','The bridge requires a reported current-account balance in both quarters. Available components appear below.'));
     }
-    panel.append(table([...parts,residual,total],prior,period));
+    const legend=element('p','Green indicates easing financing pressure, red indicates rising pressure. Gray indicates an unchanged or context-dependent movement.');
+    legend.className='statement-legend';
+    panel.append(legend,table([...parts,residual,total],prior,period));
     for(const [key,label] of components.slice(0,2)) {
       const details=drilldowns.get(key);
       details.append(element('summary',label+' · exports and imports'));
