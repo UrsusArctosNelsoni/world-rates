@@ -135,32 +135,30 @@ async function read(path){
   if(!r.ok)throw Error('Data request failed');
   return r.json();
 }
-export function mountComparisons(gdpHost,rateHost,slug,country,feed,macroData){
-  function retry(host,action){
-    const button=element('button','Retry');button.type='button';button.onclick=action;
-    host.replaceChildren('Couldn’t load chart data. ',button);
-  }
-  async function gdp(){
-    try{
-      const data=await read(encodeURIComponent(slug));
-      renderOptions(gdpHost,[{label:'Quarterly',series:data.quarterly},{label:'Annual',series:data.annual}],
-        ['Nominal GDP','Real GDP'],'Real and nominal GDP','No matched current- and constant-price GDP levels are available.');
-    }catch{retry(gdpHost,gdp);}
-  }
-  async function rates(){
-    const [usd,macro]=await Promise.allSettled([read('usd-benchmark'),macroData()]);
-    try{
-      const options=[];
-      if(slug!=='united-states'){
-        const local=domesticRates(feed,macro.value?.cpi?.quarterly);
-        options.push({label:country+' sovereign',series:local,names:['Nominal 10Y','Real 10Y estimate']});
-      }
-      options.push({label:'USD risk-free benchmark',series:usd.value});
-      renderOptions(rateHost,options,['Nominal Treasury 10Y','Real TIPS 10Y'],'10-year benchmark rates','No benchmark observations are available.');
-      if(usd.status==='rejected'||macro.status==='rejected'){
-        const button=element('button','Retry missing data');button.type='button';button.onclick=rates;rateHost.append(button);
-      }
-    }catch{retry(rateHost,rates);}
-  }
-  gdp();rates();
+function retry(host,action){
+  const button=element('button','Retry');button.type='button';button.onclick=action;
+  host.replaceChildren('Couldn’t load chart data. ',button);
+}
+export async function mountGdpChart(gdpHost,slug){
+  try{
+    const data=await read(encodeURIComponent(slug));
+    renderOptions(gdpHost,[{label:'Quarterly',series:data.quarterly},{label:'Annual',series:data.annual}],
+      ['Nominal GDP','Real GDP'],'Real and nominal GDP','No matched current- and constant-price GDP levels are available.');
+  }catch{retry(gdpHost,()=>mountGdpChart(gdpHost,slug));}
+}
+export async function mountRateChart(rateHost,slug,country,feed,macroData){
+  const reload=()=>mountRateChart(rateHost,slug,country,feed,macroData);
+  const [usd,macro]=await Promise.allSettled([read('usd-benchmark'),macroData()]);
+  try{
+    const options=[];
+    if(slug!=='united-states'){
+      const local=domesticRates(feed,macro.value?.cpi?.quarterly);
+      options.push({label:country+' sovereign',series:local,names:['Nominal 10Y','Real 10Y estimate']});
+    }
+    options.push({label:'USD risk-free benchmark',series:usd.value});
+    renderOptions(rateHost,options,['Nominal Treasury 10Y','Real TIPS 10Y'],'10-year benchmark rates','No benchmark observations are available.');
+    if(usd.status==='rejected'||macro.status==='rejected'){
+      const button=element('button','Retry missing data');button.type='button';button.onclick=reload;rateHost.append(button);
+    }
+  }catch{retry(rateHost,reload);}
 }

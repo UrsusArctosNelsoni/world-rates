@@ -184,10 +184,7 @@ body[data-workspace="rates"] select:focus-visible {
 .us-rating-block dt{color:var(--muted);font-size:12px}
 .us-rating-block dd{margin:2px 0 0;font-size:clamp(15px,1.4vw,21px);font-weight:700}
 
-.macro-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
-.macro-panels>.us-box{position:relative}
-#app .macro-panels h2{padding-right:150px;min-height:24px;margin-bottom:8px}
-.macro-tabs{position:absolute;right:16px;top:12px;display:flex;gap:4px}
+.macro-tabs{display:flex;gap:4px;margin:0 0 8px}
 .macro-tabs button{padding:4px 8px;font:inherit;font-size:12px}
 .macro-tabs button[aria-pressed=true]{color:var(--accent,#ffab30);border-color:currentColor}
 .macro-tabs button:disabled{opacity:.45}
@@ -202,7 +199,7 @@ body[data-workspace="rates"] select:focus-visible {
 .macro-scroll :is(th,td){text-align:right;white-space:nowrap;padding:7px 11px}
 .macro-scroll tr>:first-child{position:sticky;left:0;z-index:1;background:var(--card);text-align:left;white-space:normal;min-width:9rem;max-width:15rem;border-right:1px solid var(--line)}
 .macro-measure .macro-source,.macro-measure .macro-key{margin:7px 0 0;font-size:11px}
-@media(max-width:540px){#app .macro-panels h2{padding-right:0}.macro-tabs{position:static;margin-bottom:8px}.macro-scroll tr>:first-child{min-width:7rem;max-width:8rem}}
+@media(max-width:540px){.macro-scroll tr>:first-child{min-width:7rem;max-width:8rem}}
 
 .mc-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}
 .mc-tabs button{font:inherit;font-size:12px;padding:4px 9px}

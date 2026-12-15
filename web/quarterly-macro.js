@@ -1,4 +1,4 @@
-import {mountComparisons} from './macro-comparisons.js';
+import {mountGdpChart,mountRateChart} from './macro-comparisons.js';
 const finite=Number.isFinite;
 
 function el(tag,text,className){
@@ -134,28 +134,7 @@ function measure(box,records,inflation,label,spark){
   display(records.quarterly?'quarterly':'annual');
 }
 
-export function mountQuarterlyMacro(root,slug,spark,country,yieldFeed){
-  const group=el('div',undefined,'macro-panels');
-  const sections=[
-    ['gdp-growth','Real GDP','gdp'],
-    ['inflation','Consumer price index (CPI)','cpi'],
-    ['consumption-prices',slug==='united-states'?'PCE price index':'Household consumption deflator','consumption']
-  ];
-  const panels=sections.map(([id,label])=>{
-    const section=el('section',undefined,'us-box');section.id=id;
-    const body=el('div','Loading observations…');
-    section.append(el('h2',label),body);group.append(section);return body;
-  });
-  function chartSection(id,title){
-    const section=el('section',undefined,'us-box');section.id=id;
-    const body=el('div','Loading observations…');
-    section.append(el('h2',title),body);
-    return {section,body};
-  }
-  const gdpChart=chartSection('gdp-chart','Real and nominal GDP');
-  const rateChart=chartSection('rate-chart','Real and nominal benchmark rates');
-  group.children[0].after(gdpChart.section,rateChart.section);
-  root.append(group);
+export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosure){
   let pending;
   function macroData(){
     if(!pending)pending=fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json').then(response=>{
@@ -164,17 +143,33 @@ export function mountQuarterlyMacro(root,slug,spark,country,yieldFeed){
     }).catch(error=>{pending=null;throw error;});
     return pending;
   }
-  mountComparisons(gdpChart.body,rateChart.body,slug,country,yieldFeed,macroData);
-  async function load(){
-    try{
-      const data=await macroData();
-      sections.forEach(([,label,key],i)=>measure(panels[i],data[key],key!=='gdp',label,spark));
-    }catch{
-      for(const panel of panels){
-        const retry=el('button','Retry');retry.type='button';retry.onclick=load;
-        panel.replaceChildren('Couldn’t load observations. ',retry);
+  function add(id,label,render){
+    const row=disclosure(label,id,'');
+    const body=row.lastElementChild;
+    body.textContent='Loading observations…';
+    function onOpen(){
+      if(!row.open)return;
+      row.removeEventListener('toggle',onOpen);
+      render(body);
+    }
+    row.addEventListener('toggle',onOpen);
+    group.append(row);
+  }
+  function addMeasure(id,label,key){
+    async function render(body){
+      try{
+        const data=await macroData();
+        measure(body,data[key],key!=='gdp',label,spark);
+      }catch{
+        const retry=el('button','Retry');retry.type='button';retry.onclick=()=>render(body);
+        body.replaceChildren('Couldn’t load observations. ',retry);
       }
     }
+    add(id,label,render);
   }
-  load();
+  addMeasure('gdp-growth','Real GDP growth','gdp');
+  add('gdp-chart','Real and nominal GDP',body=>mountGdpChart(body,slug));
+  addMeasure('inflation','Consumer price index (CPI)','cpi');
+  addMeasure('consumption-prices',slug==='united-states'?'PCE price index':'Household consumption deflator','consumption');
+  add('rate-chart','Real and nominal benchmark rates',body=>mountRateChart(body,slug,country,yieldFeed,macroData));
 }
