@@ -1,0 +1,211 @@
+"""Official policy rates from the BIS, with Federal Reserve and Bank of Canada targets."""
+import csv
+import io
+import json
+import logging
+import math
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from urllib.request import urlopen
+from http.client import HTTPException
+
+import policy_daily
+
+BIS_BULK = 'https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip'
+BIS_RIGHTS = 'https://data.bis.org/help/legal'
+US_TARGET = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFEDTARL,DFEDTARU'
+CA_TARGET = 'https://www.bankofcanada.ca/valet/observations/V39079/json?recent=730'
+# Only dates within a market's membership may appear under its shared rate.
+EURO_JOINED = {
+    'Austria':'1999','Belgium':'1999','Finland':'1999','France':'1999',
+    'Germany':'1999','Ireland':'1999','Italy':'1999','Luxembourg':'1999',
+    'Netherlands':'1999','Portugal':'1999','Spain':'1999','Greece':'2001',
+    'Slovenia':'2007','Cyprus':'2008','Malta':'2008','Slovakia':'2009',
+    'Estonia':'2011','Latvia':'2014','Lithuania':'2015','Croatia':'2023',
+    'Bulgaria':'2026',
+}
+DISPLAY_NAMES = {'Korea':'South Korea','Türkiye':'Turkey','Hong Kong SAR':'Hong Kong',
+                 'Czechia':'Czech Republic'}
+SOURCE_ERRORS = (OSError, HTTPException, ValueError, KeyError, IndexError, csv.Error, zipfile.BadZipFile)
+
+def _download(url):
+    with urlopen(url, timeout=45) as response:
+        return response.read()
+
+def _series(observations, **metadata):
+    """Keep the last two years, plus a last-change summary from all inputs."""
+    valid = {day: (lo, hi) for day,lo,hi in observations
+             if day <= date.today().isoformat() and math.isfinite(lo) and math.isfinite(hi) and lo <= hi}
+    ordered = [[day, *valid[day]] for day in sorted(valid)]
+    if not ordered:
+        return None
+    latest = date.fromisoformat(ordered[-1][0])
+    change = None
+    for current, previous in zip(reversed(ordered[1:]), reversed(ordered[:-1])):
+        if current[1:] != previous[1:]:
+            change = {'date':current[0], 'lowerBp':round((current[1]-previous[1])*100,4),
+                      'upperBp':round((current[2]-previous[2])*100,4)}
+            break
+    cutoff = (latest-timedelta(days=730)).isoformat()
+    return dict(metadata, rows=[r for r in ordered if r[0]>=cutoff], available=True,
+                fetched=datetime.now(timezone.utc).isoformat(), lastChange=change,
+                stale=(date.today()-latest).days>14)
+
+def parse_bis(raw):
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        with archive.open('WS_CBPOL_csv_col.csv') as entry:
+            return _parse_bis_rows(csv.reader(io.TextIOWrapper(entry,encoding='utf-8-sig')))
+
+def _parse_bis_rows(reader):
+    header = next(reader)
+    cols = {name:header.index(name) for name in ('FREQ','REF_AREA','Reference area','SOURCE_REF')}
+    dated = [(i,day) for i,day in enumerate(header) if len(day)==10 and day[4:5]=='-' and day[7:8]=='-']
+    result = {}
+    for rec in reader:
+        if rec[cols['FREQ']] != 'D':
+            continue
+        name = rec[cols['Reference area']]
+        name = DISPLAY_NAMES.get(name,name)
+        if name in EURO_JOINED:
+            continue  # Retired national rates. Use the shared series below.
+        code = rec[cols['REF_AREA']]
+        values = []
+        for i,day in dated:
+            try:
+                value = float(rec[i])
+            except (ValueError, IndexError):
+                continue
+            values.append((day,value,value))
+        series = _series(values, source='Bank for International Settlements',
+                         nationalSource=rec[cols['SOURCE_REF']], authority=name,
+                         url='https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.'+code,
+                         rights=BIS_RIGHTS, kind='policy rate')
+        if series:
+            if code == 'AR' and series['rows'][-1][0] <= '2025-07-10':
+                series['discontinued'] = True
+            result[name]=series
+    euro = result.get('Euro area')
+    if euro:
+        for name, year in EURO_JOINED.items():
+            first_date = year+'-01-01'
+            rows = [r for r in euro['rows'] if r[0]>=first_date]
+            if rows:
+                change=euro['lastChange']
+                result[name]=dict(euro, rows=rows, lastChange=change if change and change['date']>=first_date else None)
+    if not result:
+        raise ValueError('No daily policy series in BIS download')
+    return result
+
+def _direct(country, download):
+    if country == 'Canada':
+        observations = json.loads(download(CA_TARGET))['observations']
+        values = [(r['d'],float(r['V39079']['v']),float(r['V39079']['v']))
+                  for r in observations if r.get('V39079',{}).get('v') not in ('', '.', None)]
+        return _series(values,url=CA_TARGET,source='Bank of Canada',nationalSource='Bank of Canada',
+                       authority=country,kind='overnight target',rights='https://www.bankofcanada.ca/terms/')
+    records = csv.DictReader(io.StringIO(download(US_TARGET).decode('utf-8-sig')))
+    values = [(r['observation_date'],float(r['DFEDTARL']),float(r['DFEDTARU']))
+              for r in records if all(r[k] not in ('','.','NA',None) for k in ('DFEDTARL','DFEDTARU'))]
+    return _series(values,url=US_TARGET,source='Federal Reserve via FRED',nationalSource='Federal Reserve',
+                   authority=country,kind='target range',rights='https://fred.stlouisfed.org/series/DFEDTARU')
+
+# Dated official decisions that postdate the BIS daily release. Never extend a
+# rate to the build date. A newer or same-day BIS observation takes precedence.
+DECISIONS = {
+    'India': ('2026-12-04', 5.50, 6.00, 'https://www.rbi.org.in/scripts/FS_PressRelease.aspx?prid=64116'),
+    'South Korea': ('2026-11-26', 3.00, 3.25, 'https://www.bok.or.kr/eng/bbs/E0000627/view.do?menuNo=400022&nttId=11067085'),
+    'Morocco': ('2026-09-22', 2.25, 2.25, 'https://www.bkam.ma/en/content/download/851045/9186654/CdP_ConseilBAM_T3_2026_En.pdf'),
+}
+
+def apply_published_decisions(series, today=None):
+    today = today or date.today()
+    for country, (day, before, after, release) in DECISIONS.items():
+        entry = series.get(country)
+        if not entry or not entry.get('available') or not entry.get('rows'):
+            continue
+        previous = entry['rows'][-1]
+        if day <= previous[0] or day > today.isoformat() or previous[1:] != [before, before]:
+            continue
+        entry['rows'].append([day, after, after])
+        if before != after:
+            bp = round((after - before) * 100, 4)
+            entry['lastChange'] = dict(date=day, lowerBp=bp, upperBp=bp)
+        entry['historySourceUrl'] = entry['url']
+        entry['url'] = release
+        entry['source'] = entry['nationalSource']
+        entry['notice'] = 'Latest observation from the dated central bank decision. Earlier observations from BIS.'
+        entry['stale'] = (today - date.fromisoformat(day)).days > 14
+
+NATIONAL = {
+    'Colombia': ('Banco de la República', policy_daily.CO_URL, policy_daily.colombia),
+    'Morocco': ('Bank Al-Maghrib', policy_daily.MA_URL, policy_daily.morocco),
+}
+
+
+def extend_policy(history, observations, country):
+    """Append only newer national observations. Keep BIS history and verified change dates."""
+    name, url, _ = NATIONAL[country]
+    base = (history or {}).get('rows', [])
+    cutoff = base[-1][0] if base else ''
+    if history and history.get('available') and observations[-1][0] <= cutoff:
+        return history
+    if observations[-1][0] < cutoff:
+        return history
+    new_rows = [row for row in observations if row[0] > cutoff]
+    # Revalidate the last cached row when the national source supplies the same date.
+    if not new_rows:
+        base = base[:-1]
+        new_rows = [observations[-1]]
+    result = _series([*base, *new_rows], source=name, nationalSource=name,
+                     url=url, authority=country, kind='policy rate')
+    change = result['lastChange']
+    if change and change['date'] == new_rows[0][0] and base:
+        gap = date.fromisoformat(change['date']) - date.fromisoformat(base[-1][0])
+        if gap.days > 1:
+            result['lastChange'] = None  # Two separated quotes do not date a decision.
+    if not change and history and base and list(new_rows[-1][1:]) == list(base[-1][1:]):
+        result['lastChange'] = history.get('lastChange')
+    if base:
+        result['historySourceUrl'] = history.get('historySourceUrl', history.get('url'))
+    result['notice'] = 'Latest dated observation from the national central bank.'
+    return result
+
+
+def policy_snapshot(previous=None, download=_download, checks=None):
+    """Refresh series independently; retain explicitly marked prior data during outages."""
+    result = {name:dict(entry,available=False) for name,entry in (previous or {}).items()}
+    checks = {} if checks is None else checks
+    checks.update({name: False for name in ('BIS policy rates', 'United States direct', 'Canada direct')})
+    with ThreadPoolExecutor(5) as pool:
+        bulk = pool.submit(lambda:parse_bis(download(BIS_BULK)))
+        direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
+        national = {country:pool.submit(download, spec[1]) for country,spec in NATIONAL.items()}
+        try:
+            result.update(bulk.result())
+            checks["BIS policy rates"] = True
+        except SOURCE_ERRORS as error:
+            logging.warning('BIS policy feed unavailable: %s', error)
+        for country, future in direct.items():
+            try:
+                series = future.result()
+            except SOURCE_ERRORS as error:
+                logging.warning('%s policy feed unavailable: %s',country,error)
+                continue
+            if series:
+                result[country]=series
+                checks[country+" direct"] = True
+        apply_published_decisions(result)
+        for country, future in national.items():
+            try:
+                observations = NATIONAL[country][2](future.result(), date.today())
+                result[country] = extend_policy(result.get(country), observations, country)
+                checks[country+" direct"] = True
+            except SOURCE_ERRORS as error:
+                checks[country+" direct"] = False
+                cached = (previous or {}).get(country, {})
+                recent = result.get(country, {}).get('rows', [])
+                if cached.get('rows') and (not recent or cached['rows'][-1][0] > recent[-1][0]):
+                    result[country] = dict(cached, available=False)
+                logging.warning('%s national policy source unavailable: %s', country, error)
+    return result

@@ -1,0 +1,314 @@
+{
+  "verified": "2026-12-08",
+  "authorities": {
+    "Australia": {
+      "url": "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html",
+      "dates": [
+        "2026-12-08",
+        "2027-02-09",
+        "2027-03-23",
+        "2027-05-04",
+        "2027-06-22",
+        "2027-08-10",
+        "2027-09-28",
+        "2027-11-02",
+        "2027-12-14"
+      ]
+    },
+    "Brazil": {
+      "url": "https://www.bcb.gov.br/acessoinformacao/calendariobc?agenda=Reuni%C3%B5es+do+Copom",
+      "dates": [
+        "2026-12-09",
+        "2027-01-27",
+        "2027-03-17",
+        "2027-04-28",
+        "2027-06-16",
+        "2027-08-04",
+        "2027-09-22",
+        "2027-10-27",
+        "2027-12-08"
+      ]
+    },
+    "Canada": {
+      "url": "https://www.bankofcanada.ca/2026/07/bank-canada-publishes-2027-schedule-policy-interest-rate-announcements-other-major-publications/",
+      "dates": [
+        "2026-12-09",
+        "2027-01-27",
+        "2027-03-03",
+        "2027-04-28",
+        "2027-06-02",
+        "2027-07-21",
+        "2027-09-08",
+        "2027-10-27",
+        "2027-12-08"
+      ]
+    },
+    "Chile": {
+      "url": "https://www.bcentral.cl/en/news-and-publications/press/monetary-and-financial-policy-calendar",
+      "dates": [
+        "2026-12-15",
+        "2027-01-26",
+        "2027-03-30",
+        "2027-04-27",
+        "2027-06-15",
+        "2027-07-27",
+        "2027-08-31",
+        "2027-10-26",
+        "2027-12-14"
+      ]
+    },
+    "Colombia": {
+      "url": "https://www.banrep.gov.co/es/noticias/calendario-actividades-junta-directiva/reunion-diciembre-2026",
+      "dates": [
+        "2026-12-18"
+      ]
+    },
+    "Czech Republic": {
+      "url": "https://www.cnb.cz/cs/cnb-news/aktuality/Terminy-zasedani-bankovni-rady-CNB-vnbsproce-2026-00001/",
+      "dates": [
+        "2026-12-17"
+      ]
+    },
+    "Euro area": {
+      "url": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "dates": [
+        "2026-12-17",
+        "2027-02-04",
+        "2027-03-18"
+      ]
+    },
+    "Hungary": {
+      "url": "https://www.mnb.hu/monetaris-politika/a-monetaris-tanacs/a-monetaris-tanacs-ulesezesi-rendje-a-korabbi-evekbol/a-monetaris-tanacs-2027-evi-ulesrendje",
+      "dates": [
+        "2026-12-15",
+        "2027-02-16",
+        "2027-03-23",
+        "2027-05-04",
+        "2027-06-22",
+        "2027-08-03",
+        "2027-09-21",
+        "2027-11-09",
+        "2027-12-14"
+      ]
+    },
+    "Iceland": {
+      "url": "https://www.cb.is/news-and-publications/events/?category=72f27799-bbe1-4a72-87a7-0164438ef63f&tags=monetary+policy+committee",
+      "dates": [
+        "2027-02-03",
+        "2027-04-07",
+        "2027-05-20"
+      ]
+    },
+    "India": {
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422",
+      "dates": [
+        "2027-02-05"
+      ]
+    },
+    "Indonesia": {
+      "url": "https://www.bi.go.id/id/publikasi/ruang-media/news-release/Pages/sp_2730825.aspx",
+      "dates": [
+        "2026-12-16"
+      ]
+    },
+    "Israel": {
+      "url": "https://www.boi.org.il/bank-of-israel/2027-2028-interest-rate-dates/",
+      "dates": [
+        "2027-01-04",
+        "2027-02-22",
+        "2027-04-05",
+        "2027-05-24",
+        "2027-07-05",
+        "2027-08-18",
+        "2027-09-27",
+        "2027-11-22"
+      ]
+    },
+    "Japan": {
+      "url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm",
+      "dates": [
+        "2026-12-18",
+        "2027-01-22",
+        "2027-03-18",
+        "2027-04-28",
+        "2027-06-11",
+        "2027-07-22",
+        "2027-09-22",
+        "2027-10-29",
+        "2027-12-17"
+      ]
+    },
+    "Malaysia": {
+      "url": "https://www.bnm.gov.my/news-publications/all-news/monetary-policy-statement-147/",
+      "dates": [
+        "2027-01-21",
+        "2027-03-04",
+        "2027-05-06",
+        "2027-07-08",
+        "2027-09-09",
+        "2027-11-04"
+      ]
+    },
+    "Mexico": {
+      "url": "https://www.banxico.org.mx/politica-monetaria/d/%7B3B4BDA5B-E7E8-E414-2066-DA0CB3F7C36F%7D.pdf",
+      "dates": [
+        "2026-12-17"
+      ]
+    },
+    "Morocco": {
+      "url": "https://www.bkam.ma/en/Forthcoming-events/Bank-al-maghrib-board-meeting-december-15-2026",
+      "dates": [
+        "2026-12-15"
+      ]
+    },
+    "New Zealand": {
+      "url": "https://www.rbnz.govt.nz/news-and-events/news/2025/10/monetary-policy-and-financial-stability-report-dates-august-2026-to-february-2027",
+      "dates": [
+        "2026-12-09",
+        "2027-02-10"
+      ]
+    },
+    "Norway": {
+      "url": "https://www.norges-bank.no/en/news-events/calendar/policy-rate-decisions/",
+      "dates": [
+        "2026-12-17",
+        "2027-01-21",
+        "2027-03-18",
+        "2027-05-05",
+        "2027-06-17",
+        "2027-08-19",
+        "2027-09-23",
+        "2027-11-04",
+        "2027-12-16"
+      ]
+    },
+    "Peru": {
+      "url": "https://www.bcrp.gob.pe/politica-monetaria/notas-informativas-del-programa-monetario.html",
+      "dates": [
+        "2026-12-10"
+      ]
+    },
+    "Poland": {
+      "url": "https://nbp.pl/polityka-pieniezna/rada-polityki-pienieznej/harmonogram-rpp/",
+      "dates": [
+        "2027-01-13",
+        "2027-02-03",
+        "2027-03-03",
+        "2027-04-07",
+        "2027-05-06",
+        "2027-06-02",
+        "2027-07-07",
+        "2027-09-08",
+        "2027-10-06",
+        "2027-11-04",
+        "2027-12-08"
+      ]
+    },
+    "Romania": {
+      "url": "https://www.bnr.ro/26132-2026-11-12-hotarari-ale-ca-al-bnr-pe-probleme-de-politica-monetara",
+      "dates": [
+        "2027-01-19"
+      ]
+    },
+    "Russia": {
+      "url": "https://cbr.ru/DKP/cal_mp/",
+      "dates": [
+        "2026-12-18"
+      ]
+    },
+    "Serbia": {
+      "url": "https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/sednica-izvrsnog-odbora/",
+      "dates": [
+        "2026-12-10"
+      ]
+    },
+    "South Africa": {
+      "url": "https://www.resbank.co.za/MonetaryPolicy/Monetary%20Policy%20Committee/Pages/Dates.aspx",
+      "dates": [
+        "2027-01-28",
+        "2027-03-18",
+        "2027-05-27",
+        "2027-07-22",
+        "2027-09-29",
+        "2027-11-25"
+      ]
+    },
+    "South Korea": {
+      "url": "https://www.bok.or.kr/eng/bbs/E0000634/view.do?menuNo=400069&nttId=11066076",
+      "dates": [
+        "2027-01-14",
+        "2027-02-25",
+        "2027-04-09",
+        "2027-05-27",
+        "2027-07-15",
+        "2027-08-26",
+        "2027-10-15",
+        "2027-11-25"
+      ]
+    },
+    "Sweden": {
+      "url": "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-2026/2026-12-16/",
+      "dates": [
+        "2026-12-16"
+      ]
+    },
+    "Switzerland": {
+      "url": "https://www.snb.ch/en/services-events/digital-services/event-schedule",
+      "dates": [
+        "2026-12-10",
+        "2027-03-18",
+        "2027-06-24"
+      ]
+    },
+    "Thailand": {
+      "url": "https://www.bot.or.th/en/our-roles/monetary-policy/mpc-meeting.html",
+      "dates": [
+        "2026-12-23",
+        "2027-03-03",
+        "2027-04-28",
+        "2027-06-23",
+        "2027-08-25",
+        "2027-10-27",
+        "2027-12-22"
+      ]
+    },
+    "Turkey": {
+      "url": "https://www.tcmb.gov.tr/wps/wcm/connect/EN/TCMB%20EN/Main%20Menu/Announcements/Calendar",
+      "dates": [
+        "2026-12-10",
+        "2027-01-21",
+        "2027-03-18",
+        "2027-04-22",
+        "2027-06-10"
+      ]
+    },
+    "United Kingdom": {
+      "url": "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates",
+      "dates": [
+        "2026-12-17",
+        "2027-02-04",
+        "2027-03-18",
+        "2027-04-29",
+        "2027-06-17",
+        "2027-07-29",
+        "2027-09-16",
+        "2027-11-04",
+        "2027-12-16"
+      ]
+    },
+    "United States": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "dates": [
+        "2026-12-09",
+        "2027-01-27",
+        "2027-03-17",
+        "2027-04-28",
+        "2027-06-09",
+        "2027-07-28",
+        "2027-09-15",
+        "2027-10-27",
+        "2027-12-08"
+      ]
+    }
+  }
+}

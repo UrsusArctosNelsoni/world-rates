@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.ico?v=pixel-atlas" sizes="16x16 32x32 48x48 64x64" type="image/x-icon">
+<title>App screenshots | World Government Bonds</title>
+<style>
+*{box-sizing:border-box}body{max-width:1280px;margin:32px auto;padding:0 5%;background:#fff;color:#24313d;font:16px/1.5 Arial,sans-serif}h1,h2{font-family:Georgia,serif}h1{font-size:clamp(30px,5vw,48px);margin:.5em 0}h2{font-size:19px;margin:.1em 0}a{color:#125689}label,form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}form{margin:20px 0;gap:18px}select,input,button{font:inherit}input,select{padding:6px;max-width:100%}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:26px}article{min-width:0;border-top:1px solid #c7d0d6;padding-top:10px}article>a{display:block;margin-top:.5em}button{cursor:pointer}button.shot{width:100%;height:225px;background:#f5f7f7;border:1px solid #d9dfe2;padding:0;overflow:hidden;display:block}button.shot img{display:block;width:100%;height:auto}dialog{width:min(900px,96vw);max-height:92vh;border:1px solid #aebbc3;background:white;color:inherit;padding:0}dialog::backdrop{background:#152736bf}dialog header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px;background:white;border-bottom:1px solid #ddd}dialog img{display:block;max-width:100%;height:auto;margin:auto}small{color:#536773}
+</style></head><body><a href="/">World Government Bonds</a><h1>App screenshots</h1>
+<form id="filters"><label>Find a page <input type="search" id="q"></label><label>Viewport <select id="viewport"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label></form>
+<p id="status" role="status">Loading screenshots…</p><main id="list"></main>
+<dialog id="detail"><header><strong id="caption"></strong><a id="live" href="/">Open live page</a><button id="close" type="button">Close</button></header><img id="large" alt=""></dialog>
+<script type="module">
+const element=id=>document.getElementById(id);
+const list=element('list'),status=element('status'),detail=element('detail');
+element('close').onclick=()=>detail.close();
+element('filters').onsubmit=e=>e.preventDefault();
+try{
+  const [metadata,images]=await Promise.all(['gallery.json','captures.bin'].map(async filename=>{
+    const response=await fetch('/review/'+filename);
+    if(!response.ok)throw new Error(filename);
+    return filename.endsWith('.json')?response.json():response.blob();
+  }));
+  for(const record of metadata){
+    if(record.offset<0||record.length<1||record.offset+record.length>images.size)throw new Error('Image index');
+    record.url=URL.createObjectURL(images.slice(record.offset,record.offset+record.length,'image/webp'));
+  }
+  function draw(){
+    const query=element('q').value.trim().toLowerCase(),viewport=element('viewport').value;
+    const results=metadata.filter(r=>r.viewport===viewport&&(r.title+' '+r.route).toLowerCase().includes(query));
+    list.replaceChildren();
+    for(const r of results){
+      const card=document.createElement('article'),name=document.createElement('h2'),image=document.createElement('img');
+      name.textContent=r.title;image.src=r.url;image.alt=r.title+' '+viewport+' screenshot';image.loading='lazy';
+      const button=document.createElement('button');button.className='shot';button.type='button';button.append(image);
+      button.setAttribute('aria-label','View full screenshot of '+r.title);
+      button.onclick=()=>{element('caption').textContent=r.title+' · '+viewport;element('large').src=r.url;element('large').alt=image.alt;element('live').href=r.route;detail.showModal();detail.scrollTop=0;};
+      const link=document.createElement('a');link.href=r.route;link.textContent='Open live page';card.append(name,button,link);list.append(card);
+    }
+    status.textContent=results.length+' '+viewport+' snapshots';
+  }
+  element('q').oninput=draw;element('viewport').onchange=draw;draw();
+}catch(error){status.textContent='Screenshot gallery unavailable. Reload to try again.';}
+</script></body></html>

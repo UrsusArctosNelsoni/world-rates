@@ -1,0 +1,96 @@
+{
+  "MEX": {
+    "gdp": {
+      "annual": {
+        "source": "Banco de México survey of private-sector economists (median)",
+        "url": "https://www.banxico.org.mx/publicaciones-y-prensa/encuestas-sobre-las-expectativas-de-los-especialis/%7B73AEE819-ADD0-ADD5-6102-83EBC6A66290%7D.pdf",
+        "values": {
+          "2026": [
+            1.9,
+            "December 2026"
+          ],
+          "2027": [
+            2.0,
+            "December 2026"
+          ],
+          "2028": [
+            2.0,
+            "December 2026"
+          ],
+          "2029": [
+            2.0,
+            "December 2026"
+          ]
+        }
+      },
+      "quarterly": {
+        "source": "Banco de México survey of private-sector economists (median)",
+        "url": "https://www.banxico.org.mx/publicaciones-y-prensa/encuestas-sobre-las-expectativas-de-los-especialis/%7B73AEE819-ADD0-ADD5-6102-83EBC6A66290%7D.pdf",
+        "values": {
+          "2026-Q4": [
+            0.0,
+            "December 2026"
+          ],
+          "2027-Q1": [
+            0.42,
+            "December 2026"
+          ],
+          "2027-Q2": [
+            0.5,
+            "December 2026"
+          ],
+          "2027-Q3": [
+            0.5,
+            "December 2026"
+          ],
+          "2027-Q4": [
+            0.5,
+            "December 2026"
+          ],
+          "2028-Q1": [
+            0.5,
+            "December 2026"
+          ],
+          "2028-Q2": [
+            0.52,
+            "December 2026"
+          ],
+          "2028-Q3": [
+            0.5,
+            "December 2026"
+          ],
+          "2028-Q4": [
+            0.5,
+            "December 2026"
+          ]
+        }
+      }
+    }
+  },
+  "USA": {
+    "gdp": {
+      "annual": {
+        "source": "Philadelphia Fed Survey of Professional Forecasters",
+        "url": "https://www.philadelphiafed.org/-/media/FRBP/Assets/Surveys-And-Data/survey-of-professional-forecasters/2026/spfQ426.pdf",
+        "values": {
+          "2026": [
+            2.4,
+            "2026-Q4"
+          ],
+          "2027": [
+            2.3,
+            "2026-Q4"
+          ],
+          "2028": [
+            2.1,
+            "2026-Q4"
+          ],
+          "2029": [
+            2.2,
+            "2026-Q4"
+          ]
+        }
+      }
+    }
+  }
+}

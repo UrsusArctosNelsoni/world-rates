@@ -1,4 +1,4 @@
-name: Refresh World Rates preview
+name: Refresh World Rates production
 
 on:
   schedule:
@@ -9,7 +9,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: world-rates-preview-refresh
+  group: world-rates-production-refresh
   cancel-in-progress: false
 
 jobs:
@@ -18,17 +18,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Request the preview branch rebuild
+      - name: Request the main branch rebuild
         env:
-          DEPLOY_HOOK: ${{ secrets.WORLD_RATES_PREVIEW_DEPLOY_HOOK }}
+          DEPLOY_HOOK: ${{ secrets.WORLD_RATES_PRODUCTION_DEPLOY_HOOK }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ "$DEPLOY_HOOK" != https://api.vercel.com/v1/integrations/deploy/* ]]; then
-            echo "::error::Configure the World Rates preview deploy hook in Actions secrets."
+            echo "::error::Configure the World Rates production deploy hook in Actions secrets."
             exit 1
           fi
           curl --silent --show-error --fail --max-time 60 \
             --request POST "$DEPLOY_HOOK" |
             jq -e '.job.id | type == "string" and length > 0' >/dev/null
-          echo "Vercel accepted the preview rebuild."
+          echo "Vercel accepted the production rebuild."
