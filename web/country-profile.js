@@ -190,7 +190,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
   prependCountryFlag(heading,country,ctx.economy?.countries?.[slug]?.iso2);
   const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
-  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['GDP growth & inflation','growth-inflation'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
+  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['FX pressure','fx-pressure'],['GDP growth & inflation','growth-inflation'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
   header.append(heading,jumps);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
@@ -289,21 +289,20 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(top.childElementCount)root.append(top);
   const economicData=readEconomy(slug);
   // Both sections share the same country observations on the initial load.
-  const fx=node('section',undefined,'us-box fx-pressure');
-  fx.id='fx-pressure';fx.setAttribute('aria-labelledby','fx-pressure-title');
-  const title=node('h2','FX pressure · '+(slug==='mexico'?'Mexican peso':country));title.id='fx-pressure-title';
-  const body=node('div','Loading currency observations…');
-  fx.append(title,body);root.append(fx);jumps.prepend(link('FX pressure','#fx-pressure'));
-  import('./country-fx.js').then(({mountFx})=>mountFx(body,ctx,slug,economicData,readEconomy))
-    .catch(()=>{body.textContent='Currency section unavailable. Reload to try again.';});
   const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
   macro.id='us-economy';
   mh.append(node('h2','Economic environment'),link('All indicators ↗',econURL(ctx,slug)));
   const metricsHost=node('div',undefined,'us-metrics');macro.append(mh,metricsHost);root.append(macro);
   if(!hasYields){
-    root.insertBefore(macro,top.parentNode?top:fx);
     macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'No national benchmark yield feed is connected for '+country+'.','us-muted'));
   }
+  const fx=node('section',undefined,'us-box fx-pressure');
+  fx.id='fx-pressure';fx.setAttribute('aria-labelledby','fx-pressure-title');
+  const title=node('h2','FX pressure · '+(slug==='mexico'?'Mexican peso':country));title.id='fx-pressure-title';
+  const body=node('div','Loading currency observations…');
+  fx.append(title,body);root.append(fx);
+  import('./country-fx.js').then(({mountFx})=>mountFx(body,ctx,slug,economicData,readEconomy))
+    .catch(()=>{body.textContent='Currency section unavailable. Reload to try again.';});
   const growth=node('section',undefined,'us-box us-drilldowns');
   growth.id='growth-inflation';growth.append(node('h2','GDP growth & inflation'));
   root.append(growth);
