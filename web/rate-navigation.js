@@ -88,7 +88,7 @@ export function renderRateNavigation(ctx,path,url,countryOption) {
     strip.hidden=false;
     for(const [id,name] of Object.entries(ctx.names).sort((a,b)=>a[1].localeCompare(b[1]))){
       const iso=ctx.economy?.countries?.[id]?.iso2;
-      const label=iso?Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' '+name:countryOption(name);
+      const label=iso && iso!=='JG'?Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' '+name:countryOption(name);
       picker.add(new Option(label,id));
     }
     picker.value=country;

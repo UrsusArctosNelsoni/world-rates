@@ -1,3 +1,5 @@
+import {countryCode, flag} from './country-flags.js';
+export {countryCode};
 import {chartTooltip} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
 import {pairs} from './detail.js';
@@ -25,23 +27,15 @@ const asDate = date => date ? new Date(date+'T00:00:00Z').toLocaleDateString('en
 const dateBack = (date,days)=>new Date(Date.parse(date+'T00:00:00Z')-days*864e5).toISOString().slice(0,10);
 const delta = (a,b)=>numeric(a)&&numeric(b)?Math.round((a-b)*10000)/100:null;
 const maxDate = dates=>dates.filter(Boolean).sort().at(-1);
-const iso = {
-  Argentina:'AR',Australia:'AU',Austria:'AT',Bahrain:'BH',Bangladesh:'BD',Belgium:'BE',Botswana:'BW',Brazil:'BR',Bulgaria:'BG',Canada:'CA',Chile:'CL',China:'CN',Colombia:'CO',Croatia:'HR',Cyprus:'CY',Czechia:'CZ','Czech Republic':'CZ',Denmark:'DK',Egypt:'EG',Estonia:'EE',Finland:'FI',France:'FR',Germany:'DE',Greece:'GR','Hong Kong':'HK',Hungary:'HU',Iceland:'IS',India:'IN',Indonesia:'ID',Ireland:'IE',Israel:'IL',Italy:'IT',Japan:'JP',Jordan:'JO',Kazakhstan:'KZ',Kenya:'KE',Latvia:'LV',Lithuania:'LT',Luxembourg:'LU',Malaysia:'MY',Malta:'MT',Mauritius:'MU',Mexico:'MX',Morocco:'MA',Namibia:'NA',Netherlands:'NL','New Zealand':'NZ',Nigeria:'NG',Norway:'NO',Pakistan:'PK',Peru:'PE',Philippines:'PH',Poland:'PL',Portugal:'PT',Qatar:'QA',Romania:'RO',Russia:'RU','Saudi Arabia':'SA',Serbia:'RS',Singapore:'SG',Slovakia:'SK',Slovenia:'SI','South Africa':'ZA','South Korea':'KR',Korea:'KR',Spain:'ES','Sri Lanka':'LK',Sweden:'SE',Switzerland:'CH',Taiwan:'TW',Thailand:'TH',Turkey:'TR','Türkiye':'TR',Uganda:'UG',Ukraine:'UA','United Kingdom':'GB','United States':'US',Venezuela:'VE',Vietnam:'VN',Zambia:'ZM','Euro area':'EU'
-};
 const aliases = {'Macedonia':'North Macedonia','United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
-export function countryCode(name){return iso[name] || iso[aliases[name]];}
 export function prependCountryFlag(element, name, iso2){
   const sprite=countryCode(name);
-  if(!sprite && !/^[A-Z]{2}$/.test(iso2))return;
+  if(!sprite && (iso2==='JG' || !/^[A-Z]{2}$/.test(iso2)))return;
   const icon=document.createElement('span');
   icon.setAttribute('aria-hidden','true');
   if(sprite)icon.className='flag flag-'+sprite;
   else icon.textContent=Array.from(iso2,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ';
   element.prepend(icon);
-}
-function flag(name){
-  const code=countryCode(name);
-  return code?'<span class="flag flag-'+code+'" aria-hidden="true"></span>':'';
 }
 function countryCell(name,href){
   return cell(flag(name)+(href?'<a class="row-link" href="'+escape(href)+'">'+escape(name)+'</a>':escape(name)),name);

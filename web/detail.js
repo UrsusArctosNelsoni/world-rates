@@ -1,3 +1,4 @@
+import {flag} from './country-flags.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {ratingHeaders, ratingRows} from './sovereign-ratings.js';
 import {mountPeerEditor} from './peer-editor.js';
@@ -27,8 +28,6 @@ const termShort = t => t < 1 ? monthsOf(t)+'M' : t+'Y';
 const yieldURL = (k,t) => '/bond-historical-data/'+k+'/'+termSlug(t)+'/';
 const spreadURL = (k,t,b,u) => '/spread/'+k+'-'+termSlug(t)+'-vs-'+b+'-'+termSlug(u)+'/';
 const compareURL = (k,b) => '/country-comparison/'+k+'-vs-'+b+'/';
-const flagCodes = {'united-states':'US','united-kingdom':'GB','south-korea':'KR','south-africa':'ZA','czech-republic':'CZ','new-zealand':'NZ','canada':'CA','germany':'DE','france':'FR','japan':'JP','italy':'IT','spain':'ES','australia':'AU','china':'CN','brazil':'BR','mexico':'MX','switzerland':'CH','netherlands':'NL','belgium':'BE','austria':'AT','denmark':'DK','portugal':'PT','greece':'GR','sweden':'SE','norway':'NO','finland':'FI','ireland':'IE','poland':'PL','hungary':'HU','israel':'IL','iceland':'IS','colombia':'CO','chile':'CL','india':'IN','turkey':'TR','slovakia':'SK','slovenia':'SI','latvia':'LV','lithuania':'LT','luxembourg':'LU','romania':'RO','estonia':'EE','croatia':'HR','cyprus':'CY','malta':'MT','bulgaria':'BG','indonesia':'ID'};
-const flag = k => flagCodes[k] ? '<span class="dt-flag" aria-hidden="true">'+Array.from(flagCodes[k],c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+'</span>' : '';
 const value = (r,t) => {
   if (!r) return undefined;
   const key=Object.keys(r.yields).find(key=>Math.abs(Number(key)-t)<0.001);
@@ -475,7 +474,7 @@ function countryPage(ctx,k){
   const n=ctx.names[k],rows=ctx.rows(k),r=ctx.countrySnapshot?rows.findLast(row=>curvePoints(row).length):rows.at(-1);
   const termList=tenors(rows),s10=value(r,10),s2=value(r,2),title=n+' Government Bonds - Yields Curve';
   const rate=bankRate(ctx,k),cds=cdsQuote(ctx,k),grade=rating(ctx,k),info=source(ctx.yields[n])||'<p class="detail-source">A reusable government yield series has not been connected for this market.</p>';
-  const hero=titleCard('COUNTRY • SUMMARY',flag(k)+esc(n.toUpperCase()),r?.date)+'<div class="detail-indicators"><h3>Main Indicators</h3><div class="indicator-grid"><div><b>10-Year Gov.Bond Yield:</b> '+show(s10)+'<br><b>Spread vs 2-Year Bond:</b> '+bp(spreadValue(s10,s2))+'</div><div><b>S&amp;P Rating:</b> '+esc(grade||'—')+'</div><div><b>Central Bank Rate:</b> '+rate+'</div><div><b>5Y Credit Default Swap:</b> '+(valid(cds)?show(cds,2,' bp'):'—')+'</div></div></div>';
+  const hero=titleCard('COUNTRY • SUMMARY',flag(n)+esc(n.toUpperCase()),r?.date)+'<div class="detail-indicators"><h3>Main Indicators</h3><div class="indicator-grid"><div><b>10-Year Gov.Bond Yield:</b> '+show(s10)+'<br><b>Spread vs 2-Year Bond:</b> '+bp(spreadValue(s10,s2))+'</div><div><b>S&amp;P Rating:</b> '+esc(grade||'—')+'</div><div><b>Central Bank Rate:</b> '+rate+'</div><div><b>5Y Credit Default Swap:</b> '+(valid(cds)?show(cds,2,' bp'):'—')+'</div></div></div>';
   const sections=[[n+' - Summary',(valid(s10)?'<p>The '+esc(n)+' 10-year government benchmark yield was <strong>'+show(s10)+'</strong> on '+esc(humanDate(r?.date))+'.</p>':'<p>No 10-year government bond observation is available.</p>')+info],
     [n+' Yield Curve','<p>The yield curve displays government bond yields across residual maturities. Hover over a maturity to compare observations. Use the legend to show or hide a curve.</p><div id="country-curves"></div><label class="dt-calendar">Observation <input id="curve-date" type="date" '+(r?'min="'+rows[0].date+'" max="'+r.date+'" value="'+r.date+'"':'disabled')+'></label><div id="curve-table"></div>'],
     [n+' Yield History',yearEndCurve(ctx,k)],
@@ -511,7 +510,7 @@ function countryPage(ctx,k){
 function historyPage(ctx,k,t){
   const n=ctx.names[k],rows=ctx.rows(k),series=seriesFor(rows,t),last=series.at(-1),title=n+' '+termName(t).replace(/\b\w/g,c=>c.toUpperCase())+' Bond',all=tenors(rows);
   const old=last?atLag(rows,last[0],1):undefined,change=spreadValue(last?.[1],value(old,t));
-  const intro=titleCard('GOVERNMENT BOND • YIELD',flag(k)+esc(n.toUpperCase())+' - '+esc(termName(t)),last?.[0],'<div class="detail-number">'+show(last?.[1])+'</div><p>'+bondChangeCell(change)+' &nbsp; 1 month</p>');
+  const intro=titleCard('GOVERNMENT BOND • YIELD',flag(n)+esc(n.toUpperCase())+' - '+esc(termName(t)),last?.[0],'<div class="detail-number">'+show(last?.[1])+'</div><p>'+bondChangeCell(change)+' &nbsp; 1 month</p>');
   const sections=[[title+' - Interactive Chart','<div id="history-chart"></div>'],
     [title+' - Latest Yield Change',rangeTable(series,'%')],
     [title+' - Yearly Range',yearlyTable(series,'%')],
@@ -522,14 +521,14 @@ function historyPage(ctx,k,t){
 }
 function comparisonPage(ctx,k,b){
   const a=ctx.names[k],n=ctx.names[b],x=ctx.rows(k),y=ctx.rows(b),left=x.at(-1),right=y.at(-1);
-  const intro=titleCard('COUNTRY • COMPARISON',flag(k)+esc(a.toUpperCase())+' &nbsp; vs &nbsp; '+flag(b)+esc(n.toUpperCase()))+marketSelector(ctx,k,b);
+  const intro=titleCard('COUNTRY • COMPARISON',flag(a)+esc(a.toUpperCase())+' &nbsp; vs &nbsp; '+flag(n)+esc(n.toUpperCase()))+marketSelector(ctx,k,b);
   page(ctx,a+' vs '+n+' Country Comparison',intro,[['Government Bonds Comparison','<div id="comparison-chart"></div>'+compareTable(ctx,k,b)],['Credit Rating comparison',table(['Agency',a,n],[['S&amp;P',esc(rating(ctx,k)||'—'),esc(rating(ctx,b)||'—')]])],['Interest Rate comparison',table(['Interest rates',a,n],[['Central Bank Rate',bankRate(ctx,k),bankRate(ctx,b)]])],['CDS comparison',table(['Credit default swap',a,n],[['5-year',show(cdsQuote(ctx,k),2,' bp'),show(cdsQuote(ctx,b),2,' bp')]])]],source(ctx.yields[a])+source(ctx.yields[n]));
   setupCurve(ctx.app.querySelector('#comparison-chart'),a+' and '+n+' Yield Curves',[{name:a+' ('+humanDate(left?.date)+')',date:left?.date,color:'#162bcd',points:curvePoints(left)},{name:n+' ('+humanDate(right?.date)+')',date:right?.date,color:'#397933',points:curvePoints(right)}]);
 }
 function spreadPage(ctx,k,t,b,u){
   const a=ctx.names[k],n=ctx.names[b],s=pairs(ctx,k,t,b,u),last=s.at(-1),title=a+' '+termName(t)+' / '+n+' '+termName(u)+' Spread';
   const peerFrequency=k!==b && t===10 && u===10 ? ([a,n].some(name=>ctx.yields[name]?.frequency==='monthly')?'monthly':'daily') : undefined;
-  page(ctx,title,titleCard('GOVERNMENT BONDS • SPREAD',flag(k)+esc(a)+' / '+flag(b)+esc(n),last?.[0],'<div class="detail-number">'+bp(last?.[1])+'</div>'),[[title+' - Interactive Chart','<div id="spread-chart"></div>'],[title+' - Latest variations',rangeTable(s,' bp',peerFrequency)],[title+' - Yearly Range',yearlyTable(s,' bp')],[a+' vs '+n+': Government Bond Spread Comparison',compareTable(ctx,k,b)+link(compareURL(k,b),'Country Full Comparison: '+a+' / '+n)]],source(ctx.yields[a])+(k===b?'':source(ctx.yields[n])));
+  page(ctx,title,titleCard('GOVERNMENT BONDS • SPREAD',flag(a)+esc(a)+' / '+flag(n)+esc(n),last?.[0],'<div class="detail-number">'+bp(last?.[1])+'</div>'),[[title+' - Interactive Chart','<div id="spread-chart"></div>'],[title+' - Latest variations',rangeTable(s,' bp',peerFrequency)],[title+' - Yearly Range',yearlyTable(s,' bp')],[a+' vs '+n+': Government Bond Spread Comparison',compareTable(ctx,k,b)+link(compareURL(k,b),'Country Full Comparison: '+a+' / '+n)]],source(ctx.yields[a])+(k===b?'':source(ctx.yields[n])));
   setupHistory(ctx.app.querySelector('#spread-chart'),title,s,' bp');
 }
 function detailDirectory(ctx,type) {
