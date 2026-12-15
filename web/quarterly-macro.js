@@ -14,6 +14,35 @@ function priorPeriod(period,steps){
   return Math.floor(n/4)+'-Q'+(n%4+1);
 }
 
+export function upcomingQuarter(last,today=new Date()){
+  const current=today.getUTCFullYear()+'-Q'+(1+Math.floor(today.getUTCMonth()/3));
+  const next=last && priorPeriod(last,-1);
+  return next && next>current?next:current;
+}
+
+export function quarterProjection(series,period){
+  if(series.outlook?.period===period)return series.outlook;
+  const survey=series.forecast?.values?.[period];
+  if(finite(survey?.[0]))return {growth:survey[0],vintage:survey[1],source:series.forecast.source,url:series.forecast.url};
+  // Compare the same quarter across years to preserve recurring seasonal movements.
+  if(!series.values[priorPeriod(period,1)])return null;
+  const periods=[12,8,4].map(lag=>priorPeriod(period,lag));
+  const rates=periods.map(p=>series.values[p]?.[0]);
+  if(!rates.every(finite))return null;
+  return {growth:rates.sort((a,b)=>a-b)[1],vintage:periods[0]+' – '+periods[2],model:true};
+}
+
+function projectedLevel(series,period,projection){
+  const previous=series.levels?.[priorPeriod(period,1)];
+  return finite(previous)&&finite(projection?.growth)?previous*(1+projection.growth/100):null;
+}
+
+function projectedYoY(series,period,projection){
+  if(finite(projection?.yoy))return projection.yoy;
+  const level=projectedLevel(series,period,projection),prior=series.levels?.[priorPeriod(period,4)];
+  return finite(level)&&finite(prior)&&prior>0?100*(level/prior-1):null;
+}
+
 function rate(value,prior,inflation){
   if(!finite(value))return el('span','—');
   const display=Number(value.toFixed(2));
@@ -59,10 +88,9 @@ function difference(actual,forecast,inflation){
   return el('span',text+(delta>0?' above':' below'),(inflation?delta<0:delta>0)?'pos':'neg');
 }
 
-function periodTable(series,annual,inflation,label,expectedYear){
+function periodTable(series,annual,inflation,label,expectedPeriod,projection){
   const periods=Object.keys(series.values).sort();
-  if(expectedYear)periods.push(expectedYear);
-  const projection=expectedYear===series.estimate?.year?series.estimate:null;
+  if(expectedPeriod)periods.push(expectedPeriod);
   const scroll=el('div',undefined,'macro-scroll');
   scroll.tabIndex=0;
   scroll.setAttribute('role','region');
@@ -70,31 +98,34 @@ function periodTable(series,annual,inflation,label,expectedYear){
   const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
   table.setAttribute('aria-label',label+' '+(annual?'annual':'quarterly')+' observations');
   for(const title of ['Measure',...periods]){
-    const th=el('th',title===expectedYear?title+'E':title);th.scope='col';head.append(th);
-    if(title===expectedYear){th.className='macro-projection';th.title='Full-year estimate';}
+    const th=el('th',title===expectedPeriod?title+'E':title);th.scope='col';head.append(th);
+    if(title===expectedPeriod){th.className='macro-projection';th.title=annual?'Full-year estimate':'Quarterly estimate';}
   }
   function add(name,cell){
     const tr=body.insertRow(),th=el('th',name);
     th.scope='row';tr.append(th);
     for(const period of periods){
       const td=tr.insertCell();
-      if(period===expectedYear)td.className='macro-projection';
+      if(period===expectedPeriod)td.className='macro-projection';
       td.append(cell(period));
     }
   }
   const growth=(p,i=0)=>annual?series.values[p]:series.values[p]?.[i];
   const estimate=p=>series.forecast?.values[p];
-  add((expectedYear?'Level':'Actual level')+(series.unit?' · '+series.unit:''),p=>{
-    if(p!==expectedYear)return numberCell(series.levels?.[p],series.unit);
-    const previous=series.levels?.[priorPeriod(p,1)];
-    return numberCell(finite(previous)&&finite(projection?.growth)?previous*(1+projection.growth/100):null,series.unit);
+  add((expectedPeriod?'Level':'Actual level')+(series.unit?' · '+series.unit:''),p=>{
+    if(p!==expectedPeriod)return numberCell(series.levels?.[p],series.unit);
+    return numberCell(projectedLevel(series,p,projection),series.unit);
   });
-  add(annual?'Annual growth':'Quarter-over-quarter growth',p=>rate(p===expectedYear?projection?.growth:growth(p),growth(priorPeriod(p,1)),inflation));
-  if(!annual)add('Year-over-year growth',p=>rate(growth(p,1),growth(priorPeriod(p,1),1),inflation));
+  add(annual?'Annual growth':'Quarter-over-quarter growth',p=>rate(p===expectedPeriod?projection?.growth:growth(p),growth(priorPeriod(p,1)),inflation));
+  if(!annual)add('Year-over-year growth',p=>rate(p===expectedPeriod?projectedYoY(series,p,projection):growth(p,1),growth(priorPeriod(p,1),1),inflation));
   add(annual?'Previous year’s growth':'Previous quarter’s QoQ growth',p=>rate(growth(priorPeriod(p,1)),undefined,false).textContent);
-  add(annual?'Forecast · annual growth':'Forecast · QoQ growth',p=>rate(p===expectedYear?projection?.growth:estimate(p)?.[0],undefined,false).textContent);
+  add(annual?'Forecast · annual growth':'Forecast · QoQ growth',p=>{
+    const value=p===expectedPeriod?projection?.growth:estimate(p)?.[0];
+    if(p===expectedPeriod && projection?.model)return '—';
+    return rate(value,undefined,false).textContent;
+  });
   add('Actual minus forecast',p=>difference(growth(p),estimate(p)?.[0],inflation));
-  if(series.forecast||projection)add('Forecast vintage',p=>(p===expectedYear?projection?.vintage:estimate(p)?.[1])||'—');
+  if(series.forecast||projection)add(projection?.model?'Forecast vintage / model sample':'Forecast vintage',p=>(p===expectedPeriod?projection?.vintage:estimate(p)?.[1])||'—');
   scroll.append(table);
   requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth;});
   return scroll;
@@ -111,15 +142,16 @@ function measure(box,records,inflation,label,spark){
   function display(freq){
     const series=records[freq],annual=freq==='annual',period=Object.keys(series.values).sort().at(-1);
     const year=String(new Date().getUTCFullYear());
-    const expectedYear=annual && (!period || period<year)?year:null;
-    const projection=expectedYear && series.estimate?.year===expectedYear?series.estimate:null;
+    const expectedPeriod=annual?(!period || period<year?year:null):upcomingQuarter(period);
+    const projection=annual?(series.estimate?.year===expectedPeriod?series.estimate:null):quarterProjection(series,expectedPeriod);
     for(const [key,b] of buttons)b.setAttribute('aria-pressed',String(key===freq));
     content.replaceChildren();
-    const summary=el('div',undefined,'macro-reading'),main=el('div'),reading=annual?series.values[period]:series.values[period][1];
-    const last=projection?expectedYear:period;
+    const summary=el('div',undefined,'macro-reading'),main=el('div'),reading=annual?series.values[period]:series.values[period]?.[1];
+    const last=projection?expectedPeriod:period;
     const prev=last?series.values[priorPeriod(last,1)]:null;
-    main.append(el('small',projection?year+'E · Expected annual growth':(period||year)+' · '+(annual?'Annual growth':'Year-over-year growth')),
-      rate(projection?projection.growth:reading,annual?prev:prev?.[1],inflation));
+    const estimateLabel=annual?'Expected annual growth':projection?.model?'Model estimate · QoQ growth':'Expected QoQ growth';
+    main.append(el('small',projection?expectedPeriod+'E · '+estimateLabel:(period||year)+' · '+(annual?'Annual growth':'Year-over-year growth')),
+      rate(projection?projection.growth:reading,annual?prev:prev?.[projection?0:1],inflation));
     summary.append(main);
     const points=Array.from({length:period?(annual?5:8):0},(_,i)=>{
       const p=priorPeriod(period,(annual?4:7)-i);
@@ -129,17 +161,20 @@ function measure(box,records,inflation,label,spark){
       const fig=el('figure');fig.append(spark(points,label+' growth'),el('figcaption',points[0].period+' – '+period));
       summary.append(fig);
     }
-    content.append(summary,periodTable(series,annual,inflation,label,expectedYear));
+    content.append(summary,periodTable(series,annual,inflation,label,expectedPeriod,projection));
     if(period)content.append(sourceNote(series,period));
-    if(expectedYear){
+    if(expectedPeriod){
       const p=el('p',undefined,'us-muted macro-key');
-      if(projection){
+      if(projection?.model){
+        p.textContent=expectedPeriod+'E · Model estimate using the median QoQ growth for this quarter in the previous three years ('+projection.vintage+').';
+      }else if(projection){
         const a=el('a',projection.source);a.href=projection.url;
-        p.append(year+'E · Full-year estimate from ',a,' · '+projection.vintage+'.');
-        if(finite(series.levels?.[priorPeriod(year,1)]))p.append(' The estimated level applies forecast growth to the previous year’s reported level.');
+        p.append(expectedPeriod+'E · '+(annual?'Full-year':'Quarterly')+' estimate from ',a,' · '+projection.vintage+'.');
       }else{
-        p.textContent=year+'E · A full-year forecast is unavailable for this measure.';
+        p.textContent=expectedPeriod+'E · '+(annual?'A full-year':'A quarterly')+' estimate is unavailable for this measure.';
       }
+      if(projection && finite(series.levels?.[priorPeriod(expectedPeriod,1)]))
+        p.append(' The estimated level applies forecast growth to the previous '+(annual?'year':'quarter')+'’s reported level.');
       content.append(p);
     }
     const note=el('p',undefined,'us-muted macro-key');

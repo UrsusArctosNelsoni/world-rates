@@ -252,7 +252,7 @@ def build(output, today=None):
         except (OSError,ValueError,KeyError,TypeError,EOFError, HTTPException) as e:
             print(f'Quarterly macro · {key} unavailable: {e}',flush=True)
             return key,[]
-    providers = ('weo','oecd','spf_gdp','spf_prices')
+    providers = ('weo','oecd','oecd_quarters','spf_gdp','spf_prices')
     def projections(provider):
         try:
             return forecasts(provider,today.year)
@@ -265,6 +265,8 @@ def build(output, today=None):
     expectations = {k:v for job in forecast_jobs.values() for k,v in job.result().items()}
     archive = json.loads(gzip.decompress(SEED.read_bytes())) if SEED.exists() else {}
     estimate_seed = json.loads((ROOT/'data/annual-estimates.json').read_text())
+    quarter_seed = json.loads((ROOT/'data/quarter-outlook.json').read_text())
+    quarter = quarter_from_month(today.year,today.month)
     year = str(today.year)
     output.mkdir(parents=True,exist_ok=True)
     countries = {iso:{} for iso in directory}
@@ -300,7 +302,8 @@ def build(output, today=None):
                     continue
                 for old in history:
                     matched = {**old.get('forecast',{}).get('values',{}), **matched}
-                matches = {p:matched[p] for p in s['values'] if p in matched}
+                matches = {p:v for p,v in matched.items() if p in s['values'] or
+                           (freq=='quarterly' and quarter<=p<=lag_period(quarter,-1))}
                 if matches:
                     annual_view = freq=='annual'
                     s['forecast'] = dict(source='IMF World Economic Outlook' if annual_view else 'Philadelphia Fed SPF',
@@ -318,5 +321,21 @@ def build(output, today=None):
                 slots = countries[iso].setdefault(metric,{})
                 series = slots.setdefault('annual',dict(values={},source=source,url=url,basis='Annual projections'))
                 series['estimate'] = dict(year=year,growth=current[0],vintage=current[1],source=source,url=url)
+            slots = countries[iso].get(metric,{})
+            observed = max(slots.get('quarterly',{}).get('values',{}),default=None)
+            target = max(quarter,lag_period(observed,-1)) if observed else quarter
+            candidates = []
+            for previous in saved:
+                old = previous.get(metric,{}).get('quarterly',{}).get('outlook',{})
+                if old.get('period')==target:
+                    candidates.append([old['growth'],old.get('yoy'),old['vintage']])
+            candidates.append(quarter_seed.get(iso,{}).get(metric,{}).get(target))
+            candidates.insert(0,expectations.get((iso,metric,'quarter_outlook'),{}).get(target))
+            latest = newest_estimate(candidates)
+            if latest is not None:
+                slots = countries[iso].setdefault(metric,{})
+                series = slots.setdefault('quarterly',dict(values={},source='OECD Economic Outlook',url=OUTLOOK,basis='Quarterly projections'))
+                series['outlook'] = dict(period=target,growth=latest[0],yoy=latest[1],vintage=latest[2],
+                                         source='OECD Economic Outlook',url=OUTLOOK)
         path.write_text(json.dumps(countries[iso],separators=(',',':'),allow_nan=False))
     return countries

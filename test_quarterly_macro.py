@@ -45,3 +45,13 @@ class QuarterlyMacroTests(unittest.TestCase):
         rows = [row,dict(row,FREQ='Q',OBS_VALUE='5'),dict(row,TIME_PERIOD='2025'),dict(row,OBS_VALUE='NaN')]
         self.assertEqual(oecd_estimate_rows(rows,2026,'EO 120'),
                          {('MEX','consumption','estimate'):{'2026':[0,'EO 120']}})
+
+    def test_quarterly_outlook_uses_published_levels_at_exact_lags(self):
+        from macro_forecasts import quarterly_outlook_rows
+        fixed=dict(REF_AREA='MEX',MEASURE='CPI',UNIT_MEASURE='IX',FREQ='Q')
+        rows=[dict(fixed,TIME_PERIOD=p,OBS_VALUE=str(v)) for p,v in
+              [('2025-Q4',100),('2026-Q2',108),('2026-Q3',110),('2026-Q4',121)]]
+        rates=quarterly_outlook_rows(rows,2026,'Economic Outlook No 120')['MEX','cpi','quarter_outlook']
+        self.assertEqual(rates['2026-Q4'],[10,21,'Economic Outlook No 120'])
+        self.assertIsNone(rates['2026-Q3'][1])
+        self.assertNotIn('2026-Q2',rates)

@@ -53,7 +53,7 @@ def weo_estimate_columns(headers, sheet, year):
 
 def newest_estimate(candidates):
     def edition(item):
-        vintage = item[1]
+        vintage = item[-1]
         number = re.search(r'\d+', vintage)
         return (int(number[0]) if number else 0, vintage.startswith('Fall'))
     return max((item for item in candidates if item is not None), key=edition, default=None)
@@ -63,6 +63,10 @@ def consumption_estimates(year):
     url = f'{OECD}/data/OECD.ECO.MAD,DSD_EO@DF_EO,/.PCP_YTYPCT.A?startPeriod={year}&endPeriod={year}&format=csvfile'
     with urlopen(outlook_request(url), timeout=30) as response:
         rows = list(csv.DictReader(io.StringIO(response.read(1_000_000).decode('utf-8-sig'))))
+    return oecd_estimate_rows(rows, year, outlook_vintage(rows))
+
+
+def outlook_vintage(rows):
     version = re.fullmatch(r'OECD\.ECO\.MAD:DSD_EO@DF_EO\(([\d.]+)\)', rows[0]['DATAFLOW'] if rows else '')
     if not version:
         raise ValueError('Missing OECD outlook edition')
@@ -74,7 +78,8 @@ def consumption_estimates(year):
         month = re.match(r'([A-Z][a-z]+ [0-9]{4})\s*[-–]', re.sub(r'<[^>]+>','',descriptions[0]).strip())
         if month:
             vintage += ' · '+month[1]
-    return oecd_estimate_rows(rows, year, vintage)
+    return vintage
+
 
 
 def oecd_estimate_rows(rows, year, vintage):
@@ -91,8 +96,39 @@ def oecd_estimate_rows(rows, year, vintage):
     return result
 
 
+def quarterly_outlook_rows(rows, year, vintage):
+    indicators = {'GDPV':('gdp','XDC'),'CPI':('cpi','IX'),'PCP':('consumption','GR')}
+    levels = {}
+    for row in rows:
+        indicator = indicators.get(row['MEASURE'])
+        if not indicator or row['UNIT_MEASURE']!=indicator[1] or row['FREQ']!='Q':
+            continue
+        period = re.fullmatch(r'(\d{4})-Q([1-4])',row['TIME_PERIOD'])
+        try:
+            value = float(row['OBS_VALUE'])
+        except (ValueError,TypeError):
+            continue
+        if period and math.isfinite(value) and value>0:
+            n = int(period[1])*4+int(period[2])-1
+            levels.setdefault((row['REF_AREA'],indicator[0],'quarter_outlook'),{})[n] = value
+    outlook = {}
+    for key, points in levels.items():
+        for n, value in points.items():
+            if n//4<year or n-1 not in points:
+                continue
+            growth = round(100*(value/points[n-1]-1),6)
+            yoy = round(100*(value/points[n-4]-1),6) if n-4 in points else None
+            outlook.setdefault(key,{})[f'{n//4}-Q{n%4+1}'] = [growth,yoy,vintage]
+    return outlook
+
+
 def forecasts(provider, year):
     result = {}
+    if provider == 'oecd_quarters':
+        url = f'{OECD}/data/OECD.ECO.MAD,DSD_EO@DF_EO,/.GDPV+CPI+PCP.Q?startPeriod={year-1}-Q1&endPeriod={year+1}-Q4&format=csvfile'
+        with urlopen(outlook_request(url),timeout=30) as response:
+            rows = list(csv.DictReader(io.StringIO(response.read(4_000_000).decode('utf-8-sig'))))
+        return quarterly_outlook_rows(rows,year,outlook_vintage(rows))
     if provider == 'oecd':
         return consumption_estimates(year)
     if provider == 'weo':
