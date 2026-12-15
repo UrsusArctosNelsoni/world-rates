@@ -266,6 +266,7 @@ export async function renderEconomy(ctx, slug, mode) {
   root.append(compareHost,statement,charts,dashboards);charts.append(filters);
   const manager=mountDashboards(dashboards,{country:payload,slug,node,routeURL:ctx.routeURL});
   const grid=node('div',undefined,'econ-board'),list=node('section',undefined,'econ-panel econ-list'),detail=node('section',undefined,'econ-panel econ-detail');
+  detail.id='indicator-history';detail.tabIndex=-1;
   list.setAttribute('aria-label','Economic indicators');detail.setAttribute('aria-label','Indicator history');
   grid.append(list,detail);charts.append(grid);
   const feedDown=Object.values(feeds).filter(f=>f?.status==='down');
@@ -354,4 +355,8 @@ export async function renderEconomy(ctx, slug, mode) {
     target.searchParams.set('econFreq',s.points[tableFreq]?.length?tableFreq:s.points.annual.length?'annual':'quarterly');
     location.href=target.href;
   }});
+  if(mode==='charts' && requestedIndicator && address.hash==='#'+detail.id){
+    detail.focus({preventScroll:true});
+    detail.scrollIntoView({block:'start'});
+  }
 }

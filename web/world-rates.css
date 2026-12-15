@@ -123,7 +123,12 @@ body[data-workspace="rates"] select:focus-visible {
 .us-curve .dc-legend{margin:4px 0}
 .us-curve .dc-plot svg{max-height:260px}
 .us-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:0}
-.us-metric{padding:8px 14px;min-width:0;border-left:1px solid var(--line)}
+.us-metric{position:relative;isolation:isolate;padding:8px 14px;min-width:0;border-left:1px solid var(--line)}
+.us-metric-history::before{content:"";position:absolute;inset:0}
+.us-metric-history:focus-visible::before{outline:2px solid var(--accent);outline-offset:-2px}
+.us-metric:has(.us-metric-history:hover) strong{color:#ffc266}
+.us-metric-history svg,.us-metric .field-help,.us-metric .us-muted a,.us-metric .us-review-link{position:relative;z-index:1}
+#indicator-history{scroll-margin-top:54px}
 .us-metric:first-child{padding-left:0;border-left:0}
 .us-metric strong small{color:var(--muted);font-size:12px;font-weight:normal}
 .us-metric svg{display:block;width:100%;height:48px;color:#83bddb}

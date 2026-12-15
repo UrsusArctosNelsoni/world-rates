@@ -27,7 +27,11 @@ function link(text,url){const a=node('a',text);a.href=url;return a;}
 function econURL(ctx,slug,key,freq){
   const u=new URL(ctx.routeURL('/economic-environment/'+slug+'/'),location.origin);
   u.searchParams.set('econView',key?'charts':'table');
-  if(key){u.searchParams.set('econIndicator',key);u.searchParams.set('econFreq',freq);}
+  if(key){
+    u.searchParams.set('econIndicator',key);
+    u.searchParams.set('econFreq',freq);
+    u.hash='indicator-history';
+  }
   return u.href;
 }
 function periodAt(index,quarterly){
@@ -76,7 +80,8 @@ function economicCard(ctx,slug,raw,key,label,frequency,unit){
   const last=points.at(-1);
   const val=node('strong',number.format(last.value));val.append(node('small',' '+unit));
   const chart=link('Open history',econURL(ctx,slug,key,frequency));
-  chart.setAttribute('aria-label',label+' history');
+  chart.className='us-metric-history';
+  chart.setAttribute('aria-label',label+' · '+frequency+' history');
   chart.replaceChildren(spark(points,label,unit),node('span',points[0].period+' — '+last.period+' ↗'));
   const change=yearChange(key,last.value,points.at(-2)?.value);
   const delta=node('div',change?signed(change.delta)+' '+(unit==='USD bn'?'bn':(unit.startsWith('%') || unit==='pp')?'pp':unit)+' '+(quarterly?'QoQ':'YoY'):'Prior period unavailable',change?.tone || 'us-muted');
