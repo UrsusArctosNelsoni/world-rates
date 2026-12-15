@@ -4,7 +4,10 @@ import io
 import re
 import subprocess
 from datetime import date
+from html.parser import HTMLParser
 from http.client import HTTPException
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 from pathlib import Path
 
@@ -116,10 +119,60 @@ def python_pdf_text(binary):
     except Exception as exc:
         raise ValueError("Could not extract IMF structural appendix tables") from exc
 
-def fetch(year, month, countries):
+OCTOBER_2026 = "https://www.imf.org/en/publications/fm/issues/2026/10/05/fiscal-monitor-october-2026"
+
+
+class AppendixLinks(HTMLParser):
+    def __init__(self, issue):
+        super().__init__()
+        self.issue = issue
+        self.href = ""
+        self.label = []
+        self.pdfs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.href = dict(attrs).get("href") or ""
+            self.label = []
+
+    def handle_data(self, data):
+        if self.href:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag != "a" or not self.href:
+            return
+        url = urljoin(self.issue, self.href)
+        parts = urlsplit(url)
+        label = " ".join(" ".join(self.label).lower().split())
+        if (parts.scheme == "https" and parts.hostname in {"www.imf.org", "imf.org"}
+                and parts.path.lower().endswith(".pdf")
+                and ("statistical appendix" in label or parts.path.lower().endswith("/msa.pdf"))):
+            self.pdfs.append(url)
+        self.href = ""
+
+
+def appendix_binary(year, month):
     url = f"{BASE}/{year}/{month}/english/msa.pdf"
-    with urlopen(url, timeout=8) as response:
-        binary = response.read(8_000_001)
+    try:
+        with urlopen(url, timeout=8) as response:
+            return response.read(8_000_001), url
+    except HTTPError as exc:
+        if exc.code != 404 or (year, month) != (2026, "october"):
+            raise
+    links = AppendixLinks(OCTOBER_2026)
+    with urlopen(OCTOBER_2026, timeout=8) as response:
+        links.feed(response.read(2_000_000).decode("utf-8-sig"))
+    links.close()
+    for alternate in dict.fromkeys(links.pdfs):
+        if alternate != url:
+            with urlopen(alternate, timeout=8) as response:
+                return response.read(8_000_001), alternate
+    raise ValueError("No downloadable structural appendix found on the IMF October issue page")
+
+
+def fetch(year, month, countries):
+    binary, url = appendix_binary(year, month)
     if len(binary) > 8_000_000 or not binary.startswith(b"%PDF-"):
         raise ValueError("Expected IMF appendix PDF")
     try:

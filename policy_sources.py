@@ -113,6 +113,7 @@ def _direct(country, download):
 # Dated official decisions that postdate the BIS daily release. Never extend a
 # rate to the build date. A newer or same-day BIS observation takes precedence.
 DECISIONS = {
+    'Saudi Arabia': ('2026-12-09', 4.50, 4.75, 'https://sama.gov.sa/en-US/MediaCenter/News/Pages/news-1180.aspx'),
     'India': ('2026-12-04', 5.50, 6.00, 'https://www.rbi.org.in/scripts/FS_PressRelease.aspx?prid=64116'),
     'South Korea': ('2026-11-26', 3.00, 3.25, 'https://www.bok.or.kr/eng/bbs/E0000627/view.do?menuNo=400022&nttId=11067085'),
     'Morocco': ('2026-09-22', 2.25, 2.25, 'https://www.bkam.ma/en/content/download/851045/9186654/CdP_ConseilBAM_T3_2026_En.pdf'),
@@ -138,12 +139,27 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'Israel': ('Bank of Israel', policy_daily.IL_URL, policy_daily.israel),
+    'Serbia': ('National Bank of Serbia', policy_daily.RS_URL, policy_daily.serbia),
     'Colombia': ('Banco de la República', policy_daily.CO_URL, policy_daily.colombia),
     'Morocco': ('Bank Al-Maghrib', policy_daily.MA_URL, policy_daily.morocco),
 }
 
 
-def extend_policy(history, observations, country):
+def national_observations(country, download, today):
+    _, url, parse = NATIONAL[country]
+    if country != 'Serbia':
+        return url, parse(download(url), today)
+    # The landing page can switch to next year's meeting calendar in December.
+    for candidate in (f'{url}{today.year}/', url, f'{url}{today.year-1}/'):
+        try:
+            return candidate, parse(download(candidate), today)
+        except SOURCE_ERRORS as exc:
+            last_error = exc
+    raise ValueError('No published Serbian policy decision found') from last_error
+
+
+def extend_policy(history, observations, country, source_url=None):
     """Append only newer national observations. Keep BIS history and verified change dates."""
     name, url, _ = NATIONAL[country]
     base = (history or {}).get('rows', [])
@@ -158,7 +174,7 @@ def extend_policy(history, observations, country):
         base = base[:-1]
         new_rows = [observations[-1]]
     result = _series([*base, *new_rows], source=name, nationalSource=name,
-                     url=url, authority=country, kind='policy rate')
+                     url=source_url or url, authority=country, kind='policy rate')
     change = result['lastChange']
     if change and change['date'] == new_rows[0][0] and base:
         gap = date.fromisoformat(change['date']) - date.fromisoformat(base[-1][0])
@@ -180,7 +196,7 @@ def policy_snapshot(previous=None, download=_download, checks=None):
     with ThreadPoolExecutor(5) as pool:
         bulk = pool.submit(lambda:parse_bis(download(BIS_BULK)))
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
-        national = {country:pool.submit(download, spec[1]) for country,spec in NATIONAL.items()}
+        national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL}
         try:
             result.update(bulk.result())
             checks["BIS policy rates"] = True
@@ -198,8 +214,13 @@ def policy_snapshot(previous=None, download=_download, checks=None):
         apply_published_decisions(result)
         for country, future in national.items():
             try:
-                observations = NATIONAL[country][2](future.result(), date.today())
-                result[country] = extend_policy(result.get(country), observations, country)
+                url, observations = future.result()
+                history = result.get(country)
+                cached = (previous or {}).get(country, {})
+                latest = max(observations[-1][0], ((history or {}).get('rows') or [['']])[-1][0])
+                if cached.get('rows') and cached['rows'][-1][0] > latest:
+                    raise ValueError('National and BIS feeds end before the saved observation')
+                result[country] = extend_policy(history, observations, country, url)
                 checks[country+" direct"] = True
             except SOURCE_ERRORS as error:
                 checks[country+" direct"] = False

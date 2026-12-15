@@ -1,6 +1,9 @@
-"""Dated policy observations published by the Moroccan and Colombian central banks."""
+"""Dated observations from national central banks."""
+import csv
+import io
+import math
 import re
-from datetime import datetime
+from datetime import date, datetime
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
@@ -62,3 +65,41 @@ def morocco(raw, today):
     if not values:
         raise ValueError('No dated key-rate observations')
     return [(day.isoformat(), rate, rate) for day, rate in sorted(values.items())]
+
+
+IL_URL = ('https://edge.boi.org.il/FusionEdgeServer/sdmx/v2/data/dataflow/BOI.STATISTICS/'
+          'BR/1.0/MNT_RIB_BOI_D?format=csv&labels=both&lastNObservations=400')
+RS_URL = 'https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/sednica-izvrsnog-odbora/'
+
+
+def israel(raw, today):
+    values = {}
+    for row in csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))):
+        if (row['SERIES_CODE'], row['FREQ'], row['UNIT_MEASURE'], row['UNIT_MULT']) != ('MNT_RIB_BOI_D', 'D', 'PT', '0'):
+            continue
+        if not row['OBS_VALUE']:
+            continue
+        day = date.fromisoformat(row['TIME_PERIOD'])
+        rate = float(row['OBS_VALUE'])
+        if day <= today and math.isfinite(rate) and values.setdefault(day, rate) != rate:
+            raise ValueError('Conflicting Bank of Israel rates')
+    if not values:
+        raise ValueError('No dated Bank of Israel rate')
+    return [(day.isoformat(), rate, rate) for day, rate in sorted(values.items())]
+
+
+def serbia(raw, today):
+    for table in re.findall(r'<table\b[^>]*>(.*?)</table>', raw.decode('utf-8-sig'), re.S | re.I):
+        year = re.search(r'<th>\s*(\d{4})\s*</th>\s*<th>\s*Key policy rate', table, re.I)
+        if not year:
+            continue
+        quotes = re.findall(r'<th>\s*(\d{1,2} [A-Za-z]+)\s*</th>\s*'
+                            r'<td\b[^>]*data-title="Key policy rate [^"]*"[^>]*>\s*(\d+(?:\.\d+)?)\s*</td>', table, re.I)
+        values = []
+        for label, value in quotes:
+            day = datetime.strptime(f'{label} {year[1]}', '%d %B %Y').date()
+            if day <= today:
+                values.append((day.isoformat(), float(value), float(value)))
+        if values:
+            return sorted(values)
+    raise ValueError('No published National Bank of Serbia decisions')

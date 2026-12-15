@@ -10,6 +10,13 @@ class StructuralTests(unittest.TestCase):
         self.assertEqual(next(structural.editions(date(2027, 3, 1))), (2026, "october"))
         self.assertEqual(next(structural.editions(date(2027, 4, 1))), (2027, "april"))
 
+    def test_discovers_only_official_appendix_pdfs(self):
+        links = structural.AppendixLinks(structural.OCTOBER_2026)
+        links.feed('<a href="/release/appendix.pdf">Methodological and <b>Statistical Appendix</b></a>'
+                   '<a href="/release/chapter.pdf">Online annexes</a>'
+                   '<a href="https://example.com/msa.pdf">Statistical Appendix</a>')
+        self.assertEqual(links.pdfs, ['https://www.imf.org/release/appendix.pdf'])
+
     def test_changed_pdf_requires_review(self):
         with self.assertRaisesRegex(ValueError, "three structural tables"):
             structural.extract("Fiscal Monitor without tables", 2026, "october", {})

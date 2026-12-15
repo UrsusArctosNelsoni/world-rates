@@ -175,11 +175,11 @@ export function renderSecondary(ctx,path) {
 function connectionHealth(available, day, windowDays, checkedAt, discontinued=false) {
   if(available===false)return ['Down',day?'Refresh failed. Cached observations are shown.':'Refresh failed. Check the source or connection.'];
   if(!day)return ['Down','No validated observations are available.'];
-  if(discontinued)return ['Stale','Publisher discontinued this series. The nightly refresh still checks for newer observations.'];
   if(available!==true||!Number.isFinite(Date.parse(checkedAt)))return ['Down','No verified refresh time.'];
   if(Date.now()-Date.parse(checkedAt)>4*MS_DAY)return ['Stale','Last successful refresh was over four days ago. Check the preview rebuild.'];
   const age=Math.floor(Date.now()/MS_DAY)-Math.floor(Date.parse(day)/MS_DAY);
   if(!Number.isFinite(age)||age<0)return ['Down','Observation date could not be verified.'];
+  if(discontinued)return ['Historical','Publisher discontinued this series. The latest refresh confirmed the final observation.'];
   if(windowDays&&age>windowDays)return ['Stale','Latest observation exceeds the '+windowDays+'-day freshness window.'];
   return ['OK','Refresh succeeded.'];
 }
@@ -242,8 +242,9 @@ function connections(ctx) {
   });
   if(!fxCurrencies.length)fxCurrencies.push(['FX currency directory',...status(['Down','The currency snapshot could not be loaded.']),'—','—','—']);
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
-  const filters=[['All',total],['Needs attention',total-(counts.OK||0)],
-    ...['OK','Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
+  const needsAttention=label=>['Stale','Setup needed','Down'].includes(label);
+  const filters=[['All',total],['Needs attention',Object.entries(counts).reduce((sum,[label,n])=>sum+(needsAttention(label)?n:0),0)],
+    ...['OK',...(counts.Historical?['Historical']:[]),'Stale','Setup needed','Down'].map(label=>[label,counts[label]||0])];
   const summary='<div class="connection-filters" role="group" aria-label="Filter connections by status">'+filters.map(([label,n])=>
     '<button type="button" data-filter="'+label+'" '+(label!=='All'&&label!=='Needs attention'?'data-connection-status="'+label+'" ':'')+
     'aria-pressed="'+(label==='All')+'">'+label+' ('+n+')</button>').join('')+'</div>';
@@ -265,7 +266,7 @@ function connections(ctx) {
       let matching=0;
       for(const row of panel.querySelectorAll('tbody tr')){
         const label=row.querySelector('[data-connection-status]').dataset.connectionStatus;
-        const show=filter==='All'||filter===label||(filter==='Needs attention'&&label!=='OK');
+        const show=filter==='All'||filter===label||(filter==='Needs attention'&&needsAttention(label));
         row.hidden=!show;
         if(show)matching++;
       }
