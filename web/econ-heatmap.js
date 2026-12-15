@@ -6,16 +6,9 @@ import {addFieldHelp} from './field-help.js';
 import {reviewReason} from './economy-accounts.js';
 import {yearChange} from './economy-statement.js';
 
-const headings = {
-  ca_gdp: 'Current acct / GDP', niip_gdp: 'Net IIP / GDP', reserves_gdp: 'Reserves / GDP',
-  short_debt_reserves_wdi: 'Short-term ext. debt / reserves', budget_balance: 'Budget balance / GDP',
-  government_debt: 'Govt debt / GDP', capb: 'Cyclically adj. primary balance',
-  fx_debt_share: 'FX debt share', nonresident_debt_share: 'Nonresident debt share',
-  projected_r_g: 'Projected rate − growth', gross_financing_need: 'Projected gross financing need',
-  nominal_gdp_usd_bn: 'Nominal GDP (USD bn)', cpi_3y_avg: 'CPI inflation (3Y avg)',
-  credit_gap: 'Credit / GDP gap', dsr_gap: 'Debt service gap'
-};
-const keys = Object.keys(headings);
+const keys = ['ca_gdp','niip_gdp','reserves_gdp','short_debt_reserves_wdi','budget_balance',
+  'government_debt','capb','fx_debt_share','nonresident_debt_share','projected_r_g',
+  'gross_financing_need','nominal_gdp_usd_bn','cpi_3y_avg','credit_gap','dsr_gap'];
 const fmt = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 function el(tag, text) {
   const element=document.createElement(tag);
@@ -46,6 +39,17 @@ export function renderHeatmap(host,{world,slug}) {
   })).sort((a,b)=>a.name.localeCompare(b.name));
   const labels=Object.fromEntries(keys.map(k=>[k,countries.find(c=>c.cells[k].s?.label)?.cells[k].s.label || k.replaceAll('_',' ')]));
   const root=el('section');root.className='econ-heatmap';
+  const style=el('style',`
+.econ-heatmap .hm-controls{display:flex;gap:.7rem;flex-wrap:wrap;align-items:end;margin:.6rem 0}
+.econ-heatmap label{display:grid;gap:.25rem}.econ-heatmap .hm-scroll{max-height:65vh;overflow:auto}
+.econ-heatmap table{border-collapse:separate;border-spacing:2px;font-size:.85rem;width:100%}
+.econ-heatmap th,.econ-heatmap td{padding:.4rem;min-width:6.2rem}.econ-heatmap th{background:#172330;color:#d4dfeb;white-space:normal;max-width:13rem}
+.econ-heatmap thead th{position:sticky;top:0;z-index:2}
+.econ-heatmap tr>th:first-child{position:sticky;left:0;z-index:1}.econ-heatmap thead tr>th:first-child{z-index:3}
+#app .econ-heatmap table td{background:#15202e;color:#e2e9f2;text-align:right}#app .econ-heatmap table td.hm-favorable{background:#193c32}
+#app .econ-heatmap table td.hm-adverse{background:#4b2a32}#app .econ-heatmap table td.hm-review{background:#651e2c;color:#fff2f4;box-shadow:inset 3px 0 #f16b7d}
+.econ-heatmap small{display:block}.econ-heatmap [tabindex]:focus-visible{outline:3px solid #ffb552;outline-offset:-3px}
+`);
   const controls=el('div');controls.className='hm-controls';
   function field(name,input){input.setAttribute('aria-label',name);const l=el('label',name);l.append(input);controls.append(l);return input;}
   const query=field('Find country',el('input'));query.type='search';
@@ -60,7 +64,7 @@ export function renderHeatmap(host,{world,slug}) {
   const tip=chartTooltip(root);
   const legend=el('p','Green · easing pressure. Red · rising pressure. Gray · unchanged, context-dependent, or insufficient data. Deep red · annual review threshold. Select a cell for its source and explanation.');
   const details=el('p');details.setAttribute('aria-live','polite');
-  root.append(controls,notice,legend,summary,scroll,details);host.replaceChildren(root);
+  root.append(style,controls,notice,legend,summary,scroll,details);host.replaceChildren(root);
   let viewCountries=countries, custom=false, active;
   function close(){active=null;tip.hide();}
   function show(cell,event){
@@ -85,7 +89,6 @@ export function renderHeatmap(host,{world,slug}) {
   };
   function inspect(cell){
     details.textContent=cell.dataset.info;
-    addFieldHelp(details,cell.dataset.key,cell.dataset.metric);
     if(/^https?:\/\//.test(cell.dataset.url || '')){
       const a=el('a','Open source');a.href=cell.dataset.url;a.target='_blank';a.rel='noopener noreferrer';details.append(' ',a);
     }
@@ -111,11 +114,10 @@ export function renderHeatmap(host,{world,slug}) {
     const rows=eligible().filter(c=>matches(c.name));
     summary.textContent=rows.length+' of '+viewCountries.length+(custom?' selected countries':' countries');
     const table=el('table');table.setAttribute('aria-label','Latest fragility indicators by country');
-    table.classList.toggle('hm-matrix',visible.length>1);
     const header=table.createTHead().insertRow();
     for(const key of [null,...visible]){
-      const th=el('th',key?(visible.length>1?headings[key]:labels[key]):'Country');th.scope='col';header.append(th);
-      if(key){th.title=labels[key];th.setAttribute('aria-label',labels[key]);addFieldHelp(th,key,labels[key]);}
+      const th=el('th',key?labels[key]:'Country');th.scope='col';header.append(th);
+      if(key)addFieldHelp(th,key,labels[key]);
     }
     const body=table.createTBody();
     for(const country of rows){
@@ -125,7 +127,6 @@ export function renderHeatmap(host,{world,slug}) {
         const c=country.cells[key], td=tr.insertCell(), unit=c.s?.unit || '';
         const deltaUnit=unit.includes('%')?'pp':unit;
         const trend=c.change?c.change.symbol+' '+fmt.format(Math.abs(c.change.delta))+' '+deltaUnit:'';
-        td.dataset.heading=headings[key];td.dataset.key=key;
         td.tabIndex=0;td.className='hm-'+(c.reason?'review':c.change?.tone || 'neutral');
         td.append(el('strong',c.p?fmt.format(c.value):'—'));
         if(c.p) td.append(el('small',c.p),el('small',trend || 'No prior period'));
