@@ -21,3 +21,12 @@ class QuarterlyMacroTests(unittest.TestCase):
     def test_deflator_matches_period_and_excludes_zero_denominators(self):
         self.assertEqual(deflator({'2025-Q1':120,'2025-Q2':105,'2025-Q3':99},
                                   {'2025-Q1':100,'2025-Q3':0}),{'2025-Q1':120})
+
+    def test_forecast_targets_next_quarter_with_consistent_growth_units(self):
+        from macro_forecasts import survey_rows
+        rows = iter([('YEAR','QUARTER','CPI2','CPI3'),(2024,4,17,4),(2025,1,19,'.')])
+        result = survey_rows(rows,'CPI3',2026)
+        self.assertEqual(list(result),['2025-Q1'])
+        rate, vintage = result['2025-Q1']
+        self.assertEqual(vintage,'2024-Q4')
+        self.assertAlmostEqual((1+rate/100)**4,1.04,places=7)

@@ -41,90 +41,117 @@ function sourceNote(series,period){
   return p;
 }
 
-function history(series,periods,annual,inflation){
-  const details=el('details',undefined,'us-disclosure');
-  details.append(el('summary',annual?'Annual history':'Quarterly history'));
-  const table=el('table');
-  const head=table.createTHead().insertRow();
-  for(const title of (annual?['Year','Annual change']:['Quarter','QoQ','YoY'])){
-    const th=el('th',title);th.scope='col';head.append(th);
-  }
-  const body=table.createTBody();
-  for(const period of periods.slice().reverse()){
-    const row=body.insertRow(),th=el('th',period);th.scope='row';row.append(th);
-    const prev=series.values[priorPeriod(period,1)];
-    if(annual)row.insertCell().append(rate(series.values[period],prev,inflation));
-    else series.values[period].forEach((v,i)=>row.insertCell().append(rate(v,prev?.[i],inflation)));
-  }
-  details.append(table);return details;
+function numberCell(value,unit){
+  if(!finite(value))return el('span','—');
+  const cell=el('span',new Intl.NumberFormat('en-US',{
+    notation:Math.abs(value)>=1e6?'compact':'standard',maximumFractionDigits:2
+  }).format(value));
+  cell.title=new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(value)+' '+(unit||'');
+  return cell;
 }
 
-function measure(label,records,inflation,spark){
-  const card=el('div',undefined,'macro-measure'),title=el('h3',label);card.append(title);
-  const series=records?.quarterly || records?.annual;
-  if(!series){
-    card.append(el('p','No observations in the connected sources.','us-muted'));
-    return card;
+function difference(actual,forecast,inflation){
+  if(!finite(actual)||!finite(forecast))return el('span','—');
+  const delta=Number((actual-forecast).toFixed(2));
+  if(delta===0)return el('span','In line');
+  const text=(delta>0?'+':'')+delta.toFixed(2)+' pp';
+  return el('span',text+(delta>0?' above':' below'),(inflation?delta<0:delta>0)?'pos':'neg');
+}
+
+function periodTable(series,annual,inflation,label){
+  const periods=Object.keys(series.values).sort().reverse();
+  const scroll=el('div',undefined,'macro-scroll');
+  scroll.tabIndex=0;
+  scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label',label+' history, newest first');
+  const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+  table.setAttribute('aria-label',label+' '+(annual?'annual':'quarterly')+' observations');
+  for(const title of ['Measure',...periods]){
+    const th=el('th',title);th.scope='col';head.append(th);
   }
-  const annual=!records.quarterly;
-  const periods=Object.keys(series.values).sort(),period=periods.at(-1),prev=series.values[priorPeriod(period,1)];
-  title.append(el('small',period));
-  const readings=el('dl');
-  const values=annual?[series.values[period]]:series.values[period];
-  values.forEach((v,i)=>{
-    const item=el('div'),label=annual?'Annual change':i===0?'Quarter over quarter':'Year over year';
-    const dd=el('dd');dd.append(rate(v,annual?prev:prev?.[i],inflation));
-    item.append(el('dt',label),dd);readings.append(item);
-  });
-  card.append(readings);
-  if(annual)card.append(el('p','Quarterly series unavailable.','us-muted'));
-  else{
-    const trend=Array.from({length:8},(_,i)=>{
-      const p=priorPeriod(period,7-i);
-      return {period:p,value:series.values[p]?.[1]};
+  function add(name,cell){
+    const tr=body.insertRow(),th=el('th',name);
+    th.scope='row';tr.append(th);
+    for(const period of periods)tr.insertCell().append(cell(period));
+  }
+  const growth=(p,i=0)=>annual?series.values[p]:series.values[p]?.[i];
+  const estimate=p=>series.forecast?.values[p];
+  add('Actual level'+(series.unit?' · '+series.unit:''),p=>numberCell(series.levels?.[p],series.unit));
+  add(annual?'Annual growth':'Quarter-over-quarter growth',p=>rate(growth(p),growth(priorPeriod(p,1)),inflation));
+  if(!annual)add('Year-over-year growth',p=>rate(growth(p,1),growth(priorPeriod(p,1),1),inflation));
+  add(annual?'Previous year’s growth':'Previous quarter’s QoQ growth',p=>rate(growth(priorPeriod(p,1)),undefined,false).textContent);
+  add(annual?'Forecast · annual growth':'Forecast · QoQ growth',p=>rate(estimate(p)?.[0],undefined,false).textContent);
+  add('Actual minus forecast',p=>difference(growth(p),estimate(p)?.[0],inflation));
+  if(series.forecast)add('Forecast vintage',p=>estimate(p)?.[1]||'—');
+  scroll.append(table);return scroll;
+}
+
+function measure(box,records,inflation,label,spark){
+  const tabs=el('div',undefined,'macro-tabs'),content=el('div',undefined,'macro-measure');
+  box.replaceChildren(tabs,content);
+  if(!records?.quarterly && !records?.annual){
+    content.append(el('p','No observations in the connected sources.','us-muted'));
+    return;
+  }
+  const buttons=new Map();
+  function display(freq){
+    const series=records[freq],annual=freq==='annual',period=Object.keys(series.values).sort().at(-1);
+    for(const [key,b] of buttons)b.setAttribute('aria-pressed',String(key===freq));
+    content.replaceChildren();
+    const summary=el('div',undefined,'macro-reading'),main=el('div'),reading=annual?series.values[period]:series.values[period][1];
+    const prev=series.values[priorPeriod(period,1)];
+    main.append(el('small',period+' · '+(annual?'Annual growth':'Year-over-year growth')),rate(reading,annual?prev:prev?.[1],inflation));
+    summary.append(main);
+    const points=Array.from({length:annual?5:8},(_,i)=>{
+      const p=priorPeriod(period,(annual?4:7)-i);
+      return {period:p,value:annual?series.values[p]:series.values[p]?.[1]};
     });
-    if(trend.filter(p=>finite(p.value)).length>=2){
-      const fig=el('figure');
-      fig.append(spark(trend,label+' year-over-year change'),el('figcaption','YoY · '+trend[0].period+' – '+period));
-      card.append(fig);
+    if(points.filter(p=>finite(p.value)).length>=2){
+      const fig=el('figure');fig.append(spark(points,label+' growth'),el('figcaption',points[0].period+' – '+period));
+      summary.append(fig);
     }
-  }
-  card.append(sourceNote(series,period),history(series,periods,annual,inflation));
-  const a=records.annual;
-  if(!annual && a){
-    const years=Object.keys(a.values).sort(),year=years.at(-1);
-    if(year+'-Q4'>period){
-      const note=el('p',year+' annual change · ','us-muted');
-      note.append(rate(a.values[year],a.values[priorPeriod(year,1)],inflation));
-      card.append(note,sourceNote(a,year));
+    content.append(summary,periodTable(series,annual,inflation,label),sourceNote(series,period));
+    const note=el('p',undefined,'us-muted macro-key');
+    if(series.forecast){
+      const a=el('a',series.forecast.source);a.href=series.forecast.url;
+      note.append(a,annual?' · Prior autumn’s projection for the reporting year. Differences can reflect reporting conventions and revisions.':
+        ' · Median from the prior quarter’s survey, converted to quarterly growth. Actuals include later revisions.');
+    }else{
+      note.append(!annual && records.annual?.forecast?
+        'Quarterly forecast unavailable. Select Annual for the IMF projection.':
+        'No comparable historical forecast is available for this series.');
     }
+    content.append(note,el('p',inflation?'Green indicates slower inflation or a reading below forecast. Red indicates faster inflation or a reading above forecast.':
+      'Green indicates expansion or growth above forecast. Red indicates contraction or growth below forecast.','us-muted macro-key'));
   }
-  return card;
+  for(const [key,title] of [['quarterly','Quarterly'],['annual','Annual']]){
+    const button=el('button',title);button.type='button';button.disabled=!records[key];
+    button.onclick=()=>display(key);buttons.set(key,button);tabs.append(button);
+  }
+  display(records.quarterly?'quarterly':'annual');
 }
 
 export function mountQuarterlyMacro(root,slug,spark){
   const group=el('div',undefined,'macro-panels');
-  function section(id,label){
-    const box=el('section',undefined,'us-box');box.id=id;
-    box.append(el('h2',label));
-    const body=el('div','Loading observations…');box.append(body);group.append(box);return body;
-  }
-  const gdp=section('gdp-growth','Real GDP growth'),inflation=section('inflation','Inflation');
+  const sections=[
+    ['gdp-growth','Real GDP','gdp'],
+    ['inflation','Consumer price index (CPI)','cpi'],
+    ['consumption-prices',slug==='united-states'?'PCE price index':'Household consumption deflator','consumption']
+  ];
+  const panels=sections.map(([id,label])=>{
+    const section=el('section',undefined,'us-box');section.id=id;
+    const body=el('div','Loading observations…');
+    section.append(el('h2',label),body);group.append(section);return body;
+  });
   root.append(group);
   async function load(){
     try{
       const response=await fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json');
       if(!response.ok)throw new Error('quarterly data');
       const data=await response.json();
-      gdp.replaceChildren(measure('Real GDP',data.gdp,false,spark));
-      if(data.gdp)gdp.append(el('p','Green = expansion. Red = contraction. Quarterly growth is not annualized.','us-muted macro-key'));
-      const cards=el('div',undefined,'macro-price-grid');
-      const label=slug==='united-states'?'PCE price index':'Household consumption deflator';
-      cards.append(measure('Consumer price index (CPI)',data.cpi,true,spark),measure(label,data.consumption,true,spark));
-      inflation.replaceChildren(cards);
-      if(data.cpi || data.consumption)inflation.append(el('p','Green = inflation slowed. Red = inflation accelerated. Each rate is compared with the previous period’s reading.','us-muted macro-key'));
+      sections.forEach(([,label,key],i)=>measure(panels[i],data[key],key!=='gdp',label,spark));
     }catch{
-      for(const panel of [gdp,inflation]){
+      for(const panel of panels){
         const retry=el('button','Retry');retry.type='button';retry.onclick=load;
         panel.replaceChildren('Couldn’t load observations. ',retry);
       }

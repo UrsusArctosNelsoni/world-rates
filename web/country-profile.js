@@ -52,8 +52,8 @@ function spark(points,label){
   let path='',previous=false;
   for(const [i,p] of points.entries()){
     if(!finite(p.value)){previous=false;continue;}
-    const x=4+i*222/7;path+=(previous?'L':'M')+x+' '+y(p.value)+' ';previous=true;
-    svg.append(shape('circle',{cx:x,cy:y(p.value),r:i===7?2.7:1.5,fill:'currentColor'}));
+    const x=4+i*222/Math.max(1,points.length-1);path+=(previous?'L':'M')+x+' '+y(p.value)+' ';previous=true;
+    svg.append(shape('circle',{cx:x,cy:y(p.value),r:i===points.length-1?2.7:1.5,fill:'currentColor'}));
   }
   svg.prepend(shape('path',{d:path,fill:'none',stroke:'currentColor','stroke-width':1.7}));
   return svg;
@@ -157,7 +157,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
   prependCountryFlag(heading,country,ctx.economy?.countries?.[slug]?.iso2);
   const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
-  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['GDP growth','gdp-growth'],['Inflation','inflation'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
+  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['GDP growth','gdp-growth'],['CPI','inflation'],[slug==='united-states'?'PCE':'Consumption prices','consumption-prices'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
   header.append(heading,jumps);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
@@ -299,7 +299,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     if(!item || !root.contains(item))return;
     if(item.id==='peer-spreads')peers.open=true;
     else if(item.tagName==='DETAILS')item.open=true;
-    else if(!['fx-pressure','gdp-growth','inflation'].includes(item.id))return;
+    else if(!['fx-pressure','gdp-growth','inflation','consumption-prices'].includes(item.id))return;
     item.scrollIntoView();
   };
   if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);

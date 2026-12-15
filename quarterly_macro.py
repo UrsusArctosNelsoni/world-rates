@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from economy_build import slugify
+from macro_forecasts import forecasts, SPF, WEO
 
 ROOT = Path(__file__).resolve().parent
 SEED = ROOT / 'data/quarterly-macro.json.gz'
@@ -73,8 +74,11 @@ def deflator(nominal, real):
             if v > 0 and real.get(period, 0) > 0}
 
 
-def record(country, metric, source, url, basis, values, frequency='quarterly'):
-    return (country, metric, frequency, dict(source=source, url=url, basis=basis, values=values))
+def record(country, metric, source, url, basis, values, frequency='quarterly', levels=None, unit=None):
+    series = dict(source=source, url=url, basis=basis, values=values)
+    if levels:
+        series.update(unit=unit, levels={p:levels[p] for p in values if p in levels})
+    return country, metric, frequency, series
 
 
 def imf(metric, today):
@@ -117,7 +121,8 @@ def imf(metric, today):
         else:
             levels = kinds.get('Q',{})
         yield record(area,metric, 'IMF CPI' if index else 'IMF quarterly national accounts',
-                     CPI if index else QNEA, basis, growth_rates(levels,today))
+                     CPI if index else QNEA, basis, growth_rates(levels,today), levels=levels,
+                     unit='Index' if price or index else 'Constant local currency')
 
 
 def world_bank(code, source, periods):
@@ -147,7 +152,8 @@ def gem(metric, today):
         else:
             levels = {p.replace('Q','-Q'):v for p,v in series.items()}
         yield record(iso,metric,'World Bank GEM',GEM,
-                     'Seasonally adjusted'+(' · three-month average' if cpi else ''),growth_rates(levels,today))
+                     'Seasonally adjusted'+(' · three-month average' if cpi else ''),growth_rates(levels,today),
+                     levels=levels, unit='Index' if cpi else 'Millions of constant local currency')
 
 
 def fred(metric, today):
@@ -164,9 +170,20 @@ def fred(metric, today):
         levels[key] = float(row[code])
     if metric=='cpi':
         levels = quarter_averages(levels)
-    yield record('USA',metric,('BLS' if metric=='cpi' else 'BEA')+' via FRED',
-                 'https://fred.stlouisfed.org/series/'+code,
-                 'Seasonally adjusted'+(' · three-month average' if metric=='cpi' else ''),growth_rates(levels,today))
+    unit = {'gdp':'Billions of chained 2017 USD, annual rate','cpi':'Index, 1982–84 = 100',
+            'consumption':'Index, 2017 = 100'}[metric]
+    source = ('BLS' if metric=='cpi' else 'BEA')+' via FRED'
+    url = 'https://fred.stlouisfed.org/series/'+code
+    yield record('USA',metric,source,url,
+                 'Seasonally adjusted'+(' · three-month average' if metric=='cpi' else ''),
+                 growth_rates(levels,today),levels=levels,unit=unit)
+    yearly = {}
+    for year in range(today.year-6,today.year):
+        quarters = [levels.get(f'{year}-Q{q}') for q in range(1,5)]
+        if all(quarters):
+            yearly[str(year)] = sum(quarters)/4
+    changes = {y:100*(v/yearly[str(int(y)-1)]-1) for y,v in yearly.items() if str(int(y)-1) in yearly}
+    yield record('USA',metric,source,url,'Annual average of four quarterly levels',changes,'annual',yearly,unit)
 
 
 def eurostat(metric, directory, today):
@@ -185,7 +202,8 @@ def eurostat(metric, directory, today):
             v = data['value'].get(str(i*len(times)+j))
             if v is not None:
                 levels[period] = v
-        yield record(geos.get(geo),metric,'Eurostat',EU,'Seasonally and calendar adjusted',growth_rates(levels,today))
+        yield record(geos.get(geo),metric,'Eurostat',EU,'Seasonally and calendar adjusted',growth_rates(levels,today),
+                     levels=levels, unit='Index, 2020 = 100')
 
 
 def annual(metric,today):
@@ -194,13 +212,21 @@ def annual(metric,today):
     data = world_bank(code,2,period)
     if metric=='consumption':
         real = world_bank('NE.CON.PRVT.KN',2,period)
+    else:
+        level_code = 'NY.GDP.MKTP.KN' if metric=='gdp' else 'FP.CPI.TOTL'
+        try:
+            all_levels = world_bank(level_code,2,period)
+        except (OSError,ValueError,KeyError,TypeError,HTTPException):
+            all_levels = {}
     for area,values in data.items():
         if metric=='consumption':
             levels = deflator(values,real.get(area,{}))
             values = {y: round(100*(v/levels[str(int(y)-1)]-1),6) for y,v in levels.items() if str(int(y)-1) in levels}
+        else:
+            levels = all_levels.get(area,{})
         yield record(area,metric,'World Bank WDI','https://data.worldbank.org/indicator/'+code,
-                     'Calendar year'+(' · household consumption at current and constant local prices' if metric=='consumption' else ''),
-                     values,'annual')
+                     'Reporting year'+(' · household consumption at current and constant local prices' if metric=='consumption' else ''),
+                     values,'annual',levels,{'gdp':'Constant local currency','cpi':'Index, 2010 = 100','consumption':'Index'}[metric])
 
 
 def build(output, today=None):
@@ -226,8 +252,17 @@ def build(output, today=None):
         except (OSError,ValueError,KeyError,TypeError,EOFError, HTTPException) as e:
             print(f'Quarterly macro · {key} unavailable: {e}',flush=True)
             return key,[]
-    with ThreadPoolExecutor(max_workers=7) as ex:
+    providers = ('weo','spf_gdp','spf_prices')
+    def projections(provider):
+        try:
+            return forecasts(provider,today.year)
+        except Exception as exc:
+            print(f'Macro forecasts · {provider} unavailable: {exc}',flush=True)
+            return {}
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        forecast_jobs = {name:ex.submit(projections,name) for name in providers}
         results = dict(ex.map(collect,sources.items()))
+    expectations = {k:v for job in forecast_jobs.values() for k,v in job.result().items()}
     archive = json.loads(gzip.decompress(SEED.read_bytes())) if SEED.exists() else {}
     output.mkdir(parents=True,exist_ok=True)
     countries = {iso:{} for iso in directory}
@@ -245,10 +280,28 @@ def build(output, today=None):
             choose(iso,metric,freq,dict(s,feed=feed))
     for iso,(_,name) in directory.items():
         path = output/(slugify(name)+'.json')
-        for previous in [json.loads(path.read_text()) if path.exists() else {},archive.get(iso,{})]:
+        saved = [json.loads(path.read_text()) if path.exists() else {},archive.get(iso,{})]
+        for previous in saved:
             for metric, slots in previous.items():
                 for freq,s in slots.items():
                     if s['feed'] in results and not results[s['feed']]:
                         choose(iso,metric,freq,dict(s,cached=True))
+        for metric, slots in countries[iso].items():
+            for freq, s in slots.items():
+                history = [old.get(metric,{}).get(freq,{}) for old in saved]
+                for old in history:
+                    if not s.get('levels') and old.get('levels') and old.get('feed')==s['feed'] and old['basis']==s['basis']:
+                        s['levels'] = {p:v for p,v in old['levels'].items() if old['values'].get(p)==s['values'].get(p) and p in s['values']}
+                        s['unit'] = old['unit']
+                matched = expectations.get((iso,metric,freq),{})
+                if freq=='quarterly' and not s['feed'].startswith('us_'):
+                    continue
+                for old in history:
+                    matched = {**old.get('forecast',{}).get('values',{}), **matched}
+                matches = {p:matched[p] for p in s['values'] if p in matched}
+                if matches:
+                    annual_view = freq=='annual'
+                    s['forecast'] = dict(source='IMF World Economic Outlook' if annual_view else 'Philadelphia Fed SPF',
+                                         url=WEO if annual_view else SPF,values=matches)
         path.write_text(json.dumps(countries[iso],separators=(',',':'),allow_nan=False))
     return countries
