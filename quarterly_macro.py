@@ -14,7 +14,9 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from economy_build import slugify
-from macro_forecasts import forecasts, newest_estimate, SPF, WEO, OUTLOOK
+from macro_forecasts import forecasts, SPF
+from macro_releases import releases
+from market_surveys import surveys as market_surveys
 
 ROOT = Path(__file__).resolve().parent
 SEED = ROOT / 'data/quarterly-macro.json.gz'
@@ -69,6 +71,22 @@ def growth_rates(levels, today):
     return result
 
 
+def monthly_record(area, metric, source, url, basis, levels, today):
+    values = {}
+    for period, level in levels.items():
+        y, m = map(int, period.split('-'))
+        if period >= today.strftime('%Y-%m') or level <= 0:
+            continue
+        rates = []
+        for lag in (1, 12):
+            year, month = divmod(y * 12 + m - 1 - lag, 12)
+            base = levels.get(f'{year:04d}-{month+1:02d}')
+            rates.append(round(100*(level/base-1),6) if base and base > 0 else None)
+        if any(v is not None for v in rates):
+            values[period] = rates
+    return record(area,metric,source,url,basis,values,'monthly',levels,'Index')
+
+
 def deflator(nominal, real):
     return {period: 100*v/real[period] for period, v in nominal.items()
             if v > 0 and real.get(period, 0) > 0}
@@ -113,6 +131,7 @@ def imf(metric, today):
     for (area, adj), kinds in series.items():
         basis = 'Seasonally adjusted' if adj == 'SA' else 'Unadjusted'
         if index:
+            yield monthly_record(area,metric,'IMF CPI',CPI,basis,kinds['IX'],today)
             levels = quarter_averages(kinds['IX'])
             basis += ' · three-month average'
         elif price:
@@ -148,7 +167,9 @@ def gem(metric, today):
                       f'{today.year-6}{freq}{start}:{today.year}{freq}{end}')
     for iso, series in data.items():
         if cpi:
-            levels = quarter_averages({p.replace('M','-'):v for p,v in series.items()})
+            months = {p.replace('M','-'):v for p,v in series.items()}
+            yield monthly_record(iso,metric,'World Bank GEM',GEM,'Seasonally adjusted',months,today)
+            levels = quarter_averages(months)
         else:
             levels = {p.replace('Q','-Q'):v for p,v in series.items()}
         yield record(iso,metric,'World Bank GEM',GEM,
@@ -169,6 +190,7 @@ def fred(metric, today):
         key = day.isoformat()[:7] if metric=='cpi' else quarter_from_month(day.year,day.month)
         levels[key] = float(row[code])
     if metric=='cpi':
+        yield monthly_record('USA',metric,'BLS via FRED','https://fred.stlouisfed.org/series/'+code,'Seasonally adjusted',levels,today)
         levels = quarter_averages(levels)
     unit = {'gdp':'Billions of chained 2017 USD, annual rate','cpi':'Index, 1982–84 = 100',
             'consumption':'Index, 2017 = 100'}[metric]
@@ -252,7 +274,7 @@ def build(output, today=None):
         except (OSError,ValueError,KeyError,TypeError,EOFError, HTTPException) as e:
             print(f'Quarterly macro · {key} unavailable: {e}',flush=True)
             return key,[]
-    providers = ('weo','oecd','oecd_quarters','spf_gdp','spf_prices')
+    providers = ('spf_gdp','spf_prices')
     def projections(provider):
         try:
             return forecasts(provider,today.year)
@@ -260,14 +282,14 @@ def build(output, today=None):
             print(f'Macro forecasts · {provider} unavailable: {exc}',flush=True)
             return {}
     with ThreadPoolExecutor(max_workers=10) as ex:
+        calendar_job = ex.submit(releases)
+        survey_job = ex.submit(market_surveys,today)
         forecast_jobs = {name:ex.submit(projections,name) for name in providers}
         results = dict(ex.map(collect,sources.items()))
     expectations = {k:v for job in forecast_jobs.values() for k,v in job.result().items()}
     archive = json.loads(gzip.decompress(SEED.read_bytes())) if SEED.exists() else {}
-    estimate_seed = json.loads((ROOT/'data/annual-estimates.json').read_text())
-    quarter_seed = json.loads((ROOT/'data/quarter-outlook.json').read_text())
-    quarter = quarter_from_month(today.year,today.month)
-    year = str(today.year)
+    calendars = calendar_job.result()
+    surveys = survey_job.result()
     output.mkdir(parents=True,exist_ok=True)
     countries = {iso:{} for iso in directory}
     def choose(iso,metric,freq,series):
@@ -297,45 +319,28 @@ def build(output, today=None):
                     if not s.get('levels') and old.get('levels') and old.get('feed')==s['feed'] and old['basis']==s['basis']:
                         s['levels'] = {p:v for p,v in old['levels'].items() if old['values'].get(p)==s['values'].get(p) and p in s['values']}
                         s['unit'] = old['unit']
-                matched = expectations.get((iso,metric,freq),{})
-                if freq=='quarterly' and not s['feed'].startswith('us_'):
-                    continue
-                for old in history:
-                    matched = {**old.get('forecast',{}).get('values',{}), **matched}
-                matches = {p:v for p,v in matched.items() if p in s['values'] or
-                           (freq=='quarterly' and quarter<=p<=lag_period(quarter,-1))}
-                if matches:
-                    annual_view = freq=='annual'
-                    s['forecast'] = dict(source='IMF World Economic Outlook' if annual_view else 'Philadelphia Fed SPF',
-                                         url=WEO if annual_view else SPF,values=matches)
-        for metric in ('gdp','cpi','consumption'):
-            candidates = [expectations.get((iso,metric,'estimate'),{}).get(year)]
-            for previous in saved:
-                cached = previous.get(metric,{}).get('annual',{}).get('estimate',{})
-                if cached.get('year')==year:
-                    candidates.append([cached['growth'],cached['vintage']])
-            candidates.append(estimate_seed.get(year,{}).get(iso,{}).get(metric))
-            current = newest_estimate(candidates)
-            if current is not None:
-                source,url = ('OECD Economic Outlook',OUTLOOK) if metric=='consumption' else ('IMF World Economic Outlook',WEO)
-                slots = countries[iso].setdefault(metric,{})
-                series = slots.setdefault('annual',dict(values={},source=source,url=url,basis='Annual projections'))
-                series['estimate'] = dict(year=year,growth=current[0],vintage=current[1],source=source,url=url)
-            slots = countries[iso].get(metric,{})
-            observed = max(slots.get('quarterly',{}).get('values',{}),default=None)
-            target = max(quarter,lag_period(observed,-1)) if observed else quarter
-            candidates = []
-            for previous in saved:
-                old = previous.get(metric,{}).get('quarterly',{}).get('outlook',{})
-                if old.get('period')==target:
-                    candidates.append([old['growth'],old.get('yoy'),old['vintage']])
-            candidates.append(quarter_seed.get(iso,{}).get(metric,{}).get(target))
-            candidates.insert(0,expectations.get((iso,metric,'quarter_outlook'),{}).get(target))
-            latest = newest_estimate(candidates)
-            if latest is not None:
-                slots = countries[iso].setdefault(metric,{})
-                series = slots.setdefault('quarterly',dict(values={},source='OECD Economic Outlook',url=OUTLOOK,basis='Quarterly projections'))
-                series['outlook'] = dict(period=target,growth=latest[0],yoy=latest[1],vintage=latest[2],
-                                         source='OECD Economic Outlook',url=OUTLOOK)
+                # Legacy archives contain institutional outlooks and model inputs.
+                for obsolete in ('outlook','estimate','forecast','consensus'):
+                    s.pop(obsolete,None)
+                if iso=='USA' and freq=='quarterly' and s['feed'].startswith('us_'):
+                    values = {}
+                    for old in reversed(history):
+                        survey = old.get('consensus') or old.get('forecast',{})
+                        if survey.get('url')==SPF:
+                            values.update(survey['values'])
+                    values.update(expectations.get((iso,metric,freq),{}))
+                    if values:
+                        s['consensus'] = dict(source='Philadelphia Fed Survey of Professional Forecasters',
+                                              url=SPF,values=values)
+        for metric, frequencies in surveys.get(iso,{}).items():
+            for freq,survey in frequencies.items():
+                slot = countries[iso].setdefault(metric,{}).setdefault(freq,dict(values={}))
+                slot['consensus'] = survey
+        for key, calendar_series in calendars.get(iso,{}).items():
+            metric = 'gdp' if key=='monthly_gdp' else key
+            freq = 'quarterly' if key=='gdp' else 'monthly'
+            slot = countries[iso].setdefault(metric,{}).setdefault(freq,dict(values={}))
+            old = saved[0].get(metric,{}).get(freq,{}).get('calendar',{})
+            slot['calendar'] = {**calendar_series,'rows':{**old.get('rows',{}),**calendar_series['rows']}}
         path.write_text(json.dumps(countries[iso],separators=(',',':'),allow_nan=False))
     return countries

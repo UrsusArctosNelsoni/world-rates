@@ -18,6 +18,27 @@ class QuarterlyMacroTests(unittest.TestCase):
         months = {'2025-01':90,'2025-02':100,'2025-03':110,'2025-04':108,'2025-06':112}
         self.assertEqual(quarter_averages(months),{'2025-Q1':100})
 
+    def test_monthly_actuals_use_exact_month_and_year_lags(self):
+        from quarterly_macro import monthly_record
+        levels = {'2025-01':100,'2025-12':110,'2026-01':121,'2026-03':150,'2026-04':160}
+        *_,series = monthly_record('USA','cpi','Source','url','basis',levels,date(2026,4,10))
+        self.assertEqual(series['values'],{'2026-01':[10,21]})
+
+    def test_release_preserves_reported_previous_zero_and_absent_forecast(self):
+        import json
+        from macro_releases import parse_event
+        event = dict(event_id=62,event_cycle_suffix='MoM',long_name='Core PPI',page_link='/economic-calendar/core-ppi-62')
+        row = dict(event_id=62,occurrence_id=1,unit='%',occurrence_time='2026-12-15T13:30:00Z',
+                   previous=0,actual=0.4,forecast=None,reference_period='Nov')
+        store = dict(event=event,occurrences=[row],closestOccurrences={})
+        payload = dict(props=dict(pageProps=dict(state=dict(economicCalendarEventStore=store))))
+        html = '<script id="__NEXT_DATA__">'+json.dumps(payload)+'</script>'
+        result = parse_event(html,62,'MoM')['rows']['1']
+        self.assertEqual(result['previous'],0)
+        self.assertIsNone(result['forecast'])
+        with self.assertRaises(ValueError):
+            parse_event(html,62,'QoQ')
+
     def test_deflator_matches_period_and_excludes_zero_denominators(self):
         self.assertEqual(deflator({'2025-Q1':120,'2025-Q2':105,'2025-Q3':99},
                                   {'2025-Q1':100,'2025-Q3':0}),{'2025-Q1':120})
