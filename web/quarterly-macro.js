@@ -196,14 +196,13 @@ function measure(box,records,inflation,label,spark,usGdp){
   const buttons=new Map(),layout=el('button'),expand=el('button');
   layout.type=expand.type='button';layout.className='macro-layout-toggle';
   const preference='world-rates.period-rows.'+box.closest('details').id;
-  let hasPreference=false,rowsView=false,expanded=false,frequency,observer;
-  try{const saved=localStorage.getItem(preference);hasPreference=saved!==null;rowsView=saved==='true';}catch{}
+  let rowsView=true,expanded=false,frequency,observer;
+  try{rowsView=localStorage.getItem(preference)!=='false';}catch{}
   function display(freq){
     observer?.disconnect();
     if(frequency!==freq)expanded=false;
     frequency=freq;
     const calendarView=freq.endsWith('Releases');
-    if(!hasPreference)rowsView=calendarView;
     const original=records[freq.replace('Releases','')],annual=freq==='annual',monthly=freq==='monthly';
     const headline=usGdp && freq==='quarterly' && seasonallyAdjusted(original);
     const series=headline?headlineGdpHistory(original):original;
@@ -296,7 +295,7 @@ function measure(box,records,inflation,label,spark,usGdp){
     button.onclick=()=>display(key);buttons.set(key,button);tabs.append(button);
   }
   layout.onclick=()=>{
-    hasPreference=true;rowsView=!rowsView;expanded=false;
+    rowsView=!rowsView;expanded=false;
     try{localStorage.setItem(preference,String(rowsView));}catch{}
     display(frequency);
   };
