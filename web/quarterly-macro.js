@@ -1,3 +1,4 @@
+import {mountComparisons} from './macro-comparisons.js';
 const finite=Number.isFinite;
 
 function el(tag,text,className){
@@ -59,11 +60,11 @@ function difference(actual,forecast,inflation){
 }
 
 function periodTable(series,annual,inflation,label){
-  const periods=Object.keys(series.values).sort().reverse();
+  const periods=Object.keys(series.values).sort();
   const scroll=el('div',undefined,'macro-scroll');
   scroll.tabIndex=0;
   scroll.setAttribute('role','region');
-  scroll.setAttribute('aria-label',label+' history, newest first');
+  scroll.setAttribute('aria-label',label+' history, oldest to newest');
   const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
   table.setAttribute('aria-label',label+' '+(annual?'annual':'quarterly')+' observations');
   for(const title of ['Measure',...periods]){
@@ -83,7 +84,9 @@ function periodTable(series,annual,inflation,label){
   add(annual?'Forecast · annual growth':'Forecast · QoQ growth',p=>rate(estimate(p)?.[0],undefined,false).textContent);
   add('Actual minus forecast',p=>difference(growth(p),estimate(p)?.[0],inflation));
   if(series.forecast)add('Forecast vintage',p=>estimate(p)?.[1]||'—');
-  scroll.append(table);return scroll;
+  scroll.append(table);
+  requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth;});
+  return scroll;
 }
 
 function measure(box,records,inflation,label,spark){
@@ -131,7 +134,7 @@ function measure(box,records,inflation,label,spark){
   display(records.quarterly?'quarterly':'annual');
 }
 
-export function mountQuarterlyMacro(root,slug,spark){
+export function mountQuarterlyMacro(root,slug,spark,country,yieldFeed){
   const group=el('div',undefined,'macro-panels');
   const sections=[
     ['gdp-growth','Real GDP','gdp'],
@@ -143,12 +146,28 @@ export function mountQuarterlyMacro(root,slug,spark){
     const body=el('div','Loading observations…');
     section.append(el('h2',label),body);group.append(section);return body;
   });
+  function chartSection(id,title){
+    const section=el('section',undefined,'us-box');section.id=id;
+    const body=el('div','Loading observations…');
+    section.append(el('h2',title),body);
+    return {section,body};
+  }
+  const gdpChart=chartSection('gdp-chart','Real and nominal GDP');
+  const rateChart=chartSection('rate-chart','Real and nominal benchmark rates');
+  group.children[0].after(gdpChart.section,rateChart.section);
   root.append(group);
+  let pending;
+  function macroData(){
+    if(!pending)pending=fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json').then(response=>{
+      if(!response.ok)throw Error('Quarterly data unavailable');
+      return response.json();
+    }).catch(error=>{pending=null;throw error;});
+    return pending;
+  }
+  mountComparisons(gdpChart.body,rateChart.body,slug,country,yieldFeed,macroData);
   async function load(){
     try{
-      const response=await fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json');
-      if(!response.ok)throw new Error('quarterly data');
-      const data=await response.json();
+      const data=await macroData();
       sections.forEach(([,label,key],i)=>measure(panels[i],data[key],key!=='gdp',label,spark));
     }catch{
       for(const panel of panels){
