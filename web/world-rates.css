@@ -105,6 +105,20 @@ body[data-workspace="rates"] select:focus-visible {
 #app .econ-dashboards button.quadrant-title{display:block;max-width:100%;background:transparent;border:0;border-radius:2px;padding:2px 4px;font:600 10px/15px Consolas,"Liberation Mono",monospace;white-space:nowrap;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 #app .quadrant-title:focus-visible{outline:1px solid currentColor;outline-offset:-1px}
 
+#app .inversion-summary :is(th,td){text-align:left;white-space:normal;vertical-align:middle;padding:9px 12px}
+#app .inversion-summary th:first-child{width:clamp(9rem,22%,16rem)}
+#app .inversion-summary tbody th{background:transparent;text-transform:none;color:var(--fg);font-size:inherit;border-bottom-width:1px}
+.inversion-summary small,.inversion-empty{color:var(--muted);font-weight:normal}
+.inversion-summary small{display:block;margin-top:2px}
+.inversion-summary ul{list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;padding:0;margin:0}
+.inversion-summary li{display:flex;align-items:center;max-width:100%;min-width:0}
+.inversion-summary .flag{flex-shrink:0}
+.inversion-summary a{overflow-wrap:anywhere}
+@media(max-width:560px){
+  #app .inversion-summary :is(th,td){padding:8px 6px}
+  #app .inversion-summary th:first-child{width:43%}
+}
+
 .us-profile{display:grid;gap:12px;font-variant-numeric:tabular-nums}
 .us-header,.us-profile .us-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #app .us-header h1{margin:0;font-size:clamp(22px,2.1vw,30px)}

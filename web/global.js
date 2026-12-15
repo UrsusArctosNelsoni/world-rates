@@ -221,7 +221,16 @@ function inversions(markets){
   const list=markets.filter(m=>m.ten);const pairs=[[10,2],[5,2],[2,1]];
   const buckets=[[],[],[]];
   for(const m of list){const i=pairs.findIndex(([a,b])=>{const p=aligned(m,m,a,b);return p&&p.value<0;});if(i>=0)buckets[i].push(countryCell(m.name,m.countryUrl).text);}
-  const top='<div class="bond-tablewrap"><table><thead><tr class="group"><th colspan="3">Yield Curves</th></tr><tr><th>Totally inverted</th><th>Partially inverted</th><th>Mildly inverted</th></tr></thead><tbody><tr>'+buckets.map(l=>'<td class="market-stack">'+(l.length?l.join('<br>'):'—')+'</td>').join('')+'</tr></tbody></table></div>';
+  const categories=['Totally inverted','Partially inverted','Mildly inverted'];
+  const summaryRows=buckets.map((countries,i)=>{
+    const [long,short]=pairs[i];
+    const members=countries.length
+      ? '<ul>'+countries.map(country=>'<li>'+country+'</li>').join('')+'</ul>'
+      : '<span class="inversion-empty">No matches</span>';
+    return '<tr><th scope="row">'+categories[i]+'<small>'+long+'Y below '+short+'Y</small></th><td>'+members+'</td></tr>';
+  }).join('');
+  const top='<div class="bond-tablewrap inversion-summary"><table aria-label="Countries by yield curve inversion category">'+
+    '<thead><tr><th scope="col">Inversion category</th><th scope="col">Countries</th></tr></thead><tbody>'+summaryRows+'</tbody></table></div>';
   return info('A yield curve is <b>inverted</b> when a longer maturity yields less than a shorter maturity. Each country appears in its strongest observed inversion category.')+top+resources('In-Depth Analysis of Domestic Spreads','The table compares the 10-year and 2-year, 5-year and 2-year, and 2-year and 1-year yields. A negative value is highlighted; a dash indicates insufficient observations.')+table(['Country','10Y vs 2Y Spread','5Y vs 2Y Spread','2Y vs 1Y Spread'],list.map(m=>[countryCell(m.name,m.countryUrl),...pairs.map(([a,b])=>spreadCell(m,a,m,b,true))]),{groups:[['',1],['Long vs Short Term',1],['Mid vs Short Term',1],['Short Term',1]],order:1});
 }
 function localDay(now=new Date()){
