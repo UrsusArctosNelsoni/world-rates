@@ -44,6 +44,11 @@ export function renderHeatmap(host,{world,slug}) {
 .econ-heatmap label{display:grid;gap:.25rem}.econ-heatmap .hm-scroll{max-height:65vh;overflow:auto}
 .econ-heatmap table{border-collapse:separate;border-spacing:2px;font-size:.85rem;width:100%}
 .econ-heatmap th,.econ-heatmap td{padding:.4rem;min-width:6.2rem}.econ-heatmap th{background:#172330;color:#d4dfeb;white-space:normal;max-width:13rem}
+@media (min-width: 900px){
+  #app .hm-scroll .hm-all-indicators{table-layout:fixed;font-size:clamp(10px,.78vw,12px)}
+  #app .hm-all-indicators :is(th,td){min-width:0;padding-inline:clamp(2px,.28vw,5px);white-space:normal;overflow-wrap:anywhere}
+  #app .hm-all-indicators th{font-size:clamp(10px,.72vw,11px)}
+}
 .econ-heatmap thead th{position:sticky;top:0;z-index:2}
 .econ-heatmap tr>th:first-child{position:sticky;left:0;z-index:1}.econ-heatmap thead tr>th:first-child{z-index:3}
 #app .econ-heatmap table td{background:#15202e;color:#e2e9f2;text-align:right}#app .econ-heatmap table td.hm-favorable{background:#193c32}
@@ -114,6 +119,7 @@ export function renderHeatmap(host,{world,slug}) {
     const rows=eligible().filter(c=>matches(c.name));
     summary.textContent=rows.length+' of '+viewCountries.length+(custom?' selected countries':' countries');
     const table=el('table');table.setAttribute('aria-label','Latest fragility indicators by country');
+    if(!indicator.value)table.className='hm-all-indicators';
     const header=table.createTHead().insertRow();
     for(const key of [null,...visible]){
       const th=el('th',key?labels[key]:'Country');th.scope='col';header.append(th);
