@@ -24,7 +24,8 @@ body[data-workspace="rates"] #app .peer-panel table{font-family:inherit}
 .peer-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:1rem}
 .peer-columns label,.peer-editor h3{display:block;font-size:1em;font-weight:bold}
 .peer-columns input{box-sizing:border-box;width:100%;margin:.35rem 0}
-.peer-options,.peer-order{list-style:none;margin:0;padding:0;overflow:auto;max-height:min(45vh,23rem)}
+.peer-options,.peer-order{list-style:none;margin:0;padding:0;overflow:auto;height:min(45vh,23rem);scrollbar-gutter:stable}
+.peer-options[hidden]{display:block;visibility:hidden}
 .peer-options button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line,#d4dce1);border-radius:0}
 .peer-options small{display:block}
 .peer-editor button:disabled{opacity:.45;cursor:default}
@@ -35,4 +36,4 @@ body[data-workspace="rates"] #app .peer-panel table{font-family:inherit}
 .peer-editor footer{margin-top:.9rem;border-top:1px solid var(--line,#d4dce1);padding-top:.75rem}
 .peer-editor [data-reset]{margin-right:auto}
 .peer-editor [data-save]{background:var(--accent,#205775);color:var(--bg,#fff);font-weight:bold}
-@media(max-width:560px){.peer-columns{grid-template-columns:1fr;gap:.6rem}.peer-options{max-height:17vh}.peer-order{max-height:28vh}}
+@media(max-width:560px){.peer-columns{grid-template-columns:1fr;gap:.6rem}.peer-options{height:17vh}.peer-order{height:28vh}}
