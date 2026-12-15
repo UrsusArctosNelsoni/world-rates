@@ -183,3 +183,21 @@ body[data-workspace="rates"] select:focus-visible {
 .us-rating-block dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:8px;margin:7px 0 0}
 .us-rating-block dt{color:var(--muted);font-size:12px}
 .us-rating-block dd{margin:2px 0 0;font-size:clamp(15px,1.4vw,21px);font-weight:700}
+
+.macro-panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
+.macro-price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.macro-price-grid>.macro-measure+div{border-left:1px solid var(--line);padding-left:14px}
+.macro-measure h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.macro-measure h3 small,.macro-measure dt,.macro-measure figcaption{font-size:11px;color:var(--muted)}
+.macro-measure dl{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0}
+.macro-measure dd{margin:2px 0;font-size:clamp(18px,1.65vw,26px);font-weight:700}
+.macro-measure figure{margin:8px 0 12px}
+.macro-measure svg{display:block;width:100%;height:42px;color:#83bddb}
+.macro-measure figcaption{text-align:right}
+.macro-measure .macro-source,.macro-panels .macro-key{margin:8px 0;font-size:11px}
+.macro-measure table{width:100%;font-variant-numeric:tabular-nums}
+.macro-measure :is(th,td){text-align:right}
+.macro-measure tr>:first-child{text-align:left}
+.macro-measure details[open]{max-height:21rem;overflow:auto}
+@media(max-width:900px){.macro-panels{grid-template-columns:1fr}}
+@media(max-width:540px){.macro-price-grid{grid-template-columns:1fr}.macro-price-grid>.macro-measure+div{border:0;border-top:1px solid var(--line);padding:12px 0 0}}

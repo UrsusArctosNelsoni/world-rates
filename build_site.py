@@ -9,6 +9,7 @@ from economy_build import build_economy
 from economy_dashboards import build_dashboards
 from fitted_curves import build as build_fitted_curves
 from global_fx import build_global_fx
+from quarterly_macro import build as build_quarterly_macro
 from peer_markets import build_peer_markets
 from mexico_fx import build_mexico_fx
 from public_ratings import refresh_public
@@ -45,6 +46,7 @@ if __name__ == '__main__':
                 continue
             credit[kind] = previous_credit[kind]
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))
+    build_quarterly_macro(dist / "quarterly-macro")
     build_economy(dist / "economy")
     build_peer_markets(dist / "economy", dist / "peer-markets.json")
     build_dashboards(dist / "economy", dist / "yields.json")

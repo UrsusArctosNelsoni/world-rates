@@ -1,3 +1,4 @@
+import {mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
 import {prependCountryFlag} from './global.js';
 import {reviewReason} from './economy-accounts.js';
@@ -156,7 +157,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
   prependCountryFlag(heading,country,ctx.economy?.countries?.[slug]?.iso2);
   const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
-  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
+  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['GDP growth','gdp-growth'],['Inflation','inflation'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
   header.append(heading,jumps);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
@@ -270,6 +271,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     root.insertBefore(macro,top.parentNode?top:fx);
     macro.append(node('p',yieldFeed?.available===false?'Government yield feed unavailable at the last refresh.':'No national benchmark yield feed is connected for '+country+'.','us-muted'));
   }
+  mountQuarterlyMacro(root,slug,spark);
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
   const details=node('section',undefined,'us-box us-drilldowns');
   details.id='us-details';details.append(node('h2','Rates & credit detail'));
@@ -297,7 +299,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     if(!item || !root.contains(item))return;
     if(item.id==='peer-spreads')peers.open=true;
     else if(item.tagName==='DETAILS')item.open=true;
-    else if(item.id!=='fx-pressure')return;
+    else if(!['fx-pressure','gdp-growth','inflation'].includes(item.id))return;
     item.scrollIntoView();
   };
   if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
