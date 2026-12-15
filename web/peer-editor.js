@@ -8,9 +8,11 @@ function button(text, label) {
   return control;
 }
 
-export function mountPeerEditor(panel, {country, markets, recommended, render, benchmarkColumns = false}) {
+export function mountPeerEditor(panel, {country, markets, recommended, render, mode = 'peers'}) {
+  const benchmarkColumns = mode === 'columns';
+  const heatmap = mode === 'heatmap';
   const maximum = benchmarkColumns ? 8 : 10;
-  const storageKey = benchmarkColumns ? 'world-rates:spread-columns:v1' : 'world-rates:spread-peers:v1:' + country;
+  const storageKey = heatmap ? 'world-rates:heatmap-countries:v1' : benchmarkColumns ? 'world-rates:spread-columns:v1' : 'world-rates:spread-peers:v1:' + country;
   const byKey = new Map(markets.map(market => [market.key, market]));
   let saved = null;
   try {
@@ -18,7 +20,7 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, b
     if (Array.isArray(stored)) saved = [...new Set(stored.filter(key => byKey.has(key)))].slice(0, maximum);
   } catch { /* Use the recommended list when storage is unavailable. */ }
 
-  if (benchmarkColumns && !saved?.length) saved = null;
+  if ((benchmarkColumns || heatmap) && !saved?.length) saved = null;
 
   const open = panel.querySelector('[data-edit-peers]');
   const output = panel.querySelector('[data-peer-table]');
@@ -35,7 +37,12 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, b
       '<section><h3>Comparison order <span class="peer-count"></span></h3><p>Drag a country or use the arrows to change its priority.</p><ol class="peer-order"></ol></section></div>'+
       '<footer><button type="button" data-reset>Use recommended</button><button type="button" data-cancel>Cancel</button><button type="button" data-save>Save peers</button></footer>';
     panel.append(dialog);
-    if (benchmarkColumns) {
+    if (heatmap) {
+      dialog.querySelector('h2').textContent = 'Choose heatmap countries';
+      dialog.querySelector('header p').textContent = 'Choose up to ten countries. An empty list shows all countries.';
+      dialog.querySelector('section p').textContent = 'Drag a country or use the arrows to change the row order.';
+      dialog.querySelector('[data-reset]').textContent = 'Clear selection';
+    } else if (benchmarkColumns) {
       dialog.querySelector('h2').textContent = 'Choose comparison countries';
       dialog.querySelector('header p').textContent = 'Choose up to eight countries for the spread columns.';
       dialog.querySelector('section p').textContent = 'Drag a country or use the arrows to change the column order.';
@@ -89,6 +96,7 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, b
     function draw() {
       order.replaceChildren();
       count.textContent = draft.length + ' / ' + maximum;
+      if (heatmap) dialog.querySelector('[data-save]').textContent = draft.length ? 'Apply countries' : 'Show all countries';
       dialog.querySelector('[data-save]').disabled = benchmarkColumns && !draft.length;
       search.placeholder = draft.length === maximum ? 'Remove a country to add another' : 'Search countries';
       draft.forEach((key, index) => {
@@ -148,7 +156,7 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, b
     };
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     dialog.querySelector('[data-save]').onclick = () => {
-      saved = automatic ? null : [...draft];
+      saved = automatic || (heatmap && !draft.length) ? null : [...draft];
       const notice = panel.querySelector('[data-peer-notice]');
       try {
         if (saved === null) localStorage.removeItem(storageKey);

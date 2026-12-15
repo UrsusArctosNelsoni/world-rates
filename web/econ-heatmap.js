@@ -1,3 +1,4 @@
+import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {addFieldHelp} from './field-help.js';
 import {reviewReason} from './economy-accounts.js';
@@ -54,13 +55,17 @@ export function renderHeatmap(host,{world,slug}) {
   const query=field('Find country',el('input'));query.type='search';
   const indicator=field('Indicator',select([['','All indicators'],...keys.map(k=>[k,labels[k]])]));
   const filter=field('Countries with',select([['','Any observation or gap'],['review','Review threshold'],['adverse','Rising pressure'],['favorable','Easing pressure'],['flag','Source warning'],['missing','Missing observations']]));
+  const customize=el('button','Choose countries');
+  customize.type='button';customize.dataset.editPeers='';customize.setAttribute('aria-haspopup','dialog');
+  controls.append(customize);
+  const notice=el('small');notice.dataset.peerNotice='';notice.setAttribute('role','status');
   const summary=el('p');summary.setAttribute('aria-live','polite');
-  const scroll=el('div');scroll.className='hm-scroll';
+  const scroll=el('div');scroll.className='hm-scroll';scroll.dataset.peerTable='';
   const tip=chartTooltip(root);
   const legend=el('p','Green · easing pressure. Red · rising pressure. Gray · unchanged, context-dependent, or insufficient data. Deep red · annual review threshold. Select a cell for its source and explanation.');
   const details=el('p');details.setAttribute('aria-live','polite');
-  root.append(style,controls,legend,summary,scroll,details);host.replaceChildren(root);
-  let active;
+  root.append(style,controls,notice,legend,summary,scroll,details);host.replaceChildren(root);
+  let viewCountries=countries, custom=false, active;
   function close(){active=null;tip.hide();}
   function show(cell,event){
     active=cell;
@@ -104,8 +109,8 @@ export function renderHeatmap(host,{world,slug}) {
     close();details.replaceChildren();
     const visible=indicator.value?[indicator.value]:keys;
     const search=query.value.trim().toLocaleLowerCase();
-    const rows=countries.filter(c=>(c.name+' '+c.id).toLocaleLowerCase().includes(search) && visible.some(k=>match(c.cells[k])));
-    summary.textContent=rows.length+' of '+countries.length+' countries';
+    const rows=viewCountries.filter(c=>(c.name+' '+c.id).toLocaleLowerCase().includes(search) && visible.some(k=>match(c.cells[k])));
+    summary.textContent=rows.length+' of '+viewCountries.length+(custom?' selected countries':' countries');
     const table=el('table');table.setAttribute('aria-label','Latest fragility indicators by country');
     const header=table.createTHead().insertRow();
     for(const key of [null,...visible]){
@@ -134,5 +139,15 @@ export function renderHeatmap(host,{world,slug}) {
     }
     scroll.replaceChildren(table);
   }
-  query.oninput=draw;indicator.onchange=filter.onchange=draw;draw();
+  query.oninput=draw;indicator.onchange=filter.onchange=draw;
+  const byId=new Map(countries.map(country=>[country.id,country]));
+  mountPeerEditor(root,{
+    mode:'heatmap',markets:countries.map(c=>({key:c.id,label:c.name})),recommended:[],
+    render(_output,ids,isCustom){
+      custom=isCustom;
+      viewCountries=custom?ids.map(id=>byId.get(id)):countries;
+      customize.textContent=custom?'Edit countries ('+ids.length+')':'Choose countries';
+      draw();
+    }
+  });
 }

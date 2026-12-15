@@ -201,7 +201,7 @@ function mountSpreadMatrix(panel, markets){
     .map(name => ({key:name, label:name, reason:byName.get(name)?.ten ? '' : 'No 10-year yield available'}));
 
   mountPeerEditor(panel, {
-    benchmarkColumns:true, markets:choices, recommended:defaultBenchmarks,
+    mode:'columns', markets:choices, recommended:defaultBenchmarks,
     render(host, names){
       const benchmarks = names.map(name => byName.get(name));
       const records = rows.map(m => [
