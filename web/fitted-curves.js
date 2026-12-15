@@ -96,11 +96,13 @@ export async function mountFittedCurve(ctx, country) {
     const data=await catalogue,current=data.markets[country];
     if(!root.isConnected || !current)return;
     const host=element('section',undefined,'us-box us-curve');
+    host.id='fitted-yield-curve';
     const top=root.querySelector('.us-top');
     const native=top?.querySelector('.us-curve');
     if(top) {
       if(native){
         const history=element('details',undefined,'us-disclosure');
+        history.id='national-benchmark-history';
         history.append(element('summary','National benchmark history'),native);
         root.querySelector('#us-details')?.append(history);
       }
@@ -111,5 +113,6 @@ export async function mountFittedCurve(ctx, country) {
       if(anchor)anchor.after(host);else root.append(host);
     }
     renderPanel(host,country,current,data);
+    root.dispatchEvent(new Event('profile-curve-ready'));
   }catch{ /* Existing national data remain accessible when the catalogue is unavailable. */ }
 }

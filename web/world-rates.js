@@ -62,7 +62,9 @@ function dashboard(ctx){
 }
 export function openWorkspace(ctx,path){
   ctx.routeURL=url;ctx.curveColors=palette;
-  const {economic,country,mode,global}=renderRateNavigation(ctx,path,url,countryOption);
+  const navigation=renderRateNavigation(ctx,path,url,countryOption);
+  const {economic,country,mode,global}=navigation;
+  ctx.navigation=navigation;
   if(economic){
     document.title=(global?'Economic Environment':(ctx.names[country] || 'Country')+' · Economic Environment')+' | Equity Terminal';
     import('./economy.js').then(({renderEconomy})=>renderEconomy(ctx,country,mode))

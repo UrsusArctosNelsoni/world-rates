@@ -220,6 +220,7 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
   const priceTitle=basket?'Broad U.S. dollar index':profile.unknown?'Exchange rate':unit+(spot?.frequency?' · '+spot.frequency:'')+' exchange rate';
   const top=element('div',undefined,'fx-top');
   const marketPanel=element('div',undefined,'fx-market');
+  marketPanel.id='fx-exchange-rate';marketPanel.dataset.fxTopic='Exchange rate';
   marketPanel.append(element('h3',priceTitle));
   let onRangeChange;
   if(last){
@@ -252,6 +253,7 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
     if(spot.note)marketPanel.append(element('p',spot.note,'us-muted'));
   }
   const evidenceDetails=element('details',undefined,'us-disclosure');
+  evidenceDetails.id='fx-drivers';evidenceDetails.dataset.fxTopic='Pressure drivers';
   evidenceDetails.append(element('summary','Pressure drivers and counterevidence'));
   const groups=element('div',undefined,'fx-evidence');
   groups.append(evidenceGroup('Market conditions · 1–4 weeks',evidence.near),evidenceGroup('External financing · 3–6 months',evidence.medium));
@@ -259,7 +261,11 @@ export async function mountFx(host,ctx,slug,economicData,readEconomy){
   const method=profile.fundingOnly?'The external funding gauge averages the two medium-term signals. Both must be available to show a needle.':'The gauge gives equal weight to the short and medium term. Each uses two signals, scored 1 for pressure, 3 for neutral and 5 for support. The needle appears when all four signals are available.';
   if(!profile.unknown)host.append(element('p',method,'us-muted'));
   host.append(evidenceDetails);
-  if(!profile.unknown)host.append(renderFxHistory(rows,market,profile));
+  if(!profile.unknown){
+    const history=renderFxHistory(rows,market,profile);
+    history.id='fx-history';history.dataset.fxTopic='Historical comparisons';host.append(history);
+  }
+  host.dispatchEvent(new Event('fx-topics-ready',{bubbles:true}));
   if(directoryMissing||market.partial||[marketResult,econResult,issuerResult].some(result=>result.status==='rejected')){
     const warning=element('p',directoryMissing?'Currency directory could not load. ':marketResult.status==='rejected'||market.partial?'Market data could not load. ':'Economic data could not load. ','us-muted');
     const retry=element('button','Retry');retry.type='button';

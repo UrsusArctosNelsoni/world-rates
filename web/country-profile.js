@@ -195,9 +195,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const root=node('article',undefined,'us-profile');
   const header=node('header',undefined,'us-header'),heading=node('h1',country);
   prependCountryFlag(heading,country,ctx.economy?.countries?.[slug]?.iso2);
-  const jumps=node('div',undefined,'us-jumps');jumps.setAttribute('role','navigation');jumps.setAttribute('aria-label','Profile sections');
-  for(const [text,id] of [['10Y peers','peer-spreads'],['Economy','us-economy'],['FX pressure','fx-pressure'],['GDP growth & inflation','growth-inflation'],['Signals','us-signals'],['Rates & credit','us-details']])jumps.append(link(text,'#'+id));
-  header.append(heading,jumps);
+  header.append(heading);
   root.append(header);ctx.app.replaceChildren(root);
   const top=node('div',undefined,'us-top'),summary=node('section',undefined,'us-box us-rates');summary.id='section-0';
   const macroData=countryMacroLoader(slug),gdpData=countryMacroLoader(slug,'macro-comparisons');
@@ -292,7 +290,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   }
   if(quotes.childElementCount || rateNotes.childElementCount || ratings.size)top.append(summary);
   if(hasYields)top.append(curve);
-  if(top.childElementCount)root.append(top);
+  root.append(top);
   const economicData=readEconomy(slug);
   // Both sections share the same country observations on the initial load.
   const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
@@ -331,18 +329,59 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   }
   const peers=details.querySelector('#section-7');
   peers.querySelector('summary').id='peer-spreads';
-  jumps.querySelector('a[href="#peer-spreads"]').addEventListener('click',()=>{peers.open=true;});
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
-  else jumps.querySelector('a[href="#us-details"]').remove();
-  const reveal=()=>{
-    const item=document.getElementById(location.hash.slice(1));
-    if(!item || !root.contains(item))return;
-    if(item.id==='peer-spreads')peers.open=true;
-    else if(item.tagName==='DETAILS')item.open=true;
-    else if(!['fx-pressure','growth-inflation'].includes(item.id))return;
-    item.scrollIntoView();
-  };
-  if(location.hash)requestAnimationFrame(reveal);window.addEventListener('hashchange',reveal);
+  const panels={summary:[top,macro,risk],rates:[details],growth:[growth],fx:[fx]};
+  function updateProfileMenu(scrollToTarget){
+    const id=location.hash.slice(1);
+    const target=document.getElementById(id);
+    const requested=new URL(location.href).searchParams.get('countrySection');
+    const group=Object.keys(panels).find(key=>target && panels[key].some(panel=>panel.contains(target)))
+      || (id.startsWith('fx-')?'fx':Object.hasOwn(panels,requested)?requested:'summary');
+    for(const [key,boxes] of Object.entries(panels))for(const box of boxes)box.hidden=key!==group;
+    let items=[];
+    if(group==='summary'){
+      const curvePanel=top.querySelector('.us-curve');
+      items=[[summary,'Rates snapshot'],[curvePanel,'Yield curve'],[macro,'Economic environment'],[risk,'Signals to watch']];
+    }
+    if(group==='rates' || group==='growth'){
+      const container=panels[group][0];
+      items=Array.from(container.children).filter(el=>el.tagName==='DETAILS')
+        .map(d=>[d,d.querySelector('summary').textContent]);
+    }
+    if(group==='fx')items=[[fx,'Pressure overview'],...[...fx.querySelectorAll('[data-fx-topic]')].map(el=>[el,el.dataset.fxTopic])];
+    const links=items.filter(([el])=>el?.isConnected && el.id).map(([el,label])=>{
+      const a=link(label,'#'+el.id);
+      if(el===target || (target && el.contains(target) && el!==fx))a.setAttribute('aria-current','location');
+      a.addEventListener('click',()=>{if(el.tagName==='DETAILS')el.open=true;});
+      return a;
+    });
+    if(group==='rates')links.push(...ctx.navigation.rateLinks());
+    ctx.navigation.countryMenu(group,links);
+    if(target && root.contains(target) && scrollToTarget){
+      const disclosure=target.closest('details');
+      if(disclosure)disclosure.open=true;
+      target.scrollIntoView();
+    }
+  }
+  root.addEventListener('profile-curve-ready',()=>{
+    updateProfileMenu(location.hash==='#fitted-yield-curve');
+  });
+  const sectionMenu=document.querySelector('.rate-subnav');
+  sectionMenu.addEventListener('click',event=>{
+    const a=event.target.closest('a[data-profile-section]');
+    if(!a || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();
+    if(a.href!==location.href)history.pushState(null,'',a.href);
+    updateProfileMenu(false);
+    sectionMenu.querySelector('[aria-current]')?.focus({preventScroll:true});
+  });
+  window.addEventListener('popstate',()=>updateProfileMenu(true));
+  updateProfileMenu(false);
+  if(location.hash)requestAnimationFrame(()=>updateProfileMenu(true));
+  window.addEventListener('hashchange',()=>updateProfileMenu(true));
+  fx.addEventListener('fx-topics-ready',()=>{
+    if(!fx.hidden)updateProfileMenu(!!fx.querySelector('[data-fx-topic]:target'));
+  });
   loadEconomy(ctx,slug,metricsHost,signals,economicData);
 }

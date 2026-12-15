@@ -167,13 +167,16 @@ def main():
                     assert page.locator('#profile-benchmark .dc-plot svg').is_visible()
                 if slug == 'bahamas':
                     assert page.locator('.us-curve').count() == 0
-                    assert page.locator('.us-header + .us-macro').is_visible()
+                    assert page.locator('#us-economy').is_visible()
+                assert '/economic-environment/'+slug+'/' in unquote(page.get_by_role('link', name='All indicators').get_attribute('href'))
+                sections = page.locator('.rate-subnav')
+                sections.get_by_role('link', name='FX pressure', exact=True).click()
+                assert sections.locator('[aria-current]').inner_text() == 'FX pressure'
                 monitor = page.locator('#fx-pressure')
                 monitor.locator('.fx-dial').wait_for()
                 assert monitor.locator('.fx-dial').count() == 1
                 assert monitor.locator('.fx-horizon h4').all_text_contents() == ['Short term · 1–4 weeks', 'Medium term · 3–6 months']
                 assert page.locator('#market').input_value() == slug
-                assert '/economic-environment/'+slug+'/' in unquote(page.get_by_role('link', name='All indicators').get_attribute('href'))
                 return heading.inner_text()
             verify(label+' country snapshot and economic link', country_profile)
 
