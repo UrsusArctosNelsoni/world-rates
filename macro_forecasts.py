@@ -1,16 +1,23 @@
-"""Historical forecasts selected before the reference period began."""
+"""Release benchmarks and current full-year projections for growth and inflation."""
+import csv
 import io
 import math
-from urllib.request import urlopen
+import re
+from xml.etree import ElementTree
+from urllib.request import Request, urlopen
 
 SPF = 'https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/median-forecasts'
 WORKBOOKS = 'https://www.philadelphiafed.org/-/media/FRBP/Assets/Surveys-And-Data/survey-of-professional-forecasters/historical-data/'
 WEO = 'https://data.imf.org/-/media/iData/External-Storage/Documents/D2AC2BB4C12C4A8CB2B6DAF1159263EB/en/WEOhistorical.xlsx'
 
 
+def outlook_request(url):
+    return Request(url, headers={'User-Agent':'WorldRates/1.0','Accept':'*/*'})
+
+
 def workbook(url):
     from openpyxl import load_workbook
-    with urlopen(url, timeout=40) as response:
+    with urlopen(outlook_request(url), timeout=40) as response:
         raw = response.read(20_000_001)
     if len(raw) > 20_000_000:
         raise ValueError('Forecast workbook exceeded size limit')
@@ -33,8 +40,61 @@ def survey_rows(rows, column, year):
     return result
 
 
+OECD = 'https://sdmx.oecd.org/public/rest/v1'
+OUTLOOK = 'https://www.oecd.org/en/publications/oecd-economic-outlook_16097408.html'
+
+
+def weo_estimate_columns(headers, sheet, year):
+    # Newest published edition first, including the previous autumn at year rollover.
+    return [(headers.index(key), f'{season} {edition}') for edition in (year, year-1)
+            for prefix, season in [('F','Fall'),('S','Spring')]
+            if (key := f'{prefix}{edition}{sheet}') in headers]
+
+
+def newest_estimate(candidates):
+    def edition(item):
+        vintage = item[1]
+        number = re.search(r'\d+', vintage)
+        return (int(number[0]) if number else 0, vintage.startswith('Fall'))
+    return max((item for item in candidates if item is not None), key=edition, default=None)
+
+
+def consumption_estimates(year):
+    url = f'{OECD}/data/OECD.ECO.MAD,DSD_EO@DF_EO,/.PCP_YTYPCT.A?startPeriod={year}&endPeriod={year}&format=csvfile'
+    with urlopen(outlook_request(url), timeout=30) as response:
+        rows = list(csv.DictReader(io.StringIO(response.read(1_000_000).decode('utf-8-sig'))))
+    version = re.fullmatch(r'OECD\.ECO\.MAD:DSD_EO@DF_EO\(([\d.]+)\)', rows[0]['DATAFLOW'] if rows else '')
+    if not version:
+        raise ValueError('Missing OECD outlook edition')
+    with urlopen(outlook_request(f'{OECD}/dataflow/OECD.ECO.MAD/DSD_EO@DF_EO/{version[1]}'), timeout=30) as response:
+        flow = ElementTree.fromstring(response.read(2_000_000)).find('.//{*}Dataflow')
+    vintage = next(n.text for n in flow.findall('{*}Name') if n.get('{http://www.w3.org/XML/1998/namespace}lang')=='en')
+    descriptions = [n.text or '' for n in flow.findall('{*}Description') if n.get('{http://www.w3.org/XML/1998/namespace}lang')=='en']
+    if descriptions:
+        month = re.match(r'([A-Z][a-z]+ [0-9]{4})\s*[-–]', re.sub(r'<[^>]+>','',descriptions[0]).strip())
+        if month:
+            vintage += ' · '+month[1]
+    return oecd_estimate_rows(rows, year, vintage)
+
+
+def oecd_estimate_rows(rows, year, vintage):
+    result = {}
+    for row in rows:
+        if (row['MEASURE'],row['FREQ'],row['TIME_PERIOD'],row['UNIT_MEASURE']) != ('PCP_YTYPCT','A',str(year),'GR'):
+            continue
+        try:
+            growth = float(row['OBS_VALUE'])
+        except (ValueError,TypeError):
+            continue
+        if math.isfinite(growth):
+            result[row['REF_AREA'],'consumption','estimate'] = {str(year): [round(growth,6),vintage]}
+    return result
+
+
 def forecasts(provider, year):
     result = {}
+    if provider == 'oecd':
+        return consumption_estimates(year)
     if provider == 'weo':
         book = workbook(WEO)
         try:
@@ -43,8 +103,15 @@ def forecasts(provider, year):
                 headers = next(rows)
                 columns = {y:headers.index(f'F{y-1}{sheet}') for y in range(year-8,year+1)
                            if f'F{y-1}{sheet}' in headers}
+                editions = weo_estimate_columns(headers,sheet,year)
                 for row in rows:
                     iso, y = row[2:4]
+                    if iso and y == year:
+                        for i, vintage in editions:
+                            v = row[i]
+                            if type(v) in (int,float) and math.isfinite(v):
+                                result[iso,metric,'estimate'] = {str(year):[round(v,6),vintage]}
+                                break
                     if not iso or y not in columns:
                         continue
                     value = row[columns[y]]

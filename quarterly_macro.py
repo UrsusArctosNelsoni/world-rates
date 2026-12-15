@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from economy_build import slugify
-from macro_forecasts import forecasts, SPF, WEO
+from macro_forecasts import forecasts, newest_estimate, SPF, WEO, OUTLOOK
 
 ROOT = Path(__file__).resolve().parent
 SEED = ROOT / 'data/quarterly-macro.json.gz'
@@ -252,7 +252,7 @@ def build(output, today=None):
         except (OSError,ValueError,KeyError,TypeError,EOFError, HTTPException) as e:
             print(f'Quarterly macro · {key} unavailable: {e}',flush=True)
             return key,[]
-    providers = ('weo','spf_gdp','spf_prices')
+    providers = ('weo','oecd','spf_gdp','spf_prices')
     def projections(provider):
         try:
             return forecasts(provider,today.year)
@@ -264,6 +264,8 @@ def build(output, today=None):
         results = dict(ex.map(collect,sources.items()))
     expectations = {k:v for job in forecast_jobs.values() for k,v in job.result().items()}
     archive = json.loads(gzip.decompress(SEED.read_bytes())) if SEED.exists() else {}
+    estimate_seed = json.loads((ROOT/'data/annual-estimates.json').read_text())
+    year = str(today.year)
     output.mkdir(parents=True,exist_ok=True)
     countries = {iso:{} for iso in directory}
     def choose(iso,metric,freq,series):
@@ -284,7 +286,7 @@ def build(output, today=None):
         for previous in saved:
             for metric, slots in previous.items():
                 for freq,s in slots.items():
-                    if s['feed'] in results and not results[s['feed']]:
+                    if s.get('feed') in results and not results[s['feed']]:
                         choose(iso,metric,freq,dict(s,cached=True))
         for metric, slots in countries[iso].items():
             for freq, s in slots.items():
@@ -303,5 +305,18 @@ def build(output, today=None):
                     annual_view = freq=='annual'
                     s['forecast'] = dict(source='IMF World Economic Outlook' if annual_view else 'Philadelphia Fed SPF',
                                          url=WEO if annual_view else SPF,values=matches)
+        for metric in ('gdp','cpi','consumption'):
+            candidates = [expectations.get((iso,metric,'estimate'),{}).get(year)]
+            for previous in saved:
+                cached = previous.get(metric,{}).get('annual',{}).get('estimate',{})
+                if cached.get('year')==year:
+                    candidates.append([cached['growth'],cached['vintage']])
+            candidates.append(estimate_seed.get(year,{}).get(iso,{}).get(metric))
+            current = newest_estimate(candidates)
+            if current is not None:
+                source,url = ('OECD Economic Outlook',OUTLOOK) if metric=='consumption' else ('IMF World Economic Outlook',WEO)
+                slots = countries[iso].setdefault(metric,{})
+                series = slots.setdefault('annual',dict(values={},source=source,url=url,basis='Annual projections'))
+                series['estimate'] = dict(year=year,growth=current[0],vintage=current[1],source=source,url=url)
         path.write_text(json.dumps(countries[iso],separators=(',',':'),allow_nan=False))
     return countries

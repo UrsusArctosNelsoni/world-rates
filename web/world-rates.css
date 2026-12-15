@@ -218,3 +218,5 @@ body[data-workspace="rates"] select:focus-visible {
 .mc-range label{color:var(--muted);font-size:12px}
 .mc-range select{max-width:100%;font:inherit}
 .mc-range-result{font-size:12px;margin:0 0 8px}
+
+#app .macro-scroll .macro-projection{border-left:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}#app .macro-scroll thead .macro-projection{color:var(--accent)}

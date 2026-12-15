@@ -30,3 +30,18 @@ class QuarterlyMacroTests(unittest.TestCase):
         rate, vintage = result['2025-Q1']
         self.assertEqual(vintage,'2024-Q4')
         self.assertAlmostEqual((1+rate/100)**4,1.04,places=7)
+
+    def test_annual_estimate_uses_latest_published_vintage(self):
+        from macro_forecasts import newest_estimate, weo_estimate_columns
+        columns = weo_estimate_columns(['F2025gdp','S2026gdp','F2026gdp','S2027gdp'],'gdp',2026)
+        self.assertEqual(columns,[(2,'Fall 2026'),(1,'Spring 2026'),(0,'Fall 2025')])
+        self.assertEqual(newest_estimate([None,[0,'Spring 2026'],[-1,'Fall 2026']]),[-1,'Fall 2026'])
+        self.assertEqual(newest_estimate([[3,'Economic Outlook No 119'],[2,'Economic Outlook No 120']])[0],2)
+        self.assertIsNone(newest_estimate([None]))
+
+    def test_consumption_estimates_only_use_matching_annual_growth(self):
+        from macro_forecasts import oecd_estimate_rows
+        row = dict(REF_AREA='MEX',MEASURE='PCP_YTYPCT',FREQ='A',TIME_PERIOD='2026',UNIT_MEASURE='GR',OBS_VALUE='0')
+        rows = [row,dict(row,FREQ='Q',OBS_VALUE='5'),dict(row,TIME_PERIOD='2025'),dict(row,OBS_VALUE='NaN')]
+        self.assertEqual(oecd_estimate_rows(rows,2026,'EO 120'),
+                         {('MEX','consumption','estimate'):{'2026':[0,'EO 120']}})
