@@ -9,3 +9,7 @@ select[data-country-picker][hidden]{display:none!important}
 .country-results [role=option]{cursor:pointer}
 .country-results [role=option]:hover,.country-results [aria-selected=true]{background:var(--line,#e1edf0);color:var(--accent,#16584e)}
 @media(max-width:720px){.country-strip .country-search{flex:1}.country-results [role=option]{min-height:2em}}
+
+.peer-options [role=option]{padding:6px 9px;border-bottom:1px solid var(--line);cursor:pointer}
+.peer-options [role=option]:hover,.peer-options [aria-selected=true]{background:var(--line);color:var(--accent)}
+.peer-options [aria-disabled=true]{opacity:.5;cursor:default}

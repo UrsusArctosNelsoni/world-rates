@@ -1,3 +1,4 @@
+import {countryFilter} from './country-picker.js';
 import {flag} from './country-flags.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {ratingHeaders, ratingRows} from './sovereign-ratings.js';
@@ -540,7 +541,10 @@ function detailDirectory(ctx,type) {
   document.title=header+' | World Government Bonds';
   ctx.app.innerHTML='<div class="detail-page"><h1>'+header+'</h1>'+form+'<label>Find a market <input id="market-query" type="search"></label>'+table(['Country','Maturities'],rows)+'</div>';
   if(form){const picker=ctx.app.querySelector('#pair-picker');picker.elements.second.selectedIndex=Math.min(1,markets.length-1);picker.onsubmit=e=>{e.preventDefault();const path=compareURL(picker.elements.first.value,picker.elements.second.value);location.href=ctx.routeURL?ctx.routeURL(path):path;};}
-  const query=ctx.app.querySelector('#market-query');query.oninput=()=>ctx.app.querySelectorAll('tbody tr').forEach(row=>{row.hidden=!row.cells[0].textContent.toLowerCase().includes(query.value.trim().toLowerCase());});sortTables(ctx.app);
+  countryFilter(ctx.app.querySelector('#market-query'),()=>markets.map(([,name])=>name),matches=>{
+    for(const row of ctx.app.querySelectorAll('tbody tr'))row.hidden=!matches(row.cells[0].textContent);
+  });
+  sortTables(ctx.app);
 }
 export function renderDetail(context,path=location.pathname){
   const ctx={...context,rows:k=>context.yields[context.names[k]]?.rows||[]},[section,slug,term]=path.split('/').filter(Boolean);

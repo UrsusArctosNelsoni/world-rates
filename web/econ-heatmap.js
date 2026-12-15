@@ -1,3 +1,4 @@
+import {countryFilter} from './country-picker.js';
 import {latestPeriod,periodSource} from './economic-period.js';
 import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
@@ -104,11 +105,13 @@ export function renderHeatmap(host,{world,slug}) {
       default:return true;
     }
   }
-  function draw(){
+  function eligible(){
+    return viewCountries.filter(c=>(indicator.value?[indicator.value]:keys).some(k=>match(c.cells[k])));
+  }
+  const draw=countryFilter(query,()=>eligible().map(c=>c.name),matches=>{
     close();details.replaceChildren();
     const visible=indicator.value?[indicator.value]:keys;
-    const search=query.value.trim().toLocaleLowerCase();
-    const rows=viewCountries.filter(c=>(c.name+' '+c.id).toLocaleLowerCase().includes(search) && visible.some(k=>match(c.cells[k])));
+    const rows=eligible().filter(c=>matches(c.name));
     summary.textContent=rows.length+' of '+viewCountries.length+(custom?' selected countries':' countries');
     const table=el('table');table.setAttribute('aria-label','Latest fragility indicators by country');
     const header=table.createTHead().insertRow();
@@ -137,8 +140,8 @@ export function renderHeatmap(host,{world,slug}) {
       }
     }
     scroll.replaceChildren(table);
-  }
-  query.oninput=draw;indicator.onchange=filter.onchange=draw;
+  });
+  indicator.onchange=filter.onchange=draw;
   const byId=new Map(countries.map(country=>[country.id,country]));
   mountPeerEditor(root,{
     mode:'heatmap',markets:countries.map(c=>({key:c.id,label:c.name})),recommended:[],

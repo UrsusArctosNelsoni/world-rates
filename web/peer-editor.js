@@ -1,3 +1,4 @@
+import {countrySearch} from './country-picker.js';
 import {prependCountryFlag} from './global.js';
 
 function button(text, label) {
@@ -59,31 +60,25 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, m
     let draft = [...(saved ?? recommended)];
     let automatic = saved === null;
     let dragging;
-    function updateOptions() {
-      options.replaceChildren();
-      const term = search.value.trim().toLocaleLowerCase();
-      for (const {key,label,iso2,reason} of markets) {
-        if (draft.includes(key) || !label.toLocaleLowerCase().includes(term)) continue;
-        const item = document.createElement('li');
-        const add = button(label, 'Add ' + label);
-        prependCountryFlag(add,label,iso2);
-        add.disabled = draft.length >= maximum;
-        if (reason) {
+    const suggestions = countrySearch(search, {
+      inline: options,
+      options: () => markets.filter(m => !draft.includes(m.key)).map(m => ({...m, disabled:draft.length >= maximum})),
+      renderOption(item, market) {
+        prependCountryFlag(item, market.label, market.iso2);
+        if (market.reason) {
           const note = document.createElement('small');
-          note.textContent = reason;
-          add.append(note);
+          note.textContent = market.reason;
+          item.append(note);
         }
-        add.onclick = () => {
-          draft.push(key);
-          automatic = false;
-          draw();
-          search.focus();
-        };
-        item.append(add);
-        options.append(item);
+      },
+      choose(market) {
+        draft.push(market.key);
+        automatic = false;
+        search.value = '';
+        draw();
+        search.focus();
       }
-      if (!options.childElementCount) options.textContent = 'No matching countries.';
-    }
+    });
     function move(key, position) {
       const from = draft.indexOf(key);
       if (from < 0 || position < 0 || position >= draft.length || position === from) return;
@@ -146,9 +141,8 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, m
         order.append(row);
       });
       if (!draft.length) order.textContent = 'Choose a country to start your list.';
-      updateOptions();
+      suggestions.refresh();
     }
-    search.oninput = updateOptions;
     dialog.querySelector('[data-reset]').onclick = () => {
       draft = [...recommended];
       automatic = true;

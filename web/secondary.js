@@ -1,3 +1,4 @@
+import {countryFilter} from './country-picker.js';
 import {bindAxis} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
 import {agencies, ratingScale, latestRatings, ratingHeaders, ratingRows, ratingCell, actionCell} from './sovereign-ratings.js';
@@ -152,7 +153,11 @@ function directory(ctx,type) {
   heading(ctx,title,'<label>Country <input type="search" id="country-filter"></label><ul class="sec-directory">'+items.map(([k,name])=>{
     const url=type==='country-detail'?'/country/'+k+'/':type==='cds-historical-data'?'/cds-historical-data/'+k+'/5-years/':type==='credit-rating'?'/credit-rating/'+k+'/':'/bond-forecast/'+k+'/10-years/';
     return '<li>'+a(url,name)+'</li>';}).join('')+'</ul>');
-  const input=ctx.app.querySelector('#country-filter');input.oninput=()=>{for(const li of ctx.app.querySelectorAll('.sec-directory li'))li.hidden=!li.textContent.toLowerCase().includes(input.value.toLowerCase());};
+  const entries=Array.from(ctx.app.querySelectorAll('.sec-directory li'));
+  countryFilter(ctx.app.querySelector('#country-filter'),()=>items.map(([,name])=>name),matches=>{
+    entries.forEach((li,i)=>{li.hidden=!matches(items[i][1]);});
+  });
+
 }
 export function renderSecondary(ctx,path) {
   const [route,k,tenor]=path.split('/').filter(Boolean),name=ctx.names[k];

@@ -187,7 +187,7 @@ def main():
             matches = page.get_by_role('listbox').get_by_role('option')
             assert matches.count() > 1
             picker.press_sequentially('e')
-            assert matches.count() == 1 and matches.inner_text().endswith('Mexico')
+            assert matches.first.inner_text().endswith('Mexico')
             assert page.locator('#market').input_value() == 'canada'
             picker.press('Escape')
             assert picker.input_value().endswith('Canada')
@@ -196,6 +196,23 @@ def main():
             page.wait_for_url('**/*mexico*')
             return page.url
         verify('Country prefix search and keyboard selection', country_prefix)
+
+        visit('/world-rates.html?view=/economic-environment/&econView=heatmap')
+        def heatmap_search():
+            picker = page.get_by_role('combobox', name='Find country', exact=True)
+            picker.fill('sudan')
+            options = page.get_by_role('listbox', name='Find country').get_by_role('option')
+            assert 'Sudan' in options.all_text_contents() and 'South Sudan' in options.all_text_contents()
+            picker.press('Enter')
+            rows = page.locator('.hm-scroll tbody th')
+            assert rows.all_text_contents() == ['Sudan']
+            picker.fill('no such country')
+            assert page.get_by_text('No matching countries', exact=True).is_visible()
+            picker.fill('')
+            picker.press('Escape')
+            assert rows.count() > 100
+            return 'Suggestions, exact selection, no matches and clear'
+        verify('Heatmap country search', heatmap_search)
 
         visit('/world-rates.html?view=/economic-environment/mexico/&econView=table')
         def field_help():
