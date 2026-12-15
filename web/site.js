@@ -31,7 +31,7 @@ function slug(name) {
 
 async function main() {
   const path = new URLSearchParams(location.search).get('view') ||
-    (location.pathname.endsWith('.html') ? '/' : location.pathname);
+    (location.pathname.endsWith('.html') || /^\/world-rates\/?$/.test(location.pathname) ? '/' : location.pathname);
   if(path.split('/')[1]==='economic-environment'){
     const economy=await readData('economy/index',{countries:{}});
     const names=Object.fromEntries(Object.entries(economy.countries).map(([key,entry])=>[key,entry.name]));

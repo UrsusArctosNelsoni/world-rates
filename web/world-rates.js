@@ -4,8 +4,8 @@ import {setupCurve, renderDetail, curveSnapshot} from './detail.js';
 import {countryCode, renderGlobal} from './global.js';
 import {renderSecondary} from './secondary.js';
 
-const root='/world-rates.html';
-const url=path=>path==='/'?root:root+'?view='+encodeURIComponent(path);
+const viewPrefix='/?view=';
+const url=path=>viewPrefix+encodeURIComponent(path);
 const palette=['#ff9d00','#65b6fb','#a398ef','#57d5af'];
 function link(label,path){
   const a=document.createElement('a');a.textContent=label;a.href=url(path);return a;
@@ -79,7 +79,7 @@ export function openWorkspace(ctx,path){
     const selector='a[href^="/"],select[data-navigate] option[value^="/"]';
     for(const el of [...(node.matches?.(selector)?[node]:[]),...node.querySelectorAll(selector)]){
       const attr=el.tagName.toLowerCase()==='option'?'value':'href',value=el.getAttribute(attr);
-      if(!value.startsWith(root)&&!value.startsWith('//'))el.setAttribute(attr,url(value==='/'?'/markets/':value));
+      if(!value.startsWith(viewPrefix)&&!value.startsWith('//'))el.setAttribute(attr,url(value==='/'?'/markets/':value));
     }
   }
   if(!(renderSecondary(ctx,path)||renderDetail(ctx,path)||renderGlobal(ctx,route)))ctx.app.replaceChildren(link('Return to World Rates','/'));
