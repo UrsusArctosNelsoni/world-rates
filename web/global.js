@@ -1,5 +1,6 @@
 import {countryCode, flag} from './country-flags.js';
 export {countryCode};
+import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
 import {pairs} from './detail.js';
@@ -14,7 +15,7 @@ const routes = {
   'latest-news': 'Latest News'
 };
 const agencies = ['S&P', "Moody's", 'Fitch', 'DBRS'];
-const benchmarkNames = [['Germany','Bund'],['United States','T-Note'],['China','China'],['Australia','Australia']];
+const defaultBenchmarks = ['Germany','United States','China','Australia'];
 const numeric = n => typeof n === 'number' && Number.isFinite(n);
 const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slug = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -184,9 +185,37 @@ function overview(ctx,markets){
   });
   return map+'<section class="after-chart">'+info('The map groups markets by their <b>10-year yield spread</b> in basis points. Select a country for its curve. <b>M</b> marks a monthly average. A dash indicates an unavailable observation.<br>Click a column heading to sort.')+table(['Country','S&P','Yield','Rate','Bund','T-Note','Bank Rate'],records,{groups:[['',1],['Rating',1],['10Y Bond',1],['Bank',1],['Spread vs',3]],order:2})+footnote('Daily pairs use common observation dates. Comparisons with a monthly benchmark use completed-month averages. Hover a spread for its period.')+'</section>'+resources('Government bond yields','Government bond yields describe borrowing costs at different maturities. Select a country to inspect its curve, or open a yield or spread for observed history.');
 }
-function spreads(markets){
-  const benchmarks=benchmarkNames.map(([name])=>markets.find(m=>m.name===name));
-  return info('The <b>yield spread</b> is the difference between the yields of two bonds. This table compares 10-year government bond benchmarks across countries.')+table(['Country','10Y Yield','Ger','Usa','Chi','Aus'],markets.filter(m=>m.name!=='Euro area').map(m=>[countryCell(m.name,m.countryUrl),quoteCell(m),...benchmarks.map(b=>spreadCell(m,10,b,10))]),{groups:[['',2],['Spread vs',4]],order:1})+footnote('Daily spreads use common dates. A monthly benchmark is compared with another monthly average. Hover a spread for its period.')+resources('Factors influencing the spread','Credit quality, economic conditions, monetary policy and liquidity can all contribute to differences between two government bond yields.');
+function spreads(){
+  return info('Each <b>10-year yield spread</b> is the row country’s yield minus the column country’s yield, in basis points.')+
+    '<section class="spread-matrix" aria-label="10-year sovereign spread matrix"><div class="peer-toolbar"><button type="button" data-edit-peers>Choose comparison countries</button></div>'+
+    '<div data-peer-table></div><small data-peer-notice role="status"></small></section>'+
+    footnote('Daily spreads use common dates. A monthly benchmark is compared with another monthly average. Hover a spread for its period. A dash means there is no matched observation.')+
+    resources('Factors influencing the spread','Credit quality, economic conditions, monetary policy and liquidity can all contribute to differences between two government bond yields.');
+}
+
+function mountSpreadMatrix(panel, markets){
+  const rows = markets.filter(m => m.name !== 'Euro area');
+  const byName = new Map(rows.map(m => [m.name, m]));
+  const choices = [...new Set([...defaultBenchmarks, ...rows.filter(m => m.ten).map(m => m.name)])]
+    .sort((a,b) => a.localeCompare(b))
+    .map(name => ({key:name, label:name, reason:byName.get(name)?.ten ? '' : 'No 10-year yield available'}));
+
+  mountPeerEditor(panel, {
+    benchmarkColumns:true, markets:choices, recommended:defaultBenchmarks,
+    render(host, names){
+      const benchmarks = names.map(name => byName.get(name));
+      const records = rows.map(m => [
+        countryCell(m.name,m.countryUrl), quoteCell(m),
+        ...benchmarks.map(benchmark => spreadCell(m,10,benchmark,10))
+      ]);
+      host.innerHTML = table(['Country','10Y Yield',...names], records, {
+        groups:[['',2],['Spread vs',names.length]], order:1
+      });
+      const headings = host.querySelectorAll('[data-sort]');
+      names.forEach((name,i) => prependCountryFlag(headings[i+2],name));
+      wireSorting(host);
+    }
+  });
 }
 function inversions(markets){
   const list=markets.filter(m=>m.ten);const pairs=[[10,2],[5,2],[2,1]];
@@ -273,7 +302,7 @@ export function renderGlobal(ctx,route=''){
     ctx.app.globalSignals?.abort();ctx.app.globalSignals=new AbortController();
     let body;
     switch(route){
-      case 'spread-historical-data':body=spreads(markets);break;
+      case 'spread-historical-data':body=spreads();break;
       case 'inverted-yield-curves':body=inversions(markets);break;
       case 'central-bank-rates':body=policyPage(markets);break;
       case 'latest-news':body=news(markets);break;
@@ -284,6 +313,7 @@ export function renderGlobal(ctx,route=''){
     document.title=routes[route]+' | World Rates';
     ctx.app.innerHTML='<h1>'+escape(routes[route])+'</h1>'+body;
     wireSorting(ctx.app);bindMap(ctx.app);
+    if (route === 'spread-historical-data') mountSpreadMatrix(ctx.app.querySelector('.spread-matrix'), markets);
     for(const button of ctx.app.querySelectorAll('[data-agency]'))button.onclick=()=>{agency=button.dataset.agency;draw();ctx.app.querySelector('[data-agency][aria-pressed=true]')?.focus();};
   }
   draw();

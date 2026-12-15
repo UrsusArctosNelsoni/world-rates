@@ -247,3 +247,7 @@ body[data-workspace="rates"] select:focus-visible {
 #app .macro-period-rows tbody :is(th,td){padding-block:4px}
 #app .macro-period-rows .macro-projection{border-left:0;border-bottom:1px dashed var(--accent)}
 #app .macro-period-rows th.macro-projection{color:var(--accent);background:var(--card)}
+
+.spread-matrix .peer-toolbar{justify-content:flex-end;margin-top:1rem}
+.spread-matrix .bond-table th button{white-space:nowrap}
+.spread-matrix .bond-table th .flag{margin-right:.4em}
