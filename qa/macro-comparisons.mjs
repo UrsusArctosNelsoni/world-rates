@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {surveyProjection,upcomingQuarter} from '../web/quarterly-macro.js';
+import {latestMacroReading,surveyProjection,upcomingQuarter} from '../web/quarterly-macro.js';
 import {domesticRates,gdpGrowth} from '../web/macro-comparisons.js';
 
 test('quarterly real rate uses the last nominal quote and inflation for the same quarter',()=>{
@@ -43,4 +43,19 @@ test('only an attributed consensus can populate an expected period, including a 
   series.consensus={source:'Survey',url:'https://example.com/survey',values:{'2026-Q4':[0,'November 2026']}};
   assert.equal(surveyProjection(series,'2026-Q4').growth,0);
   assert.equal(surveyProjection(series,'2027-Q1'),null);
+});
+
+test('snapshot uses the most recent observed period, with the published growth basis',()=>{
+  const series={annual:{values:{'2024':2},consensus:{values:{'2027':[5]}}},
+    monthly:{values:{'2025-11':[0.2,3]},calendar:{rows:{
+      jan:{period:'Jan',time:'2026-02-10T12:00:00Z',actual:null,forecast:2},
+      dec:{period:'Dec',time:'2026-01-10T12:00:00Z',actual:0},
+      revision:{period:'Nov',time:'2026-01-12T12:00:00Z',actual:0.5}
+    }}}};
+  const actual=latestMacroReading(series,'mexico');
+  assert.deepEqual([actual.value,actual.basis,actual.period],[0,'MoM','Dec 2025']);
+  series.monthly.values['2025-12']=[0,2.9];
+  assert.equal(latestMacroReading(series,'mexico').basis,'YoY');
+  assert.equal(latestMacroReading({annual:series.annual},'mexico').period,'2024');
+  assert.equal(latestMacroReading({},'mexico'),undefined);
 });

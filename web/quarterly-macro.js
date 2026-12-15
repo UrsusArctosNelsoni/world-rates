@@ -270,15 +270,55 @@ function measure(box,records,inflation,label,spark){
   display(records.quarterly?'quarterly':records.monthly?choices[0][0]:'annual');
 }
 
-export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosure){
+const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// Compare reference periods, since a revision released today can describe an older quarter.
+export function latestMacroReading(records,slug){
+  let latest;
+  function consider(year,month,period,value,basis,source){
+    const end=year*12+month;
+    if(finite(value) && (!latest || end>latest.end))latest={end,period,value,basis,source};
+  }
+  for(const frequency of ['monthly','quarterly','annual']){
+    const series=records?.[frequency];
+    if(!series)continue;
+    for(const [period,rates] of Object.entries(series.values||{})){
+      const year=Number(period.slice(0,4));
+      if(frequency==='annual'){
+        consider(year,12,period,rates,'annual',series.source);
+      }else{
+        const monthly=frequency==='monthly';
+        const month=monthly?Number(period.slice(5)):3*Number(period.at(-1));
+        const label=monthly?months[month-1]+' '+year:'Q'+period.at(-1)+' '+year;
+        const yoy=finite(rates?.[1]);
+        consider(year,month,label,yoy?rates[1]:rates?.[0],yoy?'YoY':monthly?'MoM':'QoQ',series.source);
+      }
+    }
+    const releases=Object.values(series.calendar?.rows||{}).filter(r=>finite(r.actual)).sort((a,b)=>b.time.localeCompare(a.time));
+    for(const row of releases){
+      const monthly=frequency==='monthly';
+      const month=monthly?months.indexOf(row.period)+1:/^Q[1-4]$/.test(row.period)?Number(row.period[1])*3:0;
+      if(!month)continue;
+      const year=Number(row.time.slice(0,4))-(month>Number(row.time.slice(5,7))?1:0);
+      const basis=monthly?'MoM':['united-states','israel'].includes(slug)?'QoQ ann.':'QoQ';
+      consider(year,month,row.period+' '+year,row.actual,basis,series.calendar.title);
+    }
+  }
+  return latest;
+}
+
+export function countryMacroLoader(slug){
   let pending;
-  function macroData(){
+  return function macroData(){
     if(!pending)pending=fetch('/quarterly-macro/'+encodeURIComponent(slug)+'.json').then(response=>{
       if(!response.ok)throw Error('Quarterly data unavailable');
       return response.json();
     }).catch(error=>{pending=null;throw error;});
     return pending;
-  }
+  };
+}
+
+export function mountQuarterlyMacro(group,slug,spark,country,yieldFeed,disclosure,macroData){
   function add(id,label,render){
     const row=disclosure(label,id,'');
     const body=row.lastElementChild;
