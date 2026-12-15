@@ -237,3 +237,13 @@ export function flag(name){
   const code=countryCode(name);
   return code ? '<span class="flag flag-'+code+'" aria-hidden="true"></span>' : '';
 }
+
+export function prependCountryFlag(element, name, iso2){
+  const sprite=countryCode(name);
+  if(!sprite && (iso2==='JG' || !/^[A-Z]{2}$/.test(iso2)))return;
+  const icon=document.createElement('span');
+  icon.setAttribute('aria-hidden','true');
+  if(sprite)icon.className='flag flag-'+sprite;
+  else icon.textContent=Array.from(iso2,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ';
+  element.prepend(icon);
+}

@@ -203,10 +203,13 @@ def main():
             picker.fill('sudan')
             options = page.get_by_role('listbox', name='Find country').get_by_role('option')
             assert 'Sudan' in options.all_text_contents() and 'South Sudan' in options.all_text_contents()
+            assert options.filter(has_text='South Sudan').locator('.flag-SS').is_visible()
             picker.press('Enter')
             rows = page.locator('.hm-scroll tbody th')
             assert rows.all_text_contents() == ['Sudan']
+            assert picker.locator('..').locator('.country-input-flag .flag-SD').is_visible()
             picker.fill('no such country')
+            assert picker.locator('..').locator('.country-input-flag .flag').count() == 0
             assert page.get_by_text('No matching countries', exact=True).is_visible()
             picker.fill('')
             picker.press('Escape')

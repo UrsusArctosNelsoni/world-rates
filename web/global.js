@@ -1,5 +1,5 @@
-import {countryCode, flag} from './country-flags.js';
-export {countryCode};
+import {countryCode, flag, prependCountryFlag} from './country-flags.js';
+export {countryCode, prependCountryFlag};
 import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
@@ -29,15 +29,6 @@ const dateBack = (date,days)=>new Date(Date.parse(date+'T00:00:00Z')-days*864e5)
 const delta = (a,b)=>numeric(a)&&numeric(b)?Math.round((a-b)*10000)/100:null;
 const maxDate = dates=>dates.filter(Boolean).sort().at(-1);
 const aliases = {'Macedonia':'North Macedonia','United States of America':'United States','Czechia':'Czech Republic','Republic of Korea':'South Korea','Korea':'South Korea','Russian Federation':'Russia','Türkiye':'Turkey','Dem. Rep. Congo':'Democratic Republic of the Congo','United Republic of Tanzania':'Tanzania'};
-export function prependCountryFlag(element, name, iso2){
-  const sprite=countryCode(name);
-  if(!sprite && (iso2==='JG' || !/^[A-Z]{2}$/.test(iso2)))return;
-  const icon=document.createElement('span');
-  icon.setAttribute('aria-hidden','true');
-  if(sprite)icon.className='flag flag-'+sprite;
-  else icon.textContent=Array.from(iso2,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ';
-  element.prepend(icon);
-}
 function countryCell(name,href){
   return cell(flag(name)+(href?'<a class="row-link" href="'+escape(href)+'">'+escape(name)+'</a>':escape(name)),name);
 }

@@ -1,12 +1,17 @@
+import {prependCountryFlag} from './country-flags.js';
+
 // One suggestion list for country selectors, table filters and multi-country editors.
 let opened;
 let sequence = 0;
 const widgets = new WeakMap();
 const selector = 'select[data-country-picker]';
 
+function countryName(text) {
+  return text.replace(/^\s*[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, '').trim();
+}
+
 function normalize(text) {
-  return text.replace(/^\s*[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, '').normalize('NFD')
-    .replace(/\p{M}/gu, '').replace(/[-_]/g, ' ').trim().toLowerCase();
+  return countryName(text).normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ').trim().toLowerCase();
 }
 
 function matching(options, text) {
@@ -71,7 +76,9 @@ export function countrySearch(input, {options, choose, onOpen, onClose, inline, 
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', 'false');
       if (option.disabled) item.setAttribute('aria-disabled', 'true');
-      item.textContent = option.label;
+      const name = countryName(option.label);
+      item.textContent = name;
+      prependCountryFlag(item, name, option.iso2);
       renderOption?.(item, option);
       list.append(item);
     }
@@ -141,17 +148,34 @@ export function countrySearch(input, {options, choose, onOpen, onClose, inline, 
   return widget;
 }
 
+// The icon sits outside the editable value so typing and accessible names stay plain text.
+function selectedFlag(box) {
+  const icon = document.createElement('span');
+  icon.className = 'country-input-flag';
+  icon.setAttribute('aria-hidden', 'true');
+  box.prepend(icon);
+  return name => {
+    icon.replaceChildren();
+    if (name) prependCountryFlag(icon, name);
+  };
+}
+
 // Keep live filtering while typing. Selecting a suggestion narrows to that exact country.
 export function countryFilter(input, names, draw) {
+  const box = document.createElement('span');
+  box.className = 'country-filter-value';
+  input.before(box);
+  box.append(input);
+  const showFlag = selectedFlag(box);
   let picked = '';
   const refresh = () => {
     const term = normalize(input.value);
     draw(name => picked ? name === picked : normalize(name).includes(term));
   };
-  input.addEventListener('input', () => { picked = ''; refresh(); });
+  input.addEventListener('input', () => { picked = ''; showFlag(''); refresh(); });
   countrySearch(input, {
     options: () => names().map(label => ({label})),
-    choose({label}) { input.value = picked = label; refresh(); input.select(); }
+    choose({label}) { input.value = picked = label; showFlag(label); refresh(); input.select(); }
   });
   return refresh;
 }
@@ -169,11 +193,14 @@ function install(select) {
   select.after(box);
   box.append(input);
   select.hidden = true;
+  const showFlag = selectedFlag(box);
+  input.addEventListener('input', () => showFlag(''));
   function sync() {
     input.disabled = select.disabled;
     if (opened === widget) { widget.refresh(); return; }
     const selected = select.selectedOptions[0];
-    input.value = selected?.value ? selected.label : '';
+    input.value = selected?.value ? countryName(selected.label) : '';
+    showFlag(input.value);
     input.placeholder = selected?.value ? 'Type a country…' : selected?.label || 'Type a country…';
   }
   const widget = countrySearch(input, {

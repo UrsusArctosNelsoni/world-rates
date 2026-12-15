@@ -13,3 +13,8 @@ select[data-country-picker][hidden]{display:none!important}
 .peer-options [role=option]{padding:6px 9px;border-bottom:1px solid var(--line);cursor:pointer}
 .peer-options [role=option]:hover,.peer-options [aria-selected=true]{background:var(--line);color:var(--accent)}
 .peer-options [aria-disabled=true]{opacity:.5;cursor:default}
+
+.country-filter-value{display:inline-grid;position:relative;max-width:100%;min-width:0;vertical-align:middle}
+.country-input-flag{position:absolute;inset-inline-start:.65em;top:50%;transform:translateY(-50%);pointer-events:none;display:flex}
+.country-input-flag .flag{margin:0}
+.country-input-flag:not(:empty)~input[role=combobox]{padding-inline-start:calc(16px + 1.3em)}

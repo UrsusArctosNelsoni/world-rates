@@ -1,5 +1,5 @@
 import {countrySearch} from './country-picker.js';
-import {prependCountryFlag} from './global.js';
+import {prependCountryFlag} from './country-flags.js';
 
 function button(text, label) {
   const control = document.createElement('button');
@@ -64,7 +64,6 @@ export function mountPeerEditor(panel, {country, markets, recommended, render, m
       inline: options,
       options: () => markets.filter(m => !draft.includes(m.key)).map(m => ({...m, disabled:draft.length >= maximum})),
       renderOption(item, market) {
-        prependCountryFlag(item, market.label, market.iso2);
         if (market.reason) {
           const note = document.createElement('small');
           note.textContent = market.reason;
