@@ -83,10 +83,10 @@ function rangeControls(all,remember,refresh){
   return bar;
 }
 
-function drawChart(host,series,names,title,range){
+export function drawChart(host,series,names,title,range={},formatValue){
   const all=Object.keys(series.values).sort();
   let periods=all,shadeIndex=2;
-  const percent=series.unit==='Percent',fmt=v=>finite(v)?(percent?v.toFixed(2)+'%':precise.format(v)):'—';
+  const percent=series.unit==='Percent',fmt=formatValue || (v=>finite(v)?(percent?v.toFixed(2)+'%':precise.format(v)):'—');
   const time=element('strong'),legend=element('div',undefined,'mc-legend'),readings=[];
   legend.append(time);
   names.forEach((label,i)=>{
@@ -100,14 +100,15 @@ function drawChart(host,series,names,title,range){
     if(series.url)link.href=series.url;
     note.append(link,' · ');
   }
-  note.append(series.basis+(series.cached?' Saved observations.':''));
+  note.append((series.basis||'')+(series.cached?' Saved observations.':''));
   const gap=element('span'),shade=element('select'),shadeLabel=element('label','Shade ');
   if(names.length===3){
     for(const i of [2,1])shade.add(new Option(names[0]+' − '+names[i],String(i)));
     shade.setAttribute('aria-label','Shade');shadeLabel.append(shade);legend.append(gap);
     shade.onchange=()=>{shadeIndex=Number(shade.value);draw();};
   }
-  host.replaceChildren(element('small',series.unit,'us-muted'),legend,graph,note);
+  host.replaceChildren(element('small',series.unit,'us-muted'),legend,graph);
+  if(note.textContent)host.append(note);
   let selected=periods.length-1,updateCursor=()=>{},xFromPeriod,left,right;
   function show(index){
     selected=Math.max(0,Math.min(periods.length-1,index));
@@ -133,7 +134,10 @@ function drawChart(host,series,names,title,range){
     for(let i=0;i<=4;i++){
       const v=lo+(hi-lo)*i/4,py=y(v);
       graph.append(svg('line',{x1:left,x2:right,y1:py,y2:py,stroke:'var(--line)'}),
-        svg('text',{x:left-8,y:py+4,'text-anchor':'end'},percent?v.toFixed(1)+'%':compact.format(v)));
+        svg('text',{x:left-8,y:py+4,'text-anchor':'end'},percent?v.toFixed(1)+'%':v && Math.abs(v)<0.01?v.toPrecision(2):compact.format(v)));
+    }
+    if(names.length===1 && lo<0 && hi>0){
+      graph.append(svg('line',{x1:left,x2:right,y1:y(0),y2:y(0),stroke:'var(--muted)','stroke-dasharray':'3 4'}));
     }
     const count=Math.min(periods.length,Math.max(2,Math.floor((right-left)/95)));
     for(let i=0;i<count;i++){
@@ -194,6 +198,7 @@ function drawChart(host,series,names,title,range){
   graph.onfocus=()=>inspect();
   graph.onblur=graph.onpointercancel=graph.onpointerleave=()=>{tip.hide();show(periods.length-1);};
   graph.onkeydown=e=>{
+    if(e.key==='Escape'){tip.hide();show(periods.length-1);return;}
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
     e.preventDefault();show(e.key==='Home'?0:e.key==='End'?periods.length-1:selected+(e.key==='ArrowLeft'?-1:1));inspect();
   };
@@ -201,7 +206,7 @@ function drawChart(host,series,names,title,range){
   const bar=rangeControls(all,range,subset=>{
     periods=subset;selected=periods.length-1;draw();
     const start=periods[0],end=periods.at(-1);
-    total.hidden=start===end;
+    total.hidden=names.length===1 || start===end;
     if(total.hidden)return;
     const data=series.levels||series.values,isGDP=!!series.levels||!percent;
     const changes=names.slice(0,2).map((name,i)=>{
@@ -216,6 +221,7 @@ function drawChart(host,series,names,title,range){
   graph.after(bar,total);
   const observer=new ResizeObserver(()=>{if(graph.isConnected)draw();else observer.disconnect();});
   observer.observe(graph);
+  return ()=>{observer.disconnect();tip.hide();};
 }
 
 function renderOptions(host,options,labels,title,empty){

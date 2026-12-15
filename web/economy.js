@@ -1,4 +1,4 @@
-import {chartTooltip} from './chart-tooltip.js';
+import {drawChart} from './macro-comparisons.js';
 import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
 import {mountDashboards} from './econ-dashboards.js';
@@ -82,93 +82,6 @@ function sourceLink(series) {
   a.rel = 'noopener noreferrer';
   a.target = '_blank';
   return a;
-}
-
-function svgEl(name, attrs, text) {
-  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
-  for (const [key,v] of Object.entries(attrs)) element.setAttribute(key, String(v));
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
-
-function historyChart(points, series) {
-  const figure = node('figure', undefined, 'econ-figure');
-  const graphic = node('div', undefined, 'econ-plot');
-  const valueLabel = node('figcaption');
-  figure.append(graphic, valueLabel);
-  const svg = svgEl('svg', {role:'img', 'aria-label': series.label+' history in '+(series.unit || 'source units')});
-  graphic.append(svg);
-  const tip=chartTooltip(graphic);
-  let inspecting=false;
-  const latestPoint = points.at(-1);
-  const base = points[0];
-  let high = Math.max(...points.map(p=>p.value)), low = Math.min(...points.map(p=>p.value));
-  if (low === high) { const pad = Math.max(Math.abs(low)*.05,.1); low -= pad; high += pad; }
-  const pad = (high-low)*.08;
-  low -= pad; high += pad;
-  let x, y, width, left, right, active, activeIndex = points.length-1;
-  const height = 245, top = 15, bottom = 207;
-  function select(i, display=true,event) {
-    activeIndex = i;
-    const item=points[i];
-    const caption = item.label+' · '+quantity(item.value, series.unit);
-    valueLabel.textContent = display ? caption : 'Latest: '+latestPoint.label+' · '+quantity(latestPoint.value,series.unit);
-    active.setAttribute('transform','translate('+x(item.t)+' '+y(item.value)+')');
-    active.style.display = display ? '' : 'none';
-    inspecting=display;
-    if(display){
-      const screen=new DOMPoint(x(item.t),y(item.value)).matrixTransform(svg.getScreenCTM());
-      tip.show(item.label,[[series.label,quantity(item.value,series.unit),getComputedStyle(active.firstChild).stroke]],event||{clientX:screen.x,clientY:screen.y});
-    }else tip.hide();
-  }
-  function draw(){
-    width = Math.max(240,Math.round(graphic.clientWidth || 640));
-    left = Math.min(width*.28,Math.max(46,Math.max(number(low).length,number(high).length)*7+13));
-    right = width-12;
-    x=t=>points.length===1?(left+right)/2:left+(t-base.t)*(right-left)/(latestPoint.t-base.t);
-    y=v=>bottom-(v-low)*(bottom-top)/(high-low);
-    svg.setAttribute('viewBox','0 0 '+width+' '+height);
-    svg.replaceChildren();
-    for(let i=0;i<=4;i++) {
-      const v=low+(high-low)*i/4, py=y(v);
-      svg.append(svgEl('line',{x1:left,x2:right,y1:py,y2:py,class:'econ-gridline'}),svgEl('text',{x:left-7,y:py+4,'text-anchor':'end'},number(v)));
-    }
-    if(low<0 && high>0) svg.append(svgEl('line',{x1:left,x2:right,y1:y(0),y2:y(0),class:'econ-zero'}));
-    const count=Math.min(points.length,width<480?3:5);
-    for(let i=0;i<count;i++) {
-      const item=points[count===1?0:Math.round((points.length-1)*i/(count-1))];
-      svg.append(svgEl('text',{x:x(item.t),y:bottom+22,'text-anchor':count===1?'middle':i===0?'start':i===count-1?'end':'middle'},item.label));
-    }
-    const path=points.map((p,i)=>(i>0&&p.t===points[i-1].t+1?'L':'M')+x(p.t)+' '+y(p.value)).join(' ');
-    svg.append(svgEl('path',{d:path,class:'econ-line'}));
-    points.forEach((p,i)=>{
-      if(points.length<=65 || (points[i-1]?.t!==p.t-1 && points[i+1]?.t!==p.t+1)) svg.append(svgEl('circle',{cx:x(p.t),cy:y(p.value),r:2.6,class:'econ-point'}));
-    });
-    active=svgEl('g',{});
-    active.append(svgEl('circle',{r:5,class:'econ-active-point'}));
-    svg.append(active);select(activeIndex,inspecting);
-  }
-  graphic.tabIndex=0;
-  graphic.setAttribute('aria-label','Inspect '+series.label+' observations. Use left and right arrow keys.');
-  graphic.onpointerdown=graphic.onpointermove=e=>{
-    const px=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x;
-    const nearest=points.reduce((best,p,i)=>Math.abs(x(p.t)-px)<Math.abs(x(points[best].t)-px)?i:best,0);
-    select(nearest,true,e);
-  };
-  graphic.onpointercancel=graphic.onpointerleave=()=>select(activeIndex,false);
-  graphic.onfocus=()=>select(activeIndex);
-  graphic.onblur=()=>select(activeIndex,false);
-  graphic.onkeydown=e=>{
-    const keys={ArrowLeft:Math.max(0,activeIndex-1),ArrowRight:Math.min(points.length-1,activeIndex+1),Home:0,End:points.length-1};
-    if(Object.hasOwn(keys,e.key)){e.preventDefault();select(keys[e.key]);}
-    if(e.key==='Escape')select(activeIndex,false);
-  };
-  return {element:figure, mount(){
-    draw();
-    const observer=new ResizeObserver(()=>{if(graphic.isConnected)draw();else observer.disconnect();});
-    observer.observe(graphic);
-    return ()=>observer.disconnect();
-  }};
 }
 
 function indicatorDates(root, groups, series, feeds) {
@@ -287,18 +200,17 @@ export async function renderEconomy(ctx, slug, mode) {
     disposeChart?.();disposeChart=null;
     detail.replaceChildren();
     if(!selected){emptyState(detail,'No indicator history is available for this section.');return;}
-    const title=node('h2',selected.label);addFieldHelp(title,selected.key,selected.label,selected);detail.append(title);
+    const head=node('div',undefined,'econ-chart-head'),title=node('h2',selected.label);
+    addFieldHelp(title,selected.key,selected.label,selected);
     const toggles=node('div',undefined,'econ-frequency');toggles.setAttribute('role','group');toggles.setAttribute('aria-label','Observation frequency');
     for(const f of ['annual','quarterly']){
       const control=button(f==='annual'?'Annual':'Quarterly',()=>{frequency=f;persist();displayDetail();detail.querySelector('[aria-pressed="true"]')?.focus();});
       control.setAttribute('aria-pressed',String(f===frequency));toggles.append(control);
     }
-    detail.append(toggles);
+    head.append(title,toggles);detail.append(head);
     const pts=selected.points[frequency], last=pts.at(-1), feed=feeds[selected.feed] || {};
     const meta=node('dl',undefined,'econ-meta');
     function entry(k,v){const div=node('div');div.append(node('dt',k),node('dd',v));meta.append(div);}
-    entry('Latest observation',last?last.label:'Unavailable');
-    entry('Value',last?quantity(last.value,selected.unit):'—');
     const src=node('div'),dd=node('dd');dd.append(sourceLink(selected));src.append(node('dt','Source'),dd);meta.append(src);
     entry('Last retrieved',humanDate(feed.successAt));detail.append(meta);
     if(feed.status==='down')detail.append(node('p',last&&feed.cached?'Cached observations · Source unavailable at the latest check.':'Source unavailable at the latest check.','econ-warning'));
@@ -306,7 +218,10 @@ export async function renderEconomy(ctx, slug, mode) {
     if(last&&aged(last))detail.append(node('p','Older observation · Latest '+frequency+' period ended '+dateFormat.format(last.end)+'.','econ-warning'));
     if(selected.note)detail.append(node('p',selected.note,'econ-method'));
     if(!last){detail.append(node('p','No '+frequency+' observations are available for this indicator.','econ-empty'));return;}
-    const graph=historyChart(pts,selected);detail.append(graph.element);disposeChart=graph.mount();
+    const graph=node('div',undefined,'mc-chart');
+    const values=Object.fromEntries(pts.map(p=>[p.label.replace(' Q','-Q'),[p.value]]));
+    detail.append(graph);
+    disposeChart=drawChart(graph,{values,unit:selected.unit},[selected.label],selected.label,{},v=>quantity(v,selected.unit));
     const historical=node('details',undefined,'econ-history');historical.open=true;historical.append(node('summary','Observation history ('+pts.length+')'));
     const scroll=node('div',undefined,'econ-scroll');const table=node('table');
     table.setAttribute('aria-label',selected.label+' '+frequency+' observations');
@@ -340,6 +255,10 @@ export async function renderEconomy(ctx, slug, mode) {
     }
     const preferred=initial&&requestedIndicator?.group===group?requestedIndicator:members.find(s=>latest(s))||members[0];
     selectSeries(preferred,initial?address.searchParams.get('econFreq'):null);
+    const active=cards.querySelector('[aria-pressed="true"]');
+    if(active && active.getBoundingClientRect().bottom>cards.getBoundingClientRect().bottom){
+      cards.scrollTop+=active.getBoundingClientRect().top-cards.getBoundingClientRect().top;
+    }
   }
   for(const g of groups)filters.append(button(g,()=>{group=g;displayGroup();persist();}));
   displayGroup(true);
