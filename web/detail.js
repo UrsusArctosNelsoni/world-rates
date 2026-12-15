@@ -485,8 +485,9 @@ function countryPage(ctx,k){
     [n+' Credit Default Swaps',table(['Contract','CDS'],[[link('/cds-historical-data/'+k+'/5-years/','5-year sovereign CDS'),show(cds,2,' bp')]])],
     ['10-year sovereign spread peers','<div class="peer-panel"></div>'],
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
+  const points=curvePoints(ctx.countrySnapshot?curveSnapshot(rows,r?.date,ctx.yields[n]?.frequency):r);
   if(ctx.countrySnapshot){
-    const points=curvePoints(curveSnapshot(rows,r?.date,ctx.yields[n]?.frequency)),benchmark=points.length===1?points[0][0]:null;
+    const benchmark=points.length===1?points[0][0]:null;
     ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,points,yield10:s10,yield2:s2,
       benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
     const history=ctx.app.querySelector('#profile-benchmark');
@@ -494,10 +495,12 @@ function countryPage(ctx,k){
   }else page(ctx,title,hero,sections,info);
   mountPeerPanel(ctx,k);
   bindDetailControls(ctx);
-  const pageMarker=ctx.app.firstElementChild;
-  import('./fitted-curves.js').then(({mountFittedCurve})=>{
-    if(pageMarker===ctx.app.firstElementChild)mountFittedCurve(ctx,n,curvePoints(r).length>=2);
-  });
+  if(points.length<2){
+    const pageMarker=ctx.app.firstElementChild;
+    import('./fitted-curves.js').then(({mountFittedCurve})=>{
+      if(pageMarker===ctx.app.firstElementChild)mountFittedCurve(ctx,n);
+    });
+  }
   const date=ctx.app.querySelector('#curve-date'),host=ctx.app.querySelector('#country-curves'),tableNode=ctx.app.querySelector('#curve-table');
   if(!date){
     if(tableNode && r){tableNode.innerHTML=maturityTables(ctx,k,r.date);sortTables(tableNode);}

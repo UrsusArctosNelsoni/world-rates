@@ -86,7 +86,7 @@ function renderPanel(host, country, current, data) {
     if(host.isConnected)draw(older,false);
   });
 }
-export async function mountFittedCurve(ctx, country, nationalCurve) {
+export async function mountFittedCurve(ctx, country) {
   const root=ctx.app.querySelector('.us-profile, .detail-page');
   if(!root)return;
   try {
@@ -95,18 +95,9 @@ export async function mountFittedCurve(ctx, country, nationalCurve) {
     }).catch(e=>{catalogue=undefined;throw e;});
     const data=await catalogue,current=data.markets[country];
     if(!root.isConnected || !current)return;
-    const label=current.currency==='local'?'local currency':current.currency;
     const host=element('section',undefined,'us-box us-curve');
     const top=root.querySelector('.us-top');
     const native=top?.querySelector('.us-curve');
-    if(nationalCurve) {
-      const more=element('details',undefined,'us-box');
-      more.append(element('summary','Additional sovereign curve · '+label),host);
-      const anchor=top || root.querySelector('#section-1');
-      if(anchor)anchor.after(more);else root.append(more);
-      more.addEventListener('toggle',()=>{if(more.open && !host.childElementCount)renderPanel(host,country,current,data);});
-      return;
-    }
     if(top) {
       if(native){
         const history=element('details',undefined,'us-disclosure');
