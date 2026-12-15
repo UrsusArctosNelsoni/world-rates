@@ -3,6 +3,7 @@ export {countryCode, prependCountryFlag};
 import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
+import {mountHeadlines} from './news-headlines.js';
 import {pairs} from './detail.js';
 
 const routes = {
@@ -293,7 +294,7 @@ function news(markets){
   const renderItems=entries=>'<ul class="event-list">'+entries.map(([d,text])=>'<li><time>'+escape(asDate(d))+'</time> · '+text+'</li>').join('')+'</ul>';
   const ratingItems=[];for(const m of markets)for(const r of m.ratings)if(r.action)ratingItems.push([r.date,link(m.ratingUrl,m.name)+' · '+escape(r.agency+' '+r.action+' · '+r.grade)]);
   const referenceDate=maxDate(ratingItems.map(x=>x[0]));const recent=referenceDate?ratingItems.filter(x=>x[0]>=dateBack(referenceDate,30)).sort((a,b)=>b[0].localeCompare(a[0])):[];
-  return '<p><b>Recent central bank rate changes and credit rating actions</b> for the markets covered by the available feeds.</p><p>The policy list covers the thirty days through the latest policy observation.</p><h2>Central Bank Rates Variations</h2>'+(list.length?renderItems(list):info('No policy-rate changes in the latest observation window.'))+'<div class="cross-link">'+link('/central-bank-rates/','World Central Bank Rates')+'</div><h2>Credit Ratings Variations</h2>'+(recent.length?renderItems(recent):info('No dated rating actions are available.'))+'<div class="cross-link">'+link('/world-credit-ratings/','World Countries Credit Ratings')+'</div>';
+  return '<section class="panel news-panel" aria-label="Public headlines"></section><h2>Central bank rate changes</h2><p>Thirty days through the latest policy observation.</p>'+(list.length?renderItems(list):info('No policy-rate changes in the latest observation window.'))+'<div class="cross-link">'+link('/central-bank-rates/','World Central Bank Rates')+'</div><h2>Credit rating actions</h2>'+(recent.length?renderItems(recent):info('No dated rating actions are available.'))+'<div class="cross-link">'+link('/world-credit-ratings/','World Countries Credit Ratings')+'</div>';
 }
 export function renderGlobal(ctx,route=''){
   if(!Object.hasOwn(routes,route))return false;
@@ -312,6 +313,7 @@ export function renderGlobal(ctx,route=''){
     }
     document.title=routes[route]+' | World Rates';
     ctx.app.innerHTML='<h1>'+escape(routes[route])+'</h1>'+body;
+    if (route === 'latest-news') mountHeadlines(ctx.app.querySelector('.news-panel'), ctx.newsSnapshot);
     wireSorting(ctx.app);bindMap(ctx.app);
     if (route === 'spread-historical-data') mountSpreadMatrix(ctx.app.querySelector('.spread-matrix'), markets);
     for(const button of ctx.app.querySelectorAll('[data-agency]'))button.onclick=()=>{agency=button.dataset.agency;draw();ctx.app.querySelector('[data-agency][aria-pressed=true]')?.focus();};

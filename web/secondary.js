@@ -241,6 +241,13 @@ function connections(ctx) {
     return [safe(code),...status(health),validLink(feed.url)?a(feed.url,feed.source):safe(feed.source||'—'),safe(feed.latestDate||'—'),safe(feed.frequency||'—')];
   });
   if(!fxCurrencies.length)fxCurrencies.push(['FX currency directory',...status(['Down','The currency snapshot could not be loaded.']),'—','—','—']);
+  const news=entries(ctx.newsSnapshot?.sources||{}).map(([name,feed])=>{
+    const day=feed.items?.[0]?.published?.slice(0,10);
+    const health=connectionHealth(feed.status==='ok',feed.lastSuccess?.slice(0,10),0,feed.lastSuccess);
+    if(feed.status!=='ok')health[1]=day?'Refresh failed. Showing saved headlines.':'No headlines available from the latest refresh.';
+    return [safe(name),...status(health),a(feed.url,'Publisher feed'),safe(day||'—')];
+  });
+  if(!news.length)news.push(['Public news feeds',...status(['Down','News snapshot could not be loaded.']),'—','—']);
   const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
   const needsAttention=label=>['Stale','Setup needed','Down'].includes(label);
   const filters=[['All',total],['Needs attention',Object.entries(counts).reduce((sum,[label,n])=>sum+(needsAttention(label)?n:0),0)],
@@ -257,6 +264,7 @@ function connections(ctx) {
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+
     '<h2>Policy provider checks</h2>'+table(['Connection','Status','Details'],checks)+
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
+    '<h2>Public news feeds</h2>'+table(['Publisher','Status','Details','Source','Latest headline (UTC)'],news)+
     panels([['/connections.md','Reference endpoints and calculations'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/main/CONNECTIONS.md','Build and provider configuration'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/main/CREDIT.md','Credit feed configuration'],['/review/index.html','App screenshots and visual review'],['/explorer.html','Audit and compact explorer']]));
   const buttons=ctx.app.querySelectorAll('.connection-filters button');
   for(const button of buttons)button.onclick=()=>{

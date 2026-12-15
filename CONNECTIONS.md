@@ -4,6 +4,10 @@ The pipeline is **official provider → build adapter → normalized JSON → br
 
 Open the dashboard’s Data connections page for the actual market names, source links, observation dates, frequency and maturities in the deployed build. A country appearing in the navigation can have policy data, yield data, both or neither.
 
+## Public news feeds
+
+Each build refreshes the RSS and Atom sources listed in `news_feeds.py` and writes `dist/news.json`. News shows up to 30 dated headlines per publisher from the preceding 30 days, with publication times in UTC and links to the original articles or data releases. Atom feeds that provide only an update time use that timestamp. Data connections lists each publisher's feed, refresh status and latest headline date. If a refresh fails and a previous snapshot is available, the page labels eligible saved headlines as cached.
+
 ## Government yields
 
 | Provider | Series and methodology | Frequency and use |
