@@ -22,11 +22,18 @@ def refresh(market, previous, loader=observations, seed=None):
     result = dict(previous or {}, source=source, url=url, **metadata(market))
     try:
         rows = loader(market)
+        if not rows:
+            raise ValueError('No dated yield observations returned.')
+        for saved in (previous,seed):
+            if (saved and saved.get('source') == result['source'] and saved.get('rows')
+                    and saved['rows'][-1]['date'] > rows[-1]['date']):
+                raise ValueError('The source response ends before the saved observation.')
         result.update(rows=rows, fetched=datetime.now(timezone.utc).isoformat(), available=True)
     except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
         print(f'{market}: {error}', file=sys.stderr)
         # Retain the descriptor of the last successful source if serving older rows.
-        cached = previous if previous and previous.get('rows') else seed
+        cached = max((s for s in (previous,seed) if s and s.get('rows')),
+                     key=lambda s:s['rows'][-1]['date'], default=None)
         result = dict(result, **(cached or {}))
         if seed and cached is seed:
             result['notice'] = 'Live source unavailable. Showing the dated fallback snapshot distributed with this app.'

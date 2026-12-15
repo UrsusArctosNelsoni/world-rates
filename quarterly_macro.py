@@ -148,7 +148,16 @@ def world_bank(code, source, periods):
     url = f'https://api.worldbank.org/v2/country/all/indicator/{code}?source={source}&date={periods}&format=json&per_page=20000'
     result, page = {}, 1
     while True:
-        meta, rows = json.loads(fetch(url+f'&page={page}', 'application/json'))
+        try:
+            meta, rows = json.loads(fetch(url+f'&page={page}', 'application/json'))
+        except (OSError, HTTPException, ValueError):
+            if source != 2:
+                raise
+            from economy_wdi import _fetch
+            countries = json.loads((ROOT/'data/economies.json').read_text())
+            start, end = periods.split(':')
+            return {iso:{p:v for p,v in yearly.items() if start<=p<=end}
+                    for iso,yearly in _fetch(code,countries).items()}
         for row in rows:
             v = row['value']
             if row['indicator']['id'] == code and type(v) in (int,float) and math.isfinite(v):
@@ -229,7 +238,7 @@ def eurostat(metric, directory, today):
 
 
 def annual(metric,today):
-    period = f'{today.year-7}:{today.year-1}'
+    period = f'{today.year-7}:{today.year}'
     code = {'gdp':'NY.GDP.MKTP.KD.ZG','cpi':'FP.CPI.TOTL.ZG','consumption':'NE.CON.PRVT.CN'}[metric]
     data = world_bank(code,2,period)
     if metric=='consumption':
@@ -310,7 +319,9 @@ def build(output, today=None):
         for previous in saved:
             for metric, slots in previous.items():
                 for freq,s in slots.items():
-                    if s.get('feed') in results and not results[s['feed']]:
+                    if s.get('feed') in results and s.get('values') and (
+                            not results[s['feed']] or max(s['values']) > max(
+                                countries[iso].get(metric,{}).get(freq,{}).get('values',{}), default='')):
                         choose(iso,metric,freq,dict(s,cached=True))
         for metric, slots in countries[iso].items():
             for freq, s in slots.items():

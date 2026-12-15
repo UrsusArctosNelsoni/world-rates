@@ -21,7 +21,7 @@ def pairs(nominal, real):
 
 
 def annual_gdp(today):
-    years = f'{today.year-7}:{today.year-1}'
+    years = f'{today.year-7}:{today.year}'
     nominal = world_bank('NY.GDP.MKTP.CN',2,years)
     real = world_bank('NY.GDP.MKTP.KN',2,years)
     return {iso:dict(values=values,source='World Bank WDI',url='https://data.worldbank.org/indicator/NY.GDP.MKTP.KN',
@@ -98,6 +98,16 @@ def build(output, today=None):
         us = data['us_gdp'].get(iso)
         if us and max(us['values'])>=max(gdp.get('quarterly',{}).get('values',{}),default=''):
             gdp['quarterly'] = us
-        (output/(slugify(name)+'.json')).write_text(json.dumps(gdp,separators=(',',':'),allow_nan=False))
-    (output/'usd-benchmark.json').write_text(json.dumps(data['us_rates'].get('USA'),separators=(',',':'),allow_nan=False))
+        path = output/(slugify(name)+'.json')
+        if path.exists():
+            for frequency, saved in json.loads(path.read_text()).items():
+                if max(saved.get('values',{}),default='') > max(gdp.get(frequency,{}).get('values',{}),default=''):
+                    gdp[frequency] = dict(saved,cached=True)
+        path.write_text(json.dumps(gdp,separators=(',',':'),allow_nan=False))
+    benchmark = output/'usd-benchmark.json'
+    rates = data['us_rates'].get('USA') or {}
+    saved = (json.loads(benchmark.read_text()) or {}) if benchmark.exists() else {}
+    if max(saved.get('values',{}),default='') > max(rates.get('values',{}),default=''):
+        rates = dict(saved,cached=True)
+    benchmark.write_text(json.dumps(rates or None,separators=(',',':'),allow_nan=False))
     return data

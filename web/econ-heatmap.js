@@ -1,3 +1,4 @@
+import {latestPeriod,periodSource} from './economic-period.js';
 import {mountPeerEditor} from './peer-editor.js';
 import {chartTooltip} from './chart-tooltip.js';
 import {addFieldHelp} from './field-help.js';
@@ -20,16 +21,14 @@ function select(options) {
 }
 function snapshot(key,country) {
   const s=country.series?.[key], values=s?.values || {};
-  const periods=Object.keys(values).filter(p=>/^\d{4}(-Q[1-4])?$/.test(p) && Number.isFinite(values[p]));
-  // Annual values end in December. Prefer the annual series for a same-year Q4 tie.
-  const rank=p=>Number(p.slice(0,4))*10+(p.length===4?9:Number(p.at(-1))*2);
-  const p=periods.reduce((best,p)=>!best || rank(p)>rank(best)?p:best,null);
-  const status=country.feeds?.[s?.feed]?.status;
+  const p=latestPeriod(values);
+  const meta=periodSource(s,p && p.length>4);
+  const status=country.feeds?.[meta.feed]?.status;
   const flag=status && status!=='ok' ? status : '';
   if (!p) return {s,flag};
   const y=+p.slice(0,4), q=+p.at(-1);
   const previous=p.length===4?String(y-1):q===1?(y-1)+'-Q4':y+'-Q'+(q-1);
-  return {s,p,value:values[p],previous,change:yearChange(key,values[p],values[previous]),
+  return {s:{...s,...meta},p,value:values[p],previous,change:yearChange(key,values[p],values[previous]),
     reason:p.length===4?reviewReason(key,country.series,y):null,flag};
 }
 

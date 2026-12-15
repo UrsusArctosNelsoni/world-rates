@@ -23,18 +23,21 @@ def build_dashboards(economy, yields, destination=None):
     catalog, countries = {}, {}
     for slug, entry in index['countries'].items():
         raw = json.loads((economy / (slug + '.json')).read_text())
-        values, feeds = {}, {}
+        values, feeds, quarterly_feeds = {}, {}, {}
         for key, series in raw['series'].items():
             if series['group'] != 'Fragility indicators':
                 continue
-            catalog[key] = {k:v for k,v in series.items() if k != 'values'}
+            entry_meta = catalog.setdefault(key, {k:v for k,v in series.items() if k not in ('values','quarterly')})
+            if quarter_meta := series.get('quarterly'):
+                entry_meta.setdefault('quarterlySources', {})[quarter_meta['feed']] = quarter_meta
+                quarterly_feeds[key] = quarter_meta['feed']
             periods = sorted(series['values'])
             annual = [p for p in periods if len(p) == 4]
             quarterly = [p for p in periods if '-Q' in p]
             values[key] = {p:series['values'][p] for p in annual[-3:] + quarterly[-3:]}
-            feed = series['feed']
-            feeds[feed] = {'status':raw['feeds'][feed]['status'], 'cached':raw['feeds'][feed]['cached']}
-        countries[slug] = {'name':entry['name'], 'series':values, 'feeds':feeds,
+            for feed in {series['feed'], series.get('quarterly',series)['feed']}:
+                feeds[feed] = {k:raw['feeds'][feed][k] for k in ('status','cached')}
+        countries[slug] = {'name':entry['name'], 'series':values, 'feeds':feeds, 'quarterlyFeeds':quarterly_feeds,
                            'yield10':latest_ten_year(markets.get(entry['name'], {}))}
     write_json(destination or economy/'dashboard.json',
                {'checkedAt':index['checkedAt'], 'catalog':catalog, 'countries':countries})

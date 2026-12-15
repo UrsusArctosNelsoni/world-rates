@@ -1,3 +1,4 @@
+import {periodSource} from './economic-period.js';
 import {drawChart} from './macro-comparisons.js';
 import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
@@ -126,7 +127,7 @@ function indicatorDates(root, groups, series, feeds) {
         cell.textContent=point?point.label:'—';
         if(point && aged(point)){cell.append(node('small',' · older observation','econ-warning'));}
       }
-      const feed=feeds[s.feed] || {};
+      const feed=feeds[periodSource(s,latest(s)?.freq==='quarterly').feed] || {};
       const labels={ok:'Checked',down:'Refresh failed',archived:'Earlier edition'};
       row.insertCell().textContent=(labels[feed.status] || 'Unknown')+' · '+humanDate(feed.checkedAt);
     }
@@ -231,15 +232,15 @@ export async function renderEconomy(ctx, slug, mode) {
       control.setAttribute('aria-pressed',String(f===frequency));toggles.append(control);
     }
     head.append(title,toggles);detail.append(head);
-    const pts=selected.points[frequency], last=pts.at(-1), feed=feeds[selected.feed] || {};
+    const pts=selected.points[frequency], last=pts.at(-1), metaSource=periodSource(selected,frequency==='quarterly'), feed=feeds[metaSource.feed] || {};
     const meta=node('dl',undefined,'econ-meta');
     function entry(k,v){const div=node('div');div.append(node('dt',k),node('dd',v));meta.append(div);}
-    const src=node('div'),dd=node('dd');dd.append(sourceLink(selected));src.append(node('dt','Source'),dd);meta.append(src);
+    const src=node('div'),dd=node('dd');dd.append(sourceLink(metaSource));src.append(node('dt','Source'),dd);meta.append(src);
     entry('Last retrieved',humanDate(feed.successAt));detail.append(meta);
     if(feed.status==='down')detail.append(node('p',last&&feed.cached?'Cached observations · Source unavailable at the latest check.':'Source unavailable at the latest check.','econ-warning'));
     if(feed.status==='archived')detail.append(node('p',feed.detail,'econ-warning'));
     if(last&&aged(last))detail.append(node('p','Older observation · Latest '+frequency+' period ended '+dateFormat.format(last.end)+'.','econ-warning'));
-    if(selected.note)detail.append(node('p',selected.note,'econ-method'));
+    if(metaSource.note)detail.append(node('p',metaSource.note,'econ-method'));
     if(!last){detail.append(node('p','No '+frequency+' observations are available for this indicator.','econ-empty'));return;}
     const graph=node('div',undefined,'mc-chart');
     const values=Object.fromEntries(pts.map(p=>[p.label.replace(' Q','-Q'),[p.value]]));
@@ -272,9 +273,10 @@ export async function renderEconomy(ctx, slug, mode) {
       const stat=node('span',undefined,'econ-stat');
       stat.append(reading(p,p?quantity(p.value,s.unit):'—'));
       const tags=[];
-      if(p){tags.push(p.label);if(aged(p))tags.push('older');if(feeds[s.feed]?.status==='down')tags.push(feeds[s.feed].cached?'cached':'source unavailable');}
+      const health=feeds[periodSource(s,p?.freq==='quarterly').feed];
+      if(p){tags.push(p.label);if(aged(p))tags.push('older');if(health?.status==='down')tags.push(health.cached?'cached':'source unavailable');}
       else tags.push('Unavailable');
-      if(p&&feeds[s.feed]?.status==='archived')tags.push('earlier edition');
+      if(p&&health?.status==='archived')tags.push('earlier edition');
       stat.append(node('small',tags.join(' · ')));b.append(stat);cards.append(b);
     }
     const preferred=initial&&requestedIndicator?.group===group?requestedIndicator:members.find(s=>latest(s))||members[0];

@@ -16,3 +16,11 @@ class RefreshTests(TestCase):
         result = refresh('United States', None, offline)
         self.assertFalse(result['available'])
         self.assertEqual(result['rows'], [])
+
+    def test_older_provider_response_preserves_newer_verified_quote(self):
+        rows = [{'date':'2026-12-10','yields':{'10':3.0}}]
+        from sources import MARKETS
+        prior = {'rows':rows,'source':MARKETS['Canada'][0],'fetched':'previous'}
+        result = refresh('Canada', prior, lambda _:[{'date':'2026-12-08','yields':{'10':4.0}}])
+        self.assertEqual(result['rows'],rows)
+        self.assertFalse(result['available'])

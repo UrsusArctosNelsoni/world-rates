@@ -1,3 +1,4 @@
+import {latestPeriod,periodSource} from './economic-period.js';
 import {bindAxis} from './chart-tooltip.js';
 import {countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
@@ -86,10 +87,11 @@ function economicCard(ctx,slug,raw,key,label,frequency,unit){
   const change=yearChange(key,last.value,points.at(-2)?.value);
   const delta=node('div',change?signed(change.delta)+' '+(unit==='USD bn'?'bn':(unit.startsWith('%') || unit==='pp')?'pp':unit)+' '+(quarterly?'QoQ':'YoY'):'Prior period unavailable',change?.tone || 'us-muted');
   if(change)delta.title=change.reason;
+  const meta=periodSource(s,quarterly);
   const source=node('small',last.period+' · ','us-muted');
-  if(s.sourceUrl && /^https?:\/\//i.test(s.sourceUrl))source.append(link(s.source || s.feed,s.sourceUrl));
-  else source.append(s.source || s.feed);
-  const feed=raw.feeds?.[s.feed];
+  if(meta.sourceUrl && /^https?:\/\//i.test(meta.sourceUrl))source.append(link(meta.source || meta.feed,meta.sourceUrl));
+  else source.append(meta.source || meta.feed);
+  const feed=raw.feeds?.[meta.feed];
   const end=Date.UTC(+last.period.slice(0,4),quarterly?3*Number(last.period.at(-1)):12,0);
   if(feed?.status==='down')source.append(' · Feed down');
   if(feed?.status==='archived')source.append(' · Archived');
@@ -137,14 +139,15 @@ async function loadEconomy(ctx,slug,host,signals,data=readEconomy(slug)){
         signal(signals,'review','Review · '+last.period,reason+(health==='down'?' Source unavailable at last refresh.':''));
       }
     }
-    const recentBudget=recent(raw.series.budget_balance,false);
+    const quarterlyBudget=latestPeriod(raw.series.budget_balance?.values)?.includes('-Q');
+    const recentBudget=recent(raw.series.budget_balance,quarterlyBudget);
     const latest=recentBudget.at(-1);
     if(latest && latest.value<0){
       const change=yearChange('budget_balance',latest.value,recentBudget.at(-2)?.value);
       if(change?.delta && recentBudget.at(-2).value<0)signal(signals,change.tone,(change.delta>0?'Easing':'Pressure')+' · '+latest.period,
-        'The annual fiscal deficit '+(change.delta>0?'narrowed':'widened')+' by '+number.format(Math.abs(change.delta))+' percentage points of GDP.');
+        'The '+(quarterlyBudget?'quarterly':'annual')+' fiscal deficit '+(change.delta>0?'narrowed':'widened')+' by '+number.format(Math.abs(change.delta))+' percentage points of GDP.');
     }
-    if(!signals.childElementCount)signals.append(node('p','No additional signal from the available annual review inputs.','us-muted'));
+    if(!signals.childElementCount)signals.append(node('p','No additional signal from the available fiscal and external indicators.','us-muted'));
   }catch{
     const retry=node('button','Retry');retry.type='button';retry.onclick=()=>loadEconomy(ctx,slug,host,signals);
     host.replaceChildren('Economic snapshot unavailable. ',retry);

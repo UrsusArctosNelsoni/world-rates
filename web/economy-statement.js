@@ -1,3 +1,4 @@
+import {latestPeriod,periodSource} from './economic-period.js';
 import {addFieldHelp} from './field-help.js';
 import {accountOutline,reviewReason} from './economy-accounts.js';
 // Stocks and ratios available only quarterly use the reported fourth quarter.
@@ -82,10 +83,10 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
   section.value = params.get('econSection') || '';
   const freq=node('select');
   freq.add(new Option('Annual','annual'));freq.add(new Option('Quarterly','quarterly'));
-  const currentYear=new Date().getUTCFullYear();
-  const hasRecentQuarter=rows.some(s=>Object.keys(s.values || {}).some(k=>k.startsWith(currentYear+'-Q')));
+  const periods=Object.assign({},...rows.filter(s=>!['projected_r_g','gross_financing_need'].includes(s.key)).map(s=>s.values));
+  const newest=latestPeriod(periods);
   const chosen=params.get('econTableFreq');
-  let quarterly=chosen==='quarterly' || (chosen!=='annual' && !params.has('econYear') && hasRecentQuarter);
+  let quarterly=chosen==='quarterly' || (chosen!=='annual' && !params.has('econYear') && newest?.includes('-Q'));
   freq.value=quarterly?'quarterly':'annual';
   const compareLabel=field('Compare with',selector).parentElement;compareHost.append(compareLabel);
   field('Table frequency',freq);
@@ -169,7 +170,7 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
       for(let i=last;i>=firstPeriod;i--){
         const key=periodKey(i,quarterly);end.add(new Option(key.replace('-',' '),key));
       }
-      const target=selectedEnds[freq.value] ?? (quarterly?last:Math.min(currentYear-1,last));
+      const target=selectedEnds[freq.value] ?? last;
       through=Math.max(firstPeriod,Math.min(last,target));end.value=periodKey(through,quarterly);
     } else through=null;
     const snapshots=[[names[slug],primary]];
@@ -256,8 +257,8 @@ export function mountStatement(root, {names, slug, rows, feeds, openChart, node,
         const unit=node('small',s.unit+(!quarterly && yearEnd.has(s.key)?' · year-end Q4':''));
         unit.style.setProperty('--depth',depth);unit.className='account-unit';label.append(unit);
         for (const index of periods) {
-          valueCell(row,s,index,names[slug],feeds[s.feed],primary);
-          if (peer) valueCell(row,peer[key],index,names[selector.value],peerFeeds[s.feed],peer);
+          valueCell(row,s,index,names[slug],feeds[periodSource(s,quarterly).feed],primary);
+          if (peer) valueCell(row,peer[key],index,names[selector.value],peerFeeds[periodSource(peer[key],quarterly).feed],peer);
         }
       }
     }

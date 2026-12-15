@@ -33,7 +33,7 @@ async function loadWorld() {
   if(!world.catalog || !world.countries)throw new Error('Invalid dashboard data');
   for(const country of Object.values(world.countries)){
     country.series=Object.fromEntries(Object.entries(country.series).map(([key,values])=>
-      [key,{...world.catalog[key],key,values}]));
+      [key,{...world.catalog[key],key,values,quarterly:world.catalog[key]?.quarterlySources?.[country.quarterlyFeeds?.[key]]}]));
   }
   return world;
 }

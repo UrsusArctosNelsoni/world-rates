@@ -219,9 +219,9 @@ function connections(ctx) {
     const health=archived ? ['Stale',record.detail||'Dated reference edition.'] :
       connectionHealth(record.status==='ok',record.checkedAt?.slice(0,10),0,record.checkedAt);
     if(!archived && record.detail)health[1]=record.detail;
-    return [safe(record.label||feed),...status(health),String(record.countries||0)];
+    return [safe(record.label||feed),...status(health),String(record.countries||0),safe(record.latestYear || '—'),safe(record.latestQuarter || '—')];
   });
-  if(!economic.length)economic.push(['Economic Environment',...status(['Down','Economic source checks could not be loaded.']),'—']);
+  if(!economic.length)economic.push(['Economic Environment',...status(['Down','Economic source checks could not be loaded.']),'—','—','—']);
   const fx=Object.entries({spot:'Peso spot',dollar:'Broad U.S. dollar',mx_bill:'28-day CETES',us_bill:'U.S. one-month Treasury yield'}).map(([key,label])=>{
     const feed=ctx.mexicoFx?.series?.[key],day=feed?.rows?.at(-1)?.[0];
     const health=connectionHealth(['ok','stale'].includes(feed?.status),day,14,feed?.checkedAt || ctx.mexicoFx?.checkedAt);
@@ -245,7 +245,7 @@ function connections(ctx) {
   const checkedText=checked?checked.replace('T',' ').slice(0,19)+' UTC':'Unavailable';
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window. Swiss daily spot yields are published in monthly batches and use 40 days, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
-    '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data'],economic)+
+    '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data','Latest year across economies','Latest quarter across economies'],economic)+
     '<h2>FX benchmarks and Mexico market feeds</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
     '<h2>Currency exchange rates</h2>'+table(['Currency','Status','Details','Provider','Latest observation','Frequency'],fxCurrencies)+
     '<h2>Government bond yields</h2>'+yields+'<h2>Central bank policy rates</h2>'+policy+

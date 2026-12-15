@@ -34,6 +34,13 @@ class GlobalFxTest(unittest.TestCase):
         self.assertEqual(series["MXN", "D"]["rows"], [["2024-02-28", 17.1]])
         self.assertEqual(series["EUR", "D"]["rows"], [["2024-02-28", .91]])
 
+    def test_currency_quote_uses_the_latest_observation_then_daily_on_a_tie(self):
+        daily = {"rows":[["2026-11-28",1.2]], "frequency":"daily"}
+        monthly = {"rows":[["2026-11-30",1.3]], "frequency":"monthly"}
+        self.assertEqual(max([daily,monthly],key=fx.series_priority),monthly)
+        daily["rows"][-1][0]="2026-11-30"
+        self.assertEqual(max([monthly,daily],key=fx.series_priority),daily)
+
     def test_regime(self):
         for iso, code, regime in [("CA", "CAD", "other"), ("DE", "EUR", "shared"),
                                   ("LI", "CHF", "shared"), ("BF", "XOF", "peg"),

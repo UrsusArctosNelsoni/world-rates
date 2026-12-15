@@ -1,3 +1,4 @@
+import {latestPeriod,periodSource} from './economic-period.js';
 import {chartTooltip,bindMark} from './chart-tooltip.js';
 import {attachExplanation} from './field-help.js';
 import {countryCode} from './global.js';
@@ -20,12 +21,6 @@ function svg(tag, attrs, text) {
   for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
   if (text !== undefined) element.textContent = text;
   return element;
-}
-
-function annual(series) {
-  return Object.entries(series?.values || {})
-    .filter(([period, value]) => /^\d{4}$/.test(period) && Number.isFinite(value))
-    .sort(([a], [b]) => b.localeCompare(a))[0];
 }
 
 function axis(values) {
@@ -74,20 +69,23 @@ export function renderScatter(host, {world, slug, routeURL}) {
     const data = [], missing = [];
     for (const [id, country] of Object.entries(world?.countries || {})) {
       const metric = country.series?.[key];
-      const obs = annual(metric), yield10 = country.yield10;
+      const period = latestPeriod(metric?.values), yield10 = country.yield10;
       const validYield = yield10?.available !== false && Number.isFinite(yield10?.value) && yield10?.date;
-      if (!obs || !validYield) {
+      if (!period || !validYield) {
         const gaps = [];
-        if (!obs) gaps.push('annual indicator');
+        if (!period) gaps.push('indicator');
         if (!validYield) gaps.push('dated 10-year yield');
         missing.push(country.name + ' — missing ' + gaps.join(' and '));
         continue;
       }
-      data.push({id, name: country.name, year: obs[0], x: obs[1], y: yield10.value,
-        date: yield10.date, source: yield10.source, freq: yield10.frequency, metricSource: metric.source});
+      const source=periodSource(metric,period.length>4);
+      const cached=country.feeds?.[source.feed]?.status==='down';
+      const periodLabel=period+(period.length===4?' · annual':' · quarterly')+(cached?' · cached':'');
+      data.push({id, name: country.name, period:periodLabel, x: metric.values[period], y: yield10.value,
+        date: yield10.date, source: yield10.source, freq: yield10.frequency, metricSource: source.source});
     }
     data.sort((a,b) => a.name.localeCompare(b.name));
-    panel.append(el('p', data.length + ' economies with both observations. Each point pairs the latest reported annual indicator with the latest dated 10-year yield.'));
+    panel.append(el('p', data.length + ' economies with both observations. Each point pairs the latest available quarterly or annual indicator with the latest dated 10-year yield.'));
     if (data.length) {
       const chart = svg('svg', {class:'yield-scatter', viewBox: '0 0 720 392', role:'group', 'aria-label': title});
       const yields=data.map(d=>d.y).sort((a,b)=>a-b);
@@ -126,7 +124,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
         svg('text',{transform:'translate(18 167) rotate(-90)','text-anchor':'middle'},'10-year sovereign yield (%)'));
       const status = el('p');
       status.setAttribute('aria-live','polite');
-      const describe = d => d.name + ' · ' + zones[quadrantIndex(d,median)].label + ' · ' + metrics[key] + ' ' + format.format(d.x) + '% (' + d.year +
+      const describe = d => d.name + ' · ' + zones[quadrantIndex(d,median)].label + ' · ' + metrics[key] + ' ' + format.format(d.x) + '% (' + d.period +
         ') · 10-year yield ' + format.format(d.y) + '% (' + [d.date,d.freq,d.source].filter(Boolean).join(', ') + ')';
       const tip=chartTooltip(chart);
       let active;
@@ -156,7 +154,7 @@ export function renderScatter(host, {world, slug, routeURL}) {
         for (const event of ['focus','pointerenter']) point.addEventListener(event,() => highlight(point,d));
         const zone=zones[quadrantIndex(d,median)];
         bindMark(point,tip,()=>[d.name+' · '+zone.label,[
-          [metrics[key],format.format(d.x)+'%',zone.fill,String(d.year)],
+          [metrics[key],format.format(d.x)+'%',zone.fill,String(d.period)],
           ['10-year yield',format.format(d.y)+'%',zone.fill,[d.date,d.freq].filter(Boolean).join(' · ')]
         ]]);
         chart.append(point);
@@ -167,13 +165,13 @@ export function renderScatter(host, {world, slug, routeURL}) {
       tableDetails.append(el('summary','View plotted observations (' + data.length + ')'));
       const table = el('table');
       const header = table.createTHead().insertRow();
-      for (const s of ['Economy','Quadrant',metrics[key] + ' (%)','Indicator year','Indicator source','Yield (%)','Yield date','Yield frequency','Yield source']) {
+      for (const s of ['Economy','Quadrant',metrics[key] + ' (%)','Indicator period','Indicator source','Yield (%)','Yield date','Yield frequency','Yield source']) {
         const th = el('th',s); th.scope='col'; header.append(th);
       }
       const body = table.createTBody();
       for (const d of data) {
         const row = body.insertRow();
-        for (const s of [d.name,zones[quadrantIndex(d,median)].label,format.format(d.x),d.year,d.metricSource,format.format(d.y),d.date,d.freq,d.source])
+        for (const s of [d.name,zones[quadrantIndex(d,median)].label,format.format(d.x),d.period,d.metricSource,format.format(d.y),d.date,d.freq,d.source])
           row.insertCell().textContent = s || 'Unavailable';
       }
       const wrap = el('div'); wrap.className='dashboard-scroll'; wrap.style.overflowX='auto'; wrap.append(table);

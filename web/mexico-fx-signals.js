@@ -1,3 +1,4 @@
+import {latestPeriod,periodSource} from './economic-period.js';
 // Equal-weight screening rules. A positive direction means pressure on the selected currency.
 const dayMs = 86400000;
 const number = new Intl.NumberFormat('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
@@ -102,22 +103,28 @@ function carry(market,policy,today,{country,code,shared,policyCountry}){
     'The '+name+' '+(proxy?'policy-rate':'bill yield')+' spread changed by '+signed(delta)+' bp over four weeks');
   row.sources=[local,ref].map(s=>({source:s.nationalSource || s.source,url:s.url}));return row;
 }
-function annual(economy,key,today,label,describe) {
+function yearComparison(economy,key,today,label,describe) {
   const s=economy?.series?.[key], values=s?.values || {};
-  const year=Object.keys(values).filter(y=>/^\d{4}$/.test(y) && y+'-12-31'<=today && Number.isFinite(values[y])).sort().at(-1);
-  if(!year || unhealthy(economy?.feeds?.[s.feed]) || days(today,year+'-12-31')>730)
-    return missing(label,s,year,'A recent annual observation from a working source is required.');
-  const old=values[Number(year)-1];
-  return describe(label,s,year,values[year],Number.isFinite(old)?old:null);
+  const day=new Date(stamp(today)), year=day.getUTCFullYear();
+  const q=Math.floor(day.getUTCMonth()/3)+1;
+  const quarterEnd=new Date(Date.UTC(year,q*3,0)).toISOString().slice(0,10);
+  const last=q-(today<quarterEnd?1:0);
+  const period=latestPeriod(values,last?year+'-Q'+last:(year-1)+'-Q4');
+  const quarterly=period?.length===7, meta=periodSource(s,quarterly);
+  const end=period && new Date(Date.UTC(+period.slice(0,4),quarterly?3*Number(period.at(-1)):12,0)).toISOString().slice(0,10);
+  if(!period || unhealthy(economy?.feeds?.[meta.feed]) || days(today,end)>(quarterly?548:730))
+    return missing(label,meta,period,'A recent observation from a working source is required.');
+  const prior=(Number(period.slice(0,4))-1)+period.slice(4);
+  return describe(label,meta,period,values[period],Number.isFinite(values[prior])?values[prior]:null,prior);
 }
 function external(e,today){
   const label='Current-account financing need';
-  function describe(label,s,year,value,old){
+  function describe(label,s,year,value,old,prior){
     if(old===null)return missing(label,s,year,'The current account was '+fmt(value)+'% of GDP. Prior-year comparison unavailable.');
     const delta=value-old;
-    return evidence(label,s,year,'The balance was '+signed(value)+'% of GDP, changing '+signed(delta)+' percentage points from '+(Number(year)-1)+'. Deterioration of at least 0.25 points flags pressure. Improvement of that size flags support.',direction(-delta,.25),true,'The current-account balance changed by '+signed(delta)+' percentage points of GDP in '+year);
+    return evidence(label,s,year,'The balance was '+signed(value)+'% of GDP, changing '+signed(delta)+' percentage points from '+prior+'. Deterioration of at least 0.25 points flags pressure. Improvement of that size flags support.',direction(-delta,.25),true,'The current-account balance changed by '+signed(delta)+' percentage points of GDP in '+year);
   }
-  const published=annual(e,'ca_gdp',today,label,describe);
+  const published=yearComparison(e,'ca_gdp',today,label,describe);
   if(published.votes)return published;
   const ca=e?.series?.current_account,gdp=e?.series?.nominal_gdp_usd_bn;
   if(ca?.unit!=='USD billions' || gdp?.unit!=='USD bn' || unhealthy(e?.feeds?.[ca.feed]) || unhealthy(e?.feeds?.[gdp.feed]))return published;
@@ -127,14 +134,14 @@ function external(e,today){
     if(/^\d{4}$/.test(year) && Number.isFinite(value) && Number.isFinite(denom) && denom>0)values[year]=100*value/denom;
   }
   const derived={source:'IMF BOP and World Bank GDP',url:ca.sourceUrl,values};
-  const row=annual({series:{ratio:derived}},'ratio',today,label,describe);
+  const row=yearComparison({series:{ratio:derived}},'ratio',today,label,describe);
   if(!row.votes)return published;
   row.detail+=' Calculated from the annual current account and same-year nominal GDP, both in USD billions.';
   row.sources=[ca,gdp].map(s=>({source:s.source,url:s.sourceUrl}));
   return row;
 }
 function debtCover(e,today){
-  return annual(e,'short_debt_reserves_wdi',today,'Debt relative to reserves',(label,s,year,value,old)=>{
+  return yearComparison(e,'short_debt_reserves_wdi',today,'Debt relative to reserves',(label,s,year,value,old)=>{
     const delta=old===null?null:value-old;
     const detail='Short-term external debt equaled '+fmt(value)+'% of reserves'+(delta===null?'.':', a '+signed(delta)+' percentage-point change from '+(Number(year)-1)+'.')+
       ' Above 100% flags refinancing pressure. Otherwise a rise or fall of at least two points flags weakening or improving coverage.';
@@ -145,11 +152,11 @@ function buffer(e,today,context){
   const debt=debtCover(e,today);
   if(context.code==='MXN' || (context.code!=='USD' && debt.votes))return debt;
   for(const [key,label,band] of [['niip_gdp','Net external asset position',5],['reserves_gdp','Reserves relative to GDP',1]]){
-    const row=annual(e,key,today,label,(name,s,year,value,old)=>{
+    const row=yearComparison(e,key,today,label,(name,s,year,value,old)=>{
       if(old===null)return missing(name,s,year,'A prior-year observation is required for comparison.');
       const delta=value-old;
       const ratio=key==='niip_gdp'?'Net foreign assets':'International reserves';
-      return evidence(name,s,year,ratio+' were '+signed(value)+'% of GDP, a '+signed(delta)+' percentage-point change during '+year+
+      return evidence(name,s,year,ratio+' were '+signed(value)+'% of GDP, a '+signed(delta)+' percentage-point change year over year in '+year+
         '. A rise of at least '+band+' points signals a stronger external buffer. A comparable fall signals pressure. Valuation or GDP changes can also move this ratio.',
         direction(-delta,band),true,ratio+' changed by '+signed(delta)+' percentage points of GDP in '+year);
     });

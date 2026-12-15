@@ -7,13 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+import economy_quarters
 import economy_external
 import economy_risks
 import economy_structural
 import economy_wdi
 
 ROOT = Path(__file__).resolve().parent
-ADAPTERS = (economy_external, economy_wdi, economy_risks, economy_structural)
+ADAPTERS = (economy_external, economy_wdi, economy_risks, economy_structural, economy_quarters)
 NIIP_RATIO = "niip_gdp"
 RATIO_FEED = "NIIP and nominal GDP"
 
@@ -53,6 +54,8 @@ def join_niip(country):
     ratios = {}
     for year, denominator in gdp.items():
         # Match annual GDP to the year-end stock. Never sum IIP quarters.
+        if not re.fullmatch(r"\d{4}", year):
+            continue
         position = niip.get(year, niip.get(year + "-Q4"))
         if position is not None and denominator > 0:
             ratios[year] = round(100 * position / denominator, 6)
@@ -74,6 +77,22 @@ def run_adapter(adapter, countries):
     for feed in expected - results.keys():
         results[feed] = ({}, "Source returned no refresh result.")
     return results
+
+
+def record_coverage(feeds, country):
+    covered = set()
+    for series in country["series"].values():
+        for period in series["values"]:
+            quarterly = "-Q" in period
+            source = series.get("quarterly", series) if quarterly else series
+            feed = source["feed"]
+            if feed not in feeds:
+                feeds[feed] = dict(country["feeds"][feed], countries=0)
+            label = "latestQuarter" if quarterly else "latestYear"
+            feeds[feed][label] = max(feeds[feed].get(label, ""), period)
+            covered.add(feed)
+    for feed in covered:
+        feeds[feed]["countries"] += 1
 
 
 def build_economy(output, adapters=ADAPTERS, directory=None):
@@ -128,9 +147,9 @@ def build_economy(output, adapters=ADAPTERS, directory=None):
             country["series"][key] = {**meta, "values": incoming}
         country["series"][NIIP_RATIO] = {**schema[NIIP_RATIO], "values": join_niip(country)}
         country["feeds"][RATIO_FEED]["cached"] = any(country["feeds"][f]["cached"] for f in dependencies)
-        available = {s["feed"] for s in country["series"].values() if s["values"]}
-        for feed in available:
-            feeds[feed]["countries"] += 1
+        if economy_quarters.GDP in results:
+            economy_quarters.add_quarters(country, previous)
+        record_coverage(feeds, country)
         catalog[slug] = {"name": name, "iso": iso, "iso2": iso2}
         write_json(path, country)
     write_json(output / "index.json", {"checkedAt": checked, "countries": catalog, "feeds": feeds})

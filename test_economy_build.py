@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from economy_quarters import GDP, add_quarters
 from economy_build import build_economy, join_niip
 
 
@@ -12,6 +13,23 @@ class EconomicSnapshotTests(unittest.TestCase):
         series = {"niip": {"values": {"2022-Q4": -4, "2023-Q3": 9, "2024": 3}},
                   "nominal_gdp_usd_bn": {"values": {"2022": 20, "2023": 20, "2024": 0}}}
         self.assertEqual(join_niip({"series": series}), {"2022": -20.0})
+
+    def test_quarterly_ratios_require_four_matching_flows_but_one_closing_stock(self):
+        gdp = {"2025-Q3": 20, "2025-Q4": 30, "2026-Q1": 10, "2026-Q2": 40, "2026-Q4": 20}
+        empty = {"values": {}}
+        def field(key, values):
+            return {"values": values, "feed": key, "source": key, "sourceUrl": "https://data.imf.org", "label": key}
+        series = {"q_nominal_gdp_usd_bn": {"values": gdp}, "nominal_gdp_usd_bn": {"values":{"2025": 89}},
+                  "ca_gdp": {"values":{"2025": 1}}, "reserves_gdp": dict(empty), "niip_gdp": dict(empty),
+                  "niip": field("iip", {"2026-Q2": -31, "2026-Q4": 5}),
+                  "reserves": field("iip", {"2026-Q2": 8}),
+                  "current_account": field("bop", dict.fromkeys(gdp, -2))}
+        feeds = {f: {"status": "ok", "cached": False} for f in [GDP, "iip", "bop"]}
+        add_quarters({"series":series, "feeds":feeds}, {})
+        self.assertEqual(series["niip_gdp"]["values"], {"2026-Q2": -31})
+        self.assertEqual(series["ca_gdp"]["values"], {"2025": 1, "2026-Q2": -8})
+        self.assertEqual(series["reserves_gdp"]["values"], {"2026-Q2": 8})
+        self.assertTrue(series["niip_gdp"]["quarterly"]["feed"] in feeds)
 
     def test_partial_source_preserves_prior_periods_and_marks_derived_ratio(self):
         fields = {"niip": "iip", "nominal_gdp_usd_bn": "gdp"}

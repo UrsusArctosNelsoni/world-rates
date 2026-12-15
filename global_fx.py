@@ -168,9 +168,8 @@ def age(series, today):
     return (today - date.fromisoformat(series["rows"][-1][0])).days
 
 
-def series_priority(series, today):
-    fresh = age(series, today) <= (14 if series["frequency"] == "daily" else 62)
-    return (fresh, fresh and series["frequency"] == "daily", series["rows"][-1][0])
+def series_priority(series):
+    return (series["rows"][-1][0], series["frequency"] == "daily")
 
 
 def save(path, data):
@@ -196,7 +195,7 @@ def build_global_fx(dist):
         print("BIS FX unavailable:", exc)
         bis, bis_ok = {}, False
     daily = {code: bis[(code, "D")] for code in codes if (code, "D") in bis and age(bis[(code, "D")], today) <= 14}
-    needed = codes - daily.keys()
+    needed = {code for code in codes if code not in daily or age(daily[code], today) > 0}
     failed = set()
     if needed:
         try:
@@ -217,9 +216,9 @@ def build_global_fx(dist):
     index = {}
     for code in sorted(codes | {"USD"}):
         path = output / (code + ".json")
-        options = [s for s in (daily.get(code), bis.get((code, "D")), bis.get((code, "M"))) if s]
+        options = [s for s in (bis.get((code, "D")), daily.get(code), bis.get((code, "M"))) if s]
         if options:
-            data = dict(max(options, key=lambda series: series_priority(series, today)))
+            data = dict(max(options, key=series_priority))
             limit = 14 if data["frequency"] == "daily" else 62
             data.update(latestDate=data["rows"][-1][0], ageDays=age(data, today),
                         freshnessDays=limit, status="ok" if age(data, today) <= limit else "stale")

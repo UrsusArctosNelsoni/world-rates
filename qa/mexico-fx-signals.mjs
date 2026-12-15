@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {assessFx} from '../web/mexico-fx-signals.js';
+import {latestPeriod} from '../web/economic-period.js';
 import test from 'node:test';
-// This static web app ships ES modules without a Node package manifest.
-const file=await readFile(new URL('../web/mexico-fx-signals.js',import.meta.url));
-const {assessFx}=await import('data:text/javascript;base64,'+file.toString('base64'));
 const today='2026-12-14';
 const src=rows=>({rows,source:'Fixture',url:'https://example.org',status:'ok'});
 test('rates matched as of Mexican observations, percentage points converted to basis points',()=>{
@@ -77,4 +75,14 @@ test('relative momentum uses a recent common window when FX publishes ahead of t
  const dollar=src([['2026-11-06',100],['2026-12-04',102]]);
  const row=assessFx({series:{spot,dollar}},null,null,null,today,{country:'India',code:'INR'}).near[2];
  assert.equal(row.votes,true);assert.equal(row.date,'2026-12-04');assert.equal(row.tone,'neutral');
+});
+
+test('newer quarters beat prior annual levels while annual wins a Q4 tie',()=>{
+ const values={'2026-Q3':null,'2026-Q2':0,'2025-Q4':1,'2025':2};
+ assert.equal(latestPeriod(values),'2026-Q2');
+ assert.equal(latestPeriod(values,'2025-Q4'),'2025');
+ const economy={series:{ca_gdp:{values:{'2025':-3,'2025-Q2':-2,'2026-Q2':-1}}}};
+ const row=assessFx(null,economy,{},null,today).medium[0];
+ assert.equal(row.date,'2026-Q2');
+ assert.match(row.detail,/2025-Q2/);
 });
