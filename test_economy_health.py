@@ -4,10 +4,28 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from economy_health import BROAD_DOLLAR, build_country, market_field, yoy_from_levels
+from macro_pressure import ECONOMIC_INPUTS, _economic_component
 from health_monitor import FIELDS, composite, field, heat, policy_target, quarter_diagnostics
 
 
 class HealthPilotTests(unittest.TestCase):
+    def test_verified_history_continues_across_publishers_and_year_over_year_changes(self):
+        recent = {f'2021-Q{q}': float(q) for q in range(1, 5)}
+        older = {'2020-Q1': -3.0, **recent}
+        spec = next(s for s in ECONOMIC_INPUTS if s[0] == 'growth_deceleration')
+        for adjustment, expected in [(0.0000004, True), (0.1, False)]:
+            new = dict(recent)
+            new['2021-Q1'] += adjustment
+            growth = field('growth', 'brazil', [('Archive', 'first', older), ('Release', 'second', new)])
+            self.assertEqual(growth['group'], 'Output')
+            derived = _economic_component(spec, growth, '2021-12')
+            self.assertEqual(growth['sourceGroups'] == [0, 0], expected)
+            self.assertEqual(bool(derived['rows']), expected)
+            if expected:
+                self.assertEqual(derived['rows'][0][0], '2021-Q1')
+                self.assertEqual(derived['rows'][0][3], 1)
+                self.assertEqual(derived['quotes']['2021-Q1']['referenceDate'], '2020-Q1')
+
     def test_historical_targets_and_pre_target_gaps(self):
         self.assertIsNone(heat('prices', 'mexico', '1994-12', 8, []))
         self.assertIsNone(heat('prices', 'united-states', '2008-11', 2, []))

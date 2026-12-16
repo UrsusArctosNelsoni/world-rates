@@ -91,6 +91,18 @@ function stressTrack(value,refs){
   }
   return track;
 }
+export function historyBreak(field,previous,row){
+  const period=row[0],prior=previous[0];
+  const cadence=p=>p.length===4?'Annual':p.includes('-Q')?'Quarterly':'Monthly';
+  const frequency=cadence(period);
+  if(cadence(prior)!==frequency)return frequency+' coverage begins at '+period+' after the '+prior+' reading.';
+  const step={Annual:12,Quarterly:3,Monthly:1}[frequency];
+  if(ordinal(period)-ordinal(prior)!==step)return 'Missing '+frequency.toLowerCase()+' readings between '+prior+' and '+period+'.';
+  const group=r=>field.sourceGroups?.[r[3]]??r[3];
+  if(group(previous)!==group(row))return 'Source changes at '+period+'. The two series have not been verified as comparable.';
+  return '';
+}
+
 function historyPlot(host,f,events,refs,range){
   const all=f.rows,composite=f.key==='composite';
   if(composite && !all.length){host.append(node('p','No quarter has all required inputs for the composite.'));return;}
@@ -140,13 +152,18 @@ function historyPlot(host,f,events,refs,range){
       }
     }
   }else for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)label(x(t),205,step>=12?Math.floor(t/12):Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0'));
-  let d='',previous;
-  for(const r of pts){
-    const t=ordinal(r[0]),limit=r[0].length===4 || previous?.[0].length===4?13:r[0].includes('Q')?4:2;
-    d+=(previous && previous[3]===r[3] && t-ordinal(previous[0])<=limit?' L':' M')+x(t)+','+y(r[1]);previous=r;
+  let d='';
+  const breaks=new Map();
+  for(const [i,r] of pts.entries()){
+    const reason=i?historyBreak(f,pts[i-1],r):'';
+    if(reason)breaks.set(r[0],reason);
+    d+=(i && !reason?' L':' M')+x(ordinal(r[0]))+','+y(r[1]);
   }
   svg.append(svgNode('path',{d,fill:'none',stroke:'var(--amber,#ffac32)','stroke-width':2}));
-  if(composite)for(const r of pts.slice(0,-1))svg.append(svgNode('circle',{cx:x(ordinal(r[0])),cy:y(r[1]),r:2.5,class:'hm-last'}));
+  for(const [i,r] of pts.slice(0,-1).entries()){
+    if(composite || ((!i || breaks.has(r[0])) && breaks.has(pts[i+1][0])))
+      svg.append(svgNode('circle',{cx:x(ordinal(r[0])),cy:y(r[1]),r:2.5,class:'hm-last'}));
+  }
   for(const {row,event,color} of refs){
     if(!row || ordinal(row[0])<lo || ordinal(row[0])>hi)continue;
     const pos=x(ordinal(row[0]));
@@ -158,7 +175,20 @@ function historyPlot(host,f,events,refs,range){
   svg.append(svgNode('circle',{cx:x(ordinal(lastVisible[0])),cy:y(lastVisible[1]),r:4,class:'hm-last'}));
   host.append(svg);
   if(composite)host.append(node('small',pts.length+' complete quarter'+(pts.length===1?'':'s')+' in view · '+pts[0][0]+(pts.length>1?' – '+pts.at(-1)[0]:'')+'. Gaps indicate missing inputs.','hm-muted'));
-  bindAxis(svg,pts.map(r=>({x:x(ordinal(r[0])),y:y(r[1]),title:r[0],rows:[[f.label,figure(r[1],f.unit),'#ffac32'],['Pressure',band(r[2])+' · '+fmt(r[2]),'#98adbe']]})));
+  if(breaks.size===1)host.append(node('small',[...breaks.values()][0],'hm-muted'));
+  if(breaks.size>1){
+    const notes=node('details',undefined,'hm-muted');
+    notes.append(node('summary','Coverage notes ('+breaks.size+')'));
+    const list=node('ul');
+    for(const reason of breaks.values())list.append(node('li',reason));
+    notes.append(list);host.append(notes);
+  }
+  bindAxis(svg,pts.map(r=>{
+    const rows=[[f.label,figure(r[1],f.unit),'#ffac32'],['Pressure',band(r[2])+' · '+fmt(r[2]),'#98adbe']];
+    if(f.sources[r[3]]?.[0])rows.push(['Source',f.sources[r[3]][0]]);
+    if(breaks.has(r[0]))rows.push(['Coverage',breaks.get(r[0])]);
+    return {x:x(ordinal(r[0])),y:y(r[1]),title:r[0],rows};
+  }));
 }
 
 export function renderMonitor(host,ctx,slug,data){

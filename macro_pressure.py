@@ -83,6 +83,7 @@ def _archived_yields(country, feed, series, live, archive):
     if older:
         url = BRAZIL_ARCHIVE if country == 'Brazil' else CURVE_SOURCES[country][1]
         series['sources'].append([feed['source'] + ' · historical archive', url])
+        series['sourceGroups'] = [0, 0]
     return older
 
 
@@ -100,13 +101,15 @@ def _changes(series, levels, quarters, lag, archived=()):
 def _economic_component(spec, raw, cutoff):
     key, _, label, group, cap, unit, direction, delta, note = spec
     result = _field(key, label, group, cap, unit, note, raw.get('sources', []), raw.get('unit'))
+    groups = raw.get('sourceGroups', list(range(len(result['sources']))))
+    result['sourceGroups'] = groups
     observations = {r[0]: r for r in raw.get('rows', []) if math.isfinite(r[1]) and month_end(r[0]) <= cutoff}
     for period, row in sorted(observations.items(), key=lambda pair: month_end(pair[0])):
         value = row[1]
         quote = dict(date=period, level=value)
         if delta:
             prior = observations.get(str(int(period[:4])-1)+period[4:])
-            if not prior or prior[3] != row[3]:
+            if not prior or (prior[3] != row[3] and groups[prior[3]] != groups[row[3]]):
                 continue
             value -= prior[1]
             quote.update(referenceDate=prior[0], referenceLevel=prior[1])

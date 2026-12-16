@@ -78,9 +78,26 @@ def field(key, slug, layers):
     label, group, unit, rule, core, rationale = FIELDS[key]
     readings = {}
     sources = []
+    source_groups = []
+    histories = []
     for name, url, values in layers:
         if not values:
             continue
+        # Compare observations within this field before treating a change of provider
+        # as a continuation. Dataset landing pages can describe many different series.
+        continuity = len(sources)
+        for index, older in enumerate(histories):
+            if url and url == sources[index][1] and url.startswith('https://fred.stlouisfed.org/series/'):
+                continuity = source_groups[index]
+                break
+            overlap = values.keys() & older.keys()
+            if (len(overlap) >= 4 and len({older[p] for p in overlap}) >= 2
+                    and all(isinstance(values[p], (float, int)) and isinstance(older[p], (float, int))
+                            and abs(values[p] - older[p]) <= 0.000001 for p in overlap)):
+                continuity = source_groups[index]
+                break
+        histories.append(values)
+        source_groups.append(continuity)
         sources.append([name, url])
         for p, v in values.items():
             if isinstance(v, (float, int)) and math.isfinite(v):
@@ -95,7 +112,7 @@ def field(key, slug, layers):
     rows = [[p, round(readings[p][0], 3), heat(key, slug, p, readings[p][0], base), readings[p][1]]
             for p in periods]
     result = dict(key=key, label=label, group=group, unit=unit, rule=rule, core=core, rationale=rationale,
-                  normal=round(median(base), 3) if base else None, sources=sources, rows=rows)
+                  normal=round(median(base), 3) if base else None, sources=sources, sourceGroups=source_groups, rows=rows)
     if rule == 'target':
         result['targetCenters'] = {year: target[0] for year in sorted({p[:4] for p in periods})
                                    if (target := policy_target(slug, int(year))) is not None}
