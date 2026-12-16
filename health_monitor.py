@@ -48,7 +48,7 @@ def policy_target(slug, year):
         return (2, 0) if year >= 2012 else None
     if slug == 'mexico':
         return (3, 1) if year >= 2003 else None
-    if year < 2005:
+    if slug != 'brazil' or year < 2005:
         return None
     if year <= 2018:
         return 4.5, (2.5 if year == 2005 else 2 if year <= 2016 else 1.5)
@@ -94,8 +94,12 @@ def field(key, slug, layers):
     base = sorted(yearly.values())
     rows = [[p, round(readings[p][0], 3), heat(key, slug, p, readings[p][0], base), readings[p][1]]
             for p in periods]
-    return dict(key=key, label=label, group=group, unit=unit, rule=rule, core=core, rationale=rationale,
-                normal=round(median(base), 3) if base else None, sources=sources, rows=rows)
+    result = dict(key=key, label=label, group=group, unit=unit, rule=rule, core=core, rationale=rationale,
+                  normal=round(median(base), 3) if base else None, sources=sources, rows=rows)
+    if rule == 'target':
+        result['targetCenters'] = {year: target[0] for year in sorted({p[:4] for p in periods})
+                                   if (target := policy_target(slug, int(year))) is not None}
+    return result
 
 
 def composite(fields, q):

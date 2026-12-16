@@ -16,6 +16,12 @@ class HealthPilotTests(unittest.TestCase):
         self.assertEqual(heat('prices', 'mexico', '2024-12', 0, []),
                          heat('prices', 'mexico', '2024-12', 6, []))
 
+    def test_historical_target_centers_for_event_comparisons(self):
+        values = {'2004-12': 7, '2019-12': 7, '2020-01': 7}
+        layers = [('Source', 'url', values)]
+        self.assertEqual(field('prices', 'brazil', layers)['targetCenters'], {'2019': 4.25, '2020': 4})
+        self.assertEqual(field('prices', 'new-country', layers)['targetCenters'], {})
+
     def test_direction_and_fixed_reference(self):
         base = list(range(10))
         self.assertGreater(heat('growth','mexico','1995-Q1',-1,base),

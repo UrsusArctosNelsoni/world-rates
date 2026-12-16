@@ -24,10 +24,29 @@ function svgNode(name,attrs,text){
   const n=document.createElementNS('http://www.w3.org/2000/svg',name);
   Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;return n;
 }
-function historical(rows,episode){
-  const subset=rows.filter(r=>month(r[0])>=episode.start && month(r[0])<=episode.end);
-  const rated=subset.filter(r=>r[2]!==null);
-  return rated.length?rated.reduce((a,b)=>a[2]>b[2]?a:b):subset.at(-1);
+function adverseReading(field,row){
+  const value=row[1];
+  switch(field.rule){
+    case 'lower': return -value;
+    case 'higher': return value;
+    case 'credit':
+    case 'service': return Math.max(0,value);
+    case 'target': {
+      const center=field.targetCenters?.[row[0].slice(0,4)];
+      // Compare distances at the published precision of the monitor payload.
+      return Number.isFinite(center)?Math.round(Math.abs(value-center)*1000):0;
+    }
+    default: return 0;
+  }
+}
+export function historical(field,episode){
+  const subset=field.rows.filter(r=>month(r[0])>=episode.start && month(r[0])<=episode.end);
+  const rated=subset.filter(r=>Number.isFinite(r[2]));
+  if(!rated.length)return subset.at(-1);
+  return rated.reduce((peak,row)=>{
+    if(peak[2]!==row[2])return peak[2]>row[2]?peak:row;
+    return adverseReading(field,peak)>adverseReading(field,row)?peak:row;
+  });
 }
 function compareReadings(f,latest,ref){
   if(!latest || !ref)return {amount:'—',meaning:'No comparable observation',tone:'unrated'};
@@ -134,14 +153,14 @@ export function renderMonitor(host,ctx,slug,data){
   const params=new URL(location.href).searchParams;
   const customYears=[...new Set(fields.flatMap(f=>f.rows.map(r=>r[0].slice(0,4))))].sort().reverse();
   const episodes=[...events,...customYears.map(y=>({id:y,name:y+' calendar year',start:y+'-01',end:y+'-12',scope:'Calendar year'}))];
-  const firstEvent={mexico:'tequila',brazil:'br-recession','united-states':'dotcom'}[slug];
+  const firstEvent={mexico:'tequila',brazil:'br-recession'}[slug]||'dotcom';
   const overview=[firstEvent,'financial','pandemic'].map(id=>events.find(e=>e.id===id));
   let episode=episodes.find(e=>e.id===params.get('episode'));
   function benchmarks(){return episode?[episode]:overview;}
   function references(f){
-    return benchmarks().map((event,i)=>({event,color:markerColors[i],row:historical(f.rows,event)}));
+    return benchmarks().map((event,i)=>({event,color:markerColors[i],row:historical(f,event)}));
   }
-  const compositeField={key:'composite',label:'Composite economy health',group:'Six economic groups',unit:'/ 100',normal:null,sources:[],
+  const compositeField={key:'composite',rule:'lower',label:'Composite economy health',group:'Six economic groups',unit:'/ 100',normal:null,sources:[],
     rationale:'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
     rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>[p,r.score,100-r.score,0])};
   let active=[compositeField,...fields].find(f=>f.key===params.get('metric')) || fields[0],range='All';
@@ -255,7 +274,7 @@ export function renderMonitor(host,ctx,slug,data){
       const items=fields.filter(f=>f.group===group),h=node('h3',group);
       scorecard.append(h);
       for(const f of items){
-        const {r,heat}=current(f),ref=historical(f.rows,referenceEvent),b=btn('',()=>select(f));b.className='hm-score-row';
+        const {r,heat}=current(f),ref=historical(f,referenceEvent),b=btn('',()=>select(f));b.className='hm-score-row';
         b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'),signal(heat));scorecard.append(b);
       }
     }
@@ -270,7 +289,7 @@ export function renderMonitor(host,ctx,slug,data){
   }
   pick.onchange=()=>{episode=episodes.find(e=>e.id===pick.value);if(!episode && range==='Episode')range='All';save();paint();};
   const method=panel('Reading the monitor','method');
-  method.append(node('p','A dot marks current pressure. The tick marks the highest rated pressure observed in the selected episode. Ties use the latest observation. An unrated series shows its last observed value in that window. Shading marks event windows on the chart. Annual figures are placed at year end.'),
+  method.append(node('p','A dot marks current pressure. The tick marks the highest rated pressure observed in the selected episode. When pressure scores tie, the reference uses the most adverse reading for that indicator. For inflation this is the largest distance from the target in effect at the time. Equally adverse readings use the latest date. An unrated series shows its last observed value in that window. Shading marks event windows on the chart. Annual figures are placed at year end.'),
     node('p','Cool is 0–33, warm is 34–66 and hot is 67–100. Most readings use their percentile among this country’s last observations in each year from 2004 through 2019, requiring eight reference years. The direction reflects the economic rationale shown for each metric. Readings are retrospective and use revised data.'),
     node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Target scoring begins in 2012 for the U.S., 2003 for Mexico and 2005 for Brazil. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
     node('p','Composite health is 100 minus average pressure across six equally weighted groups. Within each group the core indicators have equal weights. Reserves and the debt-service gap are supplementary. The composite uses readings ending by its reference quarter. Output, jobs and prices must be observed in the quarter. Quarterly structural data may lag four months and annual data fifteen months. Missing core inputs withhold the composite.'),
