@@ -396,11 +396,9 @@ export function renderMonitor(host,ctx,slug,data){
   function renderGroups(){
     scorecard.replaceChildren(node('h2','Scorecard by group'));
     scorecard.classList.toggle('hm-score-overview',!episode);
-    if(episode){
-      const key=node('small','Latest and event readings · ','hm-muted');
-      key.append(node('span','Green = better','cool'),' · ',node('span','Red = worse','hot'));
-      scorecard.append(key);
-    }
+    const key=node('small',episode?'Latest and event readings · ':'Change from previous period · ','hm-muted');
+    key.append(node('span','Green = better','cool'),' · ',node('span','Red = worse','hot'));
+    scorecard.append(key);
     const captions=div('hm-score-row hm-muted');
     captions.append(node('span','Indicator'),node('span','Latest reading'));
     if(episode)captions.append(node('span',episode.name));
@@ -417,7 +415,12 @@ export function renderMonitor(host,ctx,slug,data){
           const ref=historical(f,episode);
           b.append(scorecardReading(f,r,ref,'—'),scorecardReading(f,ref,r,'No event reading'));
         }else{
-          b.append(node('span',r?figure(r[1],f.unit)+' · '+r[0]:'—'));
+          const prior=f.rows.at(-2);
+          const gap=prior && historyBreak(f,prior,r);
+          const latest=scorecardReading(f,r,gap?null:prior,'—');
+          if(gap)latest.title=gap;
+          else if(prior)latest.title+=' · Previous: '+figure(prior[1],f.unit)+' · '+prior[0];
+          b.append(latest);
         }
         b.append(signal(heat));
         scorecard.append(b);
