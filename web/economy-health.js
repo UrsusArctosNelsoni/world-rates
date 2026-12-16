@@ -143,9 +143,7 @@ export function mountHealthComparison(host,ctx){
         disc.append(svgNode('circle',{r:6,fill:'#263241'}));
         const code=countryCode(p.c.name);
         if(code){
-          const holder=svgNode('foreignObject',{x:-6,y:-6,width:12,height:12});
-          holder.append(el('span',undefined,'flag flag-'+code));
-          disc.append(holder);
+          disc.append(svgNode('use',{href:'/country-flag-symbols.svg#'+code,x:-6,y:-6,width:12,height:12}));
         }else{
           const fallback=svgNode('text',{y:2,'text-anchor':'middle',fill:'#e1eaf2','font-size':6});
           fallback.textContent=p.c.iso2||p.c.name.slice(0,2);
