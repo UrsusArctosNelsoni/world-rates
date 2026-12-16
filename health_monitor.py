@@ -47,6 +47,7 @@ def age_months(p, through):
 # Country HICP is compared with the common area objective only during membership.
 EURO_MEMBERS = {name.lower(): int(year) for name, year in EURO_JOINED.items()} | {'euro-area': 1999}
 TARGET_RULES = {
+    'turkey': (2012, 5, 2, 'https://www.tcmb.gov.tr/wps/wcm/connect/c2ac62b6-3112-4f33-a6ad-3817defff0be/December28.pdf?MOD=AJPERES'),
     'colombia': (2010, 3, 1, 'https://www.banrep.gov.co/es/node/29426'),
     'iceland': (2004, 2.5, 0, 'https://www.cb.is/monetary-policy/inflation-target/'),
     'romania': (2013, 2.5, 1, 'https://www.bnr.ro/files/d/Noutati/Prezentari%20si%20interviuri/EN/EN/2016/E20160510Guv.pdf'),

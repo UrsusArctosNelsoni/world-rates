@@ -73,6 +73,12 @@ def _add(series, period, value, source, quote=None):
 
 def _archived_yields(country, feed, series, live, archive):
     """Merge dated observations only when the nominal benchmark definition matches."""
+    if feed.get('source') == 'World Government Bonds' and feed.get('quarterCloses') and feed.get('historyUrl'):
+        closes = {date.fromisoformat(day): value for day, value in feed['quarterCloses'].items()
+                  if isinstance(value, (float, int)) and math.isfinite(value)}
+        series['sources'].append([feed['source'] + ' · dated benchmark closes', feed['historyUrl']])
+        series['sourceGroups'] = [0, 0]
+        return {day: value for day, value in closes.items() if day not in live}
     if country not in ('Brazil', 'Mexico') or feed.get('source') != CURVE_SOURCES[country][0]:
         return {}
     with archive.open(newline='') as stream:

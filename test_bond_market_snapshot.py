@@ -1,7 +1,8 @@
+import json
 import unittest
 from unittest.mock import patch
 
-from bond_market_snapshot import fill_missing, number, refresh
+from bond_market_snapshot import fill_missing, number, quarter_closes, refresh
 
 
 class BondMarketSnapshotTest(unittest.TestCase):
@@ -11,6 +12,17 @@ class BondMarketSnapshotTest(unittest.TestCase):
         self.assertEqual(number('-3.7 bp'), -3.7)
         with self.assertRaises(ValueError):
             number('see note')
+
+    def test_benchmark_archive_uses_last_dated_close_and_checks_the_instrument(self):
+        config = dict(FUNCTION='Bond', COUNTRY1={'URL_PAGE':'turkey'}, OBJ1={'DURATA':120}, OBJ={'UNIT':'%'})
+        quotes = {'1': {'DATA_VAL':'2020-06-30', 'CLOSE_VAL':12.5},
+                  '2': {'DATA_VAL':'2020-06-29', 'CLOSE_VAL':13},
+                  '3': {'DATA_VAL':'2020-09-30', 'CLOSE_VAL':None}}
+        page = 'var jsGlobalVars = ' + json.dumps(config) + ';'
+        with patch('bond_market_snapshot.request', side_effect=[page, json.dumps({'success':True, 'result':{'quote':quotes}})]):
+            self.assertEqual(quarter_closes('turkey'), {'2020-06-30':12.5})
+        with patch('bond_market_snapshot.request', return_value=page), self.assertRaises(ValueError):
+            quarter_closes('colombia')
 
     def test_curve_failure_preserves_only_that_countrys_dated_curve(self):
         curve = {'date': '2026-12-15'}

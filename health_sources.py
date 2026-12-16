@@ -275,6 +275,24 @@ def source_layer(inputs, iso, key):
     return name + (' · cached' if series.get('cached') else ''), url, series.get('values', {}).get(iso, {})
 
 
+def sakernas_layers(metric):
+    """National BPS survey, both sexes, ages 15+. Preserve each source's reference frequency."""
+    sources = [
+        ('BPS · national labour force survey via ADB', 'https://kidb.adb.org/api/v5/sdmx/data/ADB,DF_LFE/A.LUR_PT+LPR_RATE.INO', {}),
+        ('BPS · August 2026 national labour force survey', 'https://www.bps.go.id/en/pressrelease/2026/11/05/169961/unemployment-rate-was-4-75-percent---the-average-wage-of-employees-was-3-42-million-rupiah-.html', {}),
+    ]
+    archive_values, bulletin_values = (source[2] for source in sources)
+    with (Path(__file__).parent / 'data/indonesia-sakernas.csv').open(newline='') as stream:
+        for row in csv.DictReader(stream):
+            period = row['period']
+            unemployment = float(row['unemployment_pct'])
+            participation = float(row['participation_pct'])
+            value = unemployment if metric == 'unemployment' else participation * (1 - unemployment / 100)
+            values = archive_values if len(period) == 4 else bulletin_values
+            values[period] = value
+    return sources
+
+
 def contraction_events(values, country, iso):
     """Up to three deepest observed negative calendar years outside the common shock windows."""
     rows = sorted((v, y) for y, v in values.items() if v < 0 and y >= '1970'

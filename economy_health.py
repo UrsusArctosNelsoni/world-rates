@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.client import HTTPException
 from pathlib import Path
-from health_sources import banking_events, contraction_events, refresh_inputs, source_layer
+from health_sources import banking_events, contraction_events, refresh_inputs, sakernas_layers, source_layer
 from global_fx import save
 from health_monitor import ECB_TARGET, EURO_MEMBERS, TARGET_RULES, age_months, month_end, FIELDS, field, policy_target, quarter_diagnostics
 from macro_pressure import build_pressure
@@ -143,8 +143,12 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
     if slug in GDP_CODES:
         layers['growth'].insert(0, survey_layer(GDP_CODES[slug], 'FRED · real GDP', yoy_from_levels))
     else:
-        layers['growth'][:0] = [source_layer(inputs, iso, 'wdi_growth'), annual_layer('gdp'),
-                                source_layer(inputs, iso, 'oecd_growth'), source_layer(inputs, iso, 'eu_growth')]
+        annual = [source_layer(inputs, iso, 'wdi_growth'), annual_layer('gdp')]
+        oecd = source_layer(inputs, iso, 'oecd_growth')
+        domestic = [source_layer(inputs, iso, 'eu_growth'), *layers['growth']]
+        # Türkiye's latest OECD release includes both GDP growth readings needed
+        # for the year-over-year comparison. Use that vintage for its full history.
+        layers['growth'] = annual + ([*domestic, oecd] if slug == 'turkey' else [oecd, *domestic])
     if slug == 'norway':
         layers['growth'].append(source_layer(inputs, iso, 'ssb_growth'))
     if slug == 'sweden':
@@ -178,15 +182,24 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
             ilo = source_layer(inputs, iso, 'ilo_'+key)
             national = source_layer(inputs, iso, 'oecd_'+key)
 
-            def coverage(option):
-                periods = option[0][2]
+            def coverage(periods):
                 as_of = max((month_end(p) for p in periods if month_end(p) <= month_end(last)), default=None)
                 current = as_of is not None and age_months(as_of, last) <= 2
                 has_baseline = len({p[:4] for p in periods if '2004' <= p[:4] <= '2019'}) >= 8
                 return current, current and has_baseline
 
-            layer, age = max([(layer, age), (national, '15–64'), (ilo, '15+')], key=coverage)
+            layer, age = max([(layer, age), (national, '15–64'), (ilo, '15+')], key=lambda pair: coverage(pair[0][2]))
             layers[key] = [layer]
+            if iso == 'IDN':
+                national_layers = sakernas_layers(key)
+                national_values = national_layers[0][2] | national_layers[1][2]
+                # Keep the dated survey history between releases, including quarters
+                # where the current score legitimately expires under the age rule.
+                selected_coverage = coverage(layer[2])
+                newer_history = max(map(month_end, national_values)) > max(map(month_end, layer[2]), default='')
+                if coverage(national_values) > selected_coverage or (not selected_coverage[0] and newer_history):
+                    layers[key] = national_layers
+                    layer, age = national_layers[-1], '15+'
             if key == 'employment' and layer[2]:
                 employment_age = age
     for key in FIELDS.keys()-layers.keys():
@@ -206,6 +219,9 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
     price_field['label'] = 'Headline PCE inflation' if slug=='united-states' else 'Headline CPI inflation'
     if slug == 'sweden':
         price_field['label'] = 'CPIF inflation · fixed interest rate'
+    if slug == 'turkey':
+        price_field['rationale'] = ('Headline CPI inflation compared with the CBRT’s medium-term target of 5% '
+                                    'and its two-percentage-point uncertainty band. The CBRT publishes interim year-end targets separately.')
     if price_field['rows']:
         price_field['target'] = policy_target(slug, int(price_field['rows'][-1][0][:4]))
     if slug in EURO_MEMBERS:

@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from economy_health import BROAD_DOLLAR, build_country, market_field, yoy_from_levels
-from health_sources import ilo_survey_rows
+from health_sources import ilo_survey_rows, sakernas_layers
 from macro_pressure import ECONOMIC_INPUTS, _economic_component
 from health_monitor import FIELDS, composite, field, heat, policy_target, quarter_diagnostics
 
@@ -38,7 +38,20 @@ class HealthPilotTests(unittest.TestCase):
         self.assertEqual(ilo_survey_rows(rows, base['indicator'], {'COL'}),
                          {'COL': {'2012-Q1': 5, '2013-Q1': 5}})
 
+    def test_sakernas_preserves_annual_baseline_and_published_survey_months(self):
+        employment = field('employment', 'indonesia', sakernas_layers('employment'))
+        by_period = {r[0]: r for r in employment['rows']}
+        self.assertAlmostEqual(by_period['2026-08'][1], 70.33 * (1 - 4.75/100), places=3)
+        self.assertIsNotNone(by_period['2026-08'][2])
+        self.assertIn('2019', by_period)
+        jobless = field('unemployment', 'indonesia', sakernas_layers('unemployment'))
+        spec = next(s for s in ECONOMIC_INPUTS if s[0] == 'unemployment_rise')
+        self.assertEqual(_economic_component(spec, jobless, '2026-09')['rows'][-1][:2], ['2026-08', -0.1])
+        self.assertIsNone(composite([jobless], '2026-Q4'))
+
     def test_historical_targets_and_pre_target_gaps(self):
+        self.assertEqual(policy_target('turkey', 2026), (5, 2))
+        self.assertIsNone(policy_target('turkey', 2011))
         self.assertIsNone(heat('prices', 'mexico', '1994-12', 8, []))
         self.assertIsNone(heat('prices', 'united-states', '2008-11', 2, []))
         self.assertIsNone(policy_target('sweden', 2016))

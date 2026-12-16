@@ -1,6 +1,6 @@
 """Dated World Government Bonds overview and country snapshots, in display units."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from html import unescape
 from http.client import HTTPException
 from pathlib import Path
@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 import csv
 import gzip
 import json
+import math
 import re
 import sys
 
@@ -114,6 +115,38 @@ def fetch_curve(slug):
     return curve(json.loads(request('/wp-json/country/v1/main', path, {'GLOBALVAR': config})))
 
 
+BENCHMARK_ARCHIVE = Path(__file__).parent / 'data' / 'monitor-yield-closes.json'
+
+
+def quarter_closes(slug):
+    """Last published 10-year benchmark close in each quarter, retaining its quote date."""
+    path = f'/bond-historical-data/{slug}/10-years/'
+    page = request(path)
+    match = re.search(r'var jsGlobalVars\s*=\s*(\{[^\n]+?\});', page)
+    if not match:
+        raise ValueError('Missing historical benchmark configuration')
+    config = json.loads(match[1])
+    if (config['FUNCTION'], config['COUNTRY1']['URL_PAGE'], config['OBJ1']['DURATA'], config['OBJ']['UNIT']) != ('Bond', slug, 120, '%'):
+        raise ValueError('Unexpected historical instrument')
+    data = json.loads(request('/wp-json/common/v1/historical', path, {'GLOBALVAR': config}))
+    if not data['success']:
+        raise ValueError('Historical quotes unavailable')
+    ends = {}
+    today = date.today()
+    current_quarter = (today.year, (today.month - 1) // 3)
+    for row in data['result']['quote'].values():
+        day = date.fromisoformat(row['DATA_VAL'])
+        value = row['CLOSE_VAL']
+        quarter = (day.year, (day.month - 1) // 3)
+        if quarter >= current_quarter or not isinstance(value, (int, float)) or not math.isfinite(value):
+            continue
+        if quarter not in ends or day > ends[quarter][0]:
+            ends[quarter] = day, value
+    if not ends:
+        raise ValueError('No dated benchmark closes')
+    return {day.isoformat(): value for day, value in sorted(ends.values())}
+
+
 def refresh(previous):
     try:
         result = overview(json.loads(request('/wp-json/home/v1/main', body={'DUMMY': None})))
@@ -122,9 +155,18 @@ def refresh(previous):
     except FAILURES as exc:
         print('Market overview:',exc,file=sys.stderr)
         return dict(previous, cached=True)
+    archive = json.loads(BENCHMARK_ARCHIVE.read_text())
     def collect(item):
         slug, market = item
-        old = previous.get('markets', {}).get(slug, {}).get('curve')
+        prior_market = previous.get('markets', {}).get(slug, {})
+        old = prior_market.get('curve')
+        if slug in archive and not market.get('estimated'):
+            saved = archive[slug] | prior_market.get('quarterCloses', {})
+            try:
+                saved.update(quarter_closes(slug))
+            except FAILURES as exc:
+                print(slug, 'benchmark history:', exc, file=sys.stderr)
+            market['quarterCloses'] = saved
         try:
             latest = fetch_curve(slug)
             if old and latest['date'] < old['date']:
@@ -166,6 +208,7 @@ def write_coverage(target, snapshot):
 
 def fill_missing(snapshot, yields, rates, credit):
     """Supply dated observations where an independent provider has no series."""
+    archive = json.loads(BENCHMARK_ARCHIVE.read_text())
     for slug, market in snapshot['markets'].items():
         name = 'Peru' if slug == 'peru' else market['name']
         url = BASE+'/country/'+slug+'/'
@@ -183,6 +226,10 @@ def fill_missing(snapshot, yields, rates, credit):
                                     methodology='Published market yields by residual maturity and quote date.',
                                     tenors=sorted({float(t) for row in grouped.values() for t in row}),
                                     rows=[dict(date=d, yields=grouped[d]) for d in sorted(grouped)])
+        feed = yields.get(name, {})
+        if slug in archive and not market.get('estimated') and feed.get('source') == source and feed.get('url') == url:
+            feed['quarterCloses'] = archive[slug] | market.get('quarterCloses', {})
+            feed['historyUrl'] = BASE + '/bond-historical-data/' + slug + '/10-years/'
         existing = rates.get(name, {})
         if market['policy'] is not None and (not existing.get('rows') or existing.get('source') == source):
             rate = market['policy']
