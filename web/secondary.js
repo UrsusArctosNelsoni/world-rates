@@ -1,3 +1,4 @@
+import {olderObservation} from './economic-period.js';
 import {countryFilter} from './country-picker.js';
 import {bindAxis} from './chart-tooltip.js';
 import {bondChangeCell} from './bond-change.js';
@@ -224,6 +225,23 @@ function connections(ctx) {
     const health=archived ? ['Stale',record.detail||'Dated reference edition.'] :
       connectionHealth(record.status==='ok',record.checkedAt?.slice(0,10),0,record.checkedAt);
     if(!archived && record.detail)health[1]=record.detail;
+    const periods=Object.entries(record.observationPeriods||{});
+    if(periods.length && !archived && feed!=='IMF Fiscal Monitor structural tables'){
+      const year=new Date().getUTCFullYear();
+      const recent=periods.filter(([period])=>Number(period.slice(0,4))>=year).reduce((n,[,count])=>n+count,0);
+      const total=periods.reduce((n,[,count])=>n+count,0);
+      const now=Date.now();
+      const allOlder=periods.every(([p])=>{
+        const quarterly=p.includes('-Q');
+        const end=Date.UTC(Number(p.slice(0,4)),quarterly?3*Number(p.at(-1)):12,0);
+        return olderObservation(end,quarterly,now);
+      });
+      if(health[0]==='OK' && allOlder){
+        health[0]='Stale';
+        health[1]='Every reported observation is older than the '+(record.latestQuarter?'applicable quarterly or annual':'annual')+' freshness window.';
+      }
+      health[1]+=' '+recent+' of '+total+' country series have a '+year+' observation.';
+    }
     return [safe(record.label||feed),...status(health),String(record.countries||0),safe(record.latestYear || '—'),safe(record.latestQuarter || '—')];
   });
   if(!economic.length)economic.push(['Economic Environment',...status(['Down','Economic source checks could not be loaded.']),'—','—','—']);

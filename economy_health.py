@@ -100,7 +100,8 @@ def market_field(code, surveys):
 
 def build_country(slug, dist, surveys, today):
     macro = read(dist/'quarterly-macro'/f'{slug}.json')
-    econ = read(dist/'economy'/f'{slug}.json').get('series', {})
+    snapshot = read(dist/'economy'/f'{slug}.json')
+    econ = snapshot.get('series', {})
 
     def survey_layer(code, source, transform=None):
         survey = surveys.get(code, {})
@@ -129,7 +130,10 @@ def build_country(slug, dist, surveys, today):
         for quarterly in (False, True):
             meta = series.get('quarterly', series) if quarterly else series
             values = {p: v for p, v in series.get('values', {}).items() if ('-Q' in p) == quarterly}
-            layers[key].append((meta.get('source'), meta.get('sourceUrl'), values))
+            source = meta.get('source')
+            if source and snapshot.get('feeds', {}).get(meta.get('feed'), {}).get('cached'):
+                source += ' · cached'
+            layers[key].append((source, meta.get('sourceUrl'), values))
     fields = [field(k, slug, layers[k]) for k in FIELDS]
     price_field = next(f for f in fields if f['key']=='prices')
     price_field['label'] = 'Headline PCE inflation' if slug=='united-states' else 'Headline CPI inflation'

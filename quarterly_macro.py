@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from economy_build import slugify
+from economy_risks import download, number
 from macro_forecasts import forecasts, SPF
 from macro_releases import releases
 from market_surveys import surveys as market_surveys
@@ -217,6 +218,48 @@ def fred(metric, today):
     yield record('USA',metric,source,url,'Annual average of four quarterly levels',changes,'annual',yearly,unit)
 
 
+
+def cpi_records(iso, source, url, levels, today, unit='Index'):
+    months = {p: v for p, v in levels.items() if re.fullmatch(r'\d{4}-(?:0[1-9]|1[0-2])', p)
+              and v is not None and v > 0 and p < today.strftime('%Y-%m')}
+    month = monthly_record(iso, 'cpi', source, url, 'Unadjusted', months, today)
+    month[3]['unit'] = unit
+    yield month
+    quarters = quarter_averages(months)
+    yield record(iso, 'cpi', source, url, 'Unadjusted · three-month average', growth_rates(quarters, today),
+                 levels=quarters, unit=unit)
+
+
+def national_cpi(iso, today):
+    if iso == 'MEX':
+        url = 'https://www.banxico.org.mx/SieInternet/'
+        query = 's=SP1,CP154,5&versionSerie=&l=es'
+        raw = json.loads(fetch(url + 'consultaSerieGrafica.do?' + query, 'application/json'))
+        if raw.get('serie') != 'SP1':
+            raise ValueError('Unexpected Mexican consumer price index')
+        levels = {day[:7]: number(v) for day, v in raw['valores'] if day.endswith('-01')}
+        yield from cpi_records(iso, 'INEGI via Banco de México', url + 'generaSerieGrafica.do?' + query,
+                               levels, today, 'Index, second half of July 2018 = 100')
+    else:
+        url = 'https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/2266/p/all'
+        rows = json.loads(fetch(url, 'application/json'))
+        levels = {r['D3C'][:4] + '-' + r['D3C'][4:]: number(r['V']) for r in rows
+                  if r['D2C'] == '2266' and r['D1C'] == '1'}
+        yield from cpi_records(iso, 'IBGE · IPCA', 'https://sidra.ibge.gov.br/tabela/1737',
+                               levels, today, 'Index, December 1993 = 100')
+
+
+def bis_cpi(directory, today):
+    codes = {iso2: iso for iso, (iso2, _) in directory.items()}
+    with download('https://data.bis.org/static/bulk/WS_LONG_CPI_csv_col.zip') as archive:
+        with archive.open('WS_LONG_CPI_csv_col.csv') as raw:
+            for row in csv.DictReader(io.TextIOWrapper(raw, encoding='utf-8-sig')):
+                iso = codes.get(row['REF_AREA'])
+                if iso and row['FREQ'] == 'M' and row['UNIT_MEASURE'] == '628':
+                    levels = {p: number(v) for p, v in row.items() if v and p[:4].isdigit()}
+                    yield from cpi_records(iso, 'BIS · national consumer prices',
+                                           'https://data.bis.org/topics/CPI', levels, today, 'Index, 2010 = 100')
+
 def eurostat(metric, directory, today):
     item, unit = ('B1GQ','CLV_I20') if metric=='gdp' else ('P31_S14_S15','PD20_NAC')
     url = ('https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/namq_10_gdp'
@@ -272,7 +315,10 @@ def build(output, today=None):
         if metric!='consumption':
             sources['gem_'+metric] = partial(gem,metric,today)
         sources['wdi_'+metric] = partial(annual,metric,today)
-    priority = list(sources)
+    sources['mx_cpi'] = partial(national_cpi, 'MEX', today)
+    sources['br_cpi'] = partial(national_cpi, 'BRA', today)
+    sources['bis_cpi'] = partial(bis_cpi, directory, today)
+    priority = ['mx_cpi', 'br_cpi', *[feed for feed in sources if feed not in ('mx_cpi', 'br_cpi')]]
     def collect(pair):
         key,fn = pair
         try:

@@ -14,3 +14,8 @@ export function latestPeriod(values, through='9999-Q4'){
 export function periodSource(series, quarterly){
   return (quarterly && series?.quarterly) || series || {};
 }
+
+// Allow six months after a quarter end and eighteen after an annual period end.
+export function olderObservation(end, quarterly, now=Date.now()){
+  return now-end>(quarterly?183:548)*86400000;
+}

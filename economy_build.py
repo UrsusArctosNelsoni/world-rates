@@ -82,6 +82,7 @@ def run_adapter(adapter, countries):
 def record_coverage(feeds, country):
     covered = set()
     for series in country["series"].values():
+        latest = {}
         for period in series["values"]:
             quarterly = "-Q" in period
             source = series.get("quarterly", series) if quarterly else series
@@ -91,6 +92,12 @@ def record_coverage(feeds, country):
             label = "latestQuarter" if quarterly else "latestYear"
             feeds[feed][label] = max(feeds[feed].get(label, ""), period)
             covered.add(feed)
+            end = period if quarterly else period + "-Q4"
+            if end > latest.get(feed, ("", ""))[0]:
+                latest[feed] = (end, period)
+        for feed, (_, period) in latest.items():
+            counts = feeds[feed].setdefault("observationPeriods", {})
+            counts[period] = counts.get(period, 0) + 1
     for feed in covered:
         feeds[feed]["countries"] += 1
 

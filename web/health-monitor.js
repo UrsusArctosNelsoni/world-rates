@@ -280,7 +280,7 @@ export function renderMonitor(host,ctx,slug,data){
     for(const f of sorted){
       const {r,heat,dated}=current(f),refs=references(f),b=btn('',()=>select(f));b.className='hm-line';
       b.setAttribute('aria-pressed',String(active===f));
-      b.append(node('span',f.label),stressTrack(heat,refs),comparisonCell('Latest',figure(r?.[1],f.unit),r?.[0]));
+      b.append(node('span',f.label),stressTrack(heat,refs),comparisonCell('Latest',figure(r?.[1],f.unit),r?.[0]?.length===4?r[0]+' · latest annual':r?.[0]));
       let diff;
       if(episode){
         const ref=refs[0].row;diff=compareReadings(f,r,ref);

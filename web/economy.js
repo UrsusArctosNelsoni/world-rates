@@ -1,4 +1,4 @@
-import {periodSource} from './economic-period.js';
+import {periodSource,olderObservation} from './economic-period.js';
 import {drawChart} from './macro-comparisons.js';
 import {addFieldHelp} from './field-help.js';
 import {globalEconomyView} from './rate-navigation.js';
@@ -89,8 +89,7 @@ function latest(series) {
 
 // The flag describes observation age only. It never substitutes for a provider release date.
 function aged(point) {
-  const limitDays = point.freq === 'annual' ? 730 : 548;
-  return Date.now() - point.end > limitDays * 86400000;
+  return olderObservation(point.end,point.freq==='quarterly');
 }
 
 function sourceLink(series) {

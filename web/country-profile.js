@@ -1,4 +1,4 @@
-import {latestPeriod,periodSource} from './economic-period.js';
+import {latestPeriod,periodSource,olderObservation} from './economic-period.js';
 import {bindAxis} from './chart-tooltip.js';
 import {countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
@@ -95,7 +95,7 @@ function economicCard(ctx,slug,raw,key,label,frequency,unit){
   const end=Date.UTC(+last.period.slice(0,4),quarterly?3*Number(last.period.at(-1)):12,0);
   if(feed?.status==='down')source.append(' · Feed down');
   if(feed?.status==='archived')source.append(' · Archived');
-  if(Date.now()-end>(quarterly?548:730)*dayMs)source.append(' · Older observation');
+  if(olderObservation(end,quarterly))source.append(' · Older observation');
   card.append(val,delta,chart,source);
   if(!quarterly && reviewReason(key,raw.series,+last.period)){
     const alert=link('Review signal ↓','#us-signals');alert.className='us-review-link';card.append(alert);

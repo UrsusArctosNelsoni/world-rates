@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
+import quarterly_fiscal
 from economy_external import API
 from economy_risks import read_feed, QPSD
 
@@ -26,6 +27,15 @@ SERIES = {
                                note='Maastricht general government consolidated gross debt as a percentage of GDP. The scope differs from annual WEO gross debt.'),
     'q_budget_balance': dict(feed=BUDGET, source='Eurostat', sourceUrl='https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en',
                              note='Unadjusted quarterly general government net lending or borrowing as a percentage of quarterly GDP.'),
+    'bea_budget_balance': dict(feed='BEA quarterly government accounts', source='BEA via FRED',
+                              sourceUrl='https://fred.stlouisfed.org/series/AD01RC1Q027SBEA',
+                              note='Government net lending or borrowing (NIPA table 3.1), divided by GDP for the same quarter. Both series are seasonally adjusted annual rates in current USD billions.'),
+    'imf_budget_balance': dict(feed='IMF quarterly government accounts', source='IMF QGFS / QNEA',
+                              sourceUrl='https://data.imf.org/en/datasets/IMF.STA:QGFS',
+                              note='General government net lending or borrowing divided by nominal unadjusted GDP for the same quarter, both in domestic currency.'),
+    'inegi_budget_balance': dict(feed='INEGI quarterly sector accounts', source='INEGI · CSIT',
+                                sourceUrl='https://www.inegi.org.mx/programas/sit/2018/',
+                                note='General government net lending or borrowing as a share of quarterly GDP, reported in the sector investment financing table.'),
 }
 RATIOS = {'niip_gdp': ('niip', False), 'ca_gdp': ('current_account', True), 'reserves_gdp': ('reserves', False)}
 # These countries used EUR throughout the ten-year query window, except for the recorded accessions.
@@ -102,9 +112,11 @@ def eurostat(countries, start, debt=False):
 def collect(countries, emit):
     today = date.today()
     current = today.year*4+(today.month-1)//3
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         jobs={pool.submit(fn,countries,str(today.year-10)):key for key,fn in
-              [('q_nominal_gdp_usd_bn',gdp),('q_government_debt',debt),('q_budget_balance',eurostat)]}
+              [('q_nominal_gdp_usd_bn',gdp),('q_government_debt',debt),('q_budget_balance',eurostat),
+               ('bea_budget_balance',quarterly_fiscal.bea),('imf_budget_balance',quarterly_fiscal.imf_budget),
+               ('inegi_budget_balance',quarterly_fiscal.inegi)]}
         jobs[pool.submit(eurostat,countries,str(today.year-10),True)]='eu_government_debt'
         for job in as_completed(jobs):
             key=jobs[job]
@@ -128,19 +140,25 @@ def add_quarters(country, previous):
         target=key.split('_',1)[1]
         health=country['feeds'][meta['feed']]
         values=raw['values']
-        if health['status']=='down':
-            prior=previous.get('series',{}).get(target,{})
-            if prior.get('quarterly',{}).get('feed')==meta['feed']:
-                cached={p:v for p,v in prior['values'].items() if QUARTER.fullmatch(p)}
-                health['cached'] = bool(cached.keys()-values.keys())
-                values={**cached,**values}
+        prior = previous.get('series', {}).get(target, {})
+        if prior.get('quarterly', {}).get('feed') == meta['feed']:
+            cached = {p: v for p, v in prior['values'].items() if QUARTER.fullmatch(p)}
+            if health['status'] == 'down' or max(cached, default='') > max(values, default=''):
+                health['cached'] = bool(cached.keys() - values.keys())
+                if health['cached'] and health['status'] == 'ok':
+                    health['detail'] = 'The provider returned an earlier period. Retained later published observations.'
+                values = {**cached, **values}
         # Pick a single comparable quarterly history, even when two providers cover the country.
-        rank=(max(values,default=''),health['status']=='ok',len(values))
+        if not values:
+            continue
+        rank=(max(values),health['status']=='ok' and not health['cached'],len(values))
         if target not in candidates or rank>candidates[target][0]:
             candidates[target]=(rank,values,meta)
+    for key in {k.split('_', 1)[1] for k in SERIES} & series.keys():
+        item = series[key]
+        item['values'] = {p: v for p, v in item['values'].items() if p.isdigit()}
     for key,(_,values,meta) in candidates.items():
         item=series[key]
-        item['values']={p:v for p,v in item['values'].items() if p.isdigit()}
         item['values'].update(values)
         item['quarterly']=meta
     gdp_values=series['nominal_gdp_usd_bn']['values']
