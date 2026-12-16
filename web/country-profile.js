@@ -342,7 +342,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
   const panels={summary:[top,...(health?[health]:[]),macro,risk],rates:[details],growth:[growth],fx:[fx]};
-  function updateProfileMenu(scrollToTarget){
+  function updateProfileMenu(scrollToTarget,openFirst=false){
     const id=location.hash.slice(1);
     const target=document.getElementById(id);
     const requested=new URL(location.href).searchParams.get('countrySection');
@@ -358,6 +358,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
       const container=panels[group][0];
       items=Array.from(container.children).filter(el=>el.tagName==='DETAILS')
         .map(d=>[d,d.querySelector('summary').textContent]);
+      if(openFirst && (!id || target===container) && items.length)items[0][0].open=true;
     }
     if(group==='fx')items=[[fx,'Pressure overview'],...[...fx.querySelectorAll('[data-fx-topic]')].map(el=>[el,el.dataset.fxTopic])];
     const links=items.filter(([el])=>el?.isConnected && el.id).map(([el,label])=>{
@@ -383,13 +384,13 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     if(!a || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
     event.preventDefault();
     if(a.href!==location.href)history.pushState(null,'',a.href);
-    updateProfileMenu(false);
+    updateProfileMenu(false,true);
     sectionMenu.querySelector('[aria-current]')?.focus({preventScroll:true});
   });
-  window.addEventListener('popstate',()=>updateProfileMenu(true));
-  updateProfileMenu(false);
+  window.addEventListener('popstate',()=>updateProfileMenu(true,true));
+  updateProfileMenu(false,true);
   if(location.hash)requestAnimationFrame(()=>updateProfileMenu(true));
-  window.addEventListener('hashchange',()=>updateProfileMenu(true));
+  window.addEventListener('hashchange',()=>updateProfileMenu(true,true));
   fx.addEventListener('fx-topics-ready',()=>{
     if(!fx.hidden)updateProfileMenu(!!fx.querySelector('[data-fx-topic]:target'));
   });
