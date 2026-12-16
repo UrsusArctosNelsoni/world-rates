@@ -314,6 +314,7 @@ body[data-workspace="rates"] select:focus-visible {
 .hm-summary p{margin:.4rem 0}.hm-kicker,.hm-panel h3{font-size:12px;text-transform:uppercase;letter-spacing:.045em}
 .hm-kicker,.hm-muted,.health-monitor small,.hm-source{color:var(--hm-muted)}.health-monitor .hot{color:var(--hm-hot)}.health-monitor .warm{color:var(--hm-warm)}.health-monitor .cool{color:var(--hm-cool)}.health-monitor .unrated{color:var(--hm-muted)}
 .hm-panel{padding:clamp(.65rem,1.4vw,1.1rem);margin:0 0 .8rem;background:#0c141d;border:1px solid var(--hm-line);border-radius:7px;scroll-margin-top:1rem}.hm-panel h2{font-size:1rem;color:#ffb145;margin:0 0 .8rem}.hm-panel h3{color:var(--hm-muted);margin:1rem 0 .3rem}
+.health-monitor #scorecard > h3{color:#ffdc55}
 .health-monitor .hm-scale,.health-monitor .hm-line,.health-monitor .hm-score-row{display:grid;grid-template-columns:minmax(8rem,1.3fr) minmax(4rem,2fr) repeat(3,minmax(5.5rem,.7fr)) minmax(5.7rem,.5fr);align-items:center;gap:1rem;text-align:left}
 #app .health-monitor button.hm-line,#app .health-monitor button.hm-score-row{font:inherit;color:inherit;width:100%;border:0;border-bottom:1px solid #22303b;border-radius:0;padding:.45rem .3rem;background:transparent}
 #app .health-monitor button.hm-line:hover,#app .health-monitor button.hm-line[aria-pressed=true],#app .health-monitor button.hm-score-row:hover{background:#1a2631}
