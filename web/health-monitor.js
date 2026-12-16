@@ -387,14 +387,20 @@ export function renderMonitor(host,ctx,slug,data){
   }
   function renderGroups(){
     const referenceEvent=episode || events.find(e=>e.id===(slug==='united-states'?'financial':firstEvent));
-    scorecard.replaceChildren(node('h2','Scorecard by group'));
+    const key=node('small','Latest reading compared with the event · ','hm-muted');
+    key.append(node('span','Green = better','cool'),' · ',node('span','Red = worse','hot'));
+    scorecard.replaceChildren(node('h2','Scorecard by group'),key);
     const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',referenceEvent.name),node('span','Pressure'));scorecard.append(captions);
     for(const group of groups){
       const items=fields.filter(f=>f.group===group),h=node('h3',group);
       scorecard.append(h);
       for(const f of items){
         const {r,heat}=current(f),ref=historical(f,referenceEvent),b=btn('',()=>select(f));b.className='hm-score-row';
-        b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'),signal(heat));scorecard.append(b);
+        const diff=compareReadings(f,r,ref);
+        const latest=node('span');
+        latest.append(node('span',figure(r?.[1],f.unit),diff.tone),' · '+(r?.[0]||'—'));
+        latest.title=diff.meaning+(r && ref?' · '+diff.amount:'');
+        b.append(node('span',f.label),latest,node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'),signal(heat));scorecard.append(b);
       }
     }
   }
