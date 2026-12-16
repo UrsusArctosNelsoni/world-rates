@@ -102,18 +102,39 @@ def field(key, slug, layers):
     return result
 
 
-def composite(fields, q):
+def quarter_diagnostics(fields, q):
+    """Summarize the quarter using the same eligible observations in each view."""
     groups = {}
+    eligible = set()
     for f in fields:
         if not f['core']:
             continue
         row = next((r for r in reversed(f['rows']) if month_end(r[0]) <= month_end(q)), None)
-        if row is None or row[2] is None:
-            return None
-        age = age_months(row[0], q)
-        # The core macro readings must fall in this quarter. Structural data release more slowly.
-        limit = 15 if len(row[0]) == 4 else 4 if f['group'] in ('Private credit','External financing','Public finances') else 2
-        if age > limit:
-            return None
-        groups.setdefault(f['group'], []).append(row[2])
-    return round(100-mean(mean(v) for v in groups.values())) if groups else None
+        group = f['group']
+        values = groups.setdefault(group, [])
+        reading = None
+        if row is not None and row[2] is not None:
+            # Annual structural readings have a longer release lag than quarterly indicators.
+            limit = 15 if len(row[0]) == 4 else 4 if group in ('Private credit', 'External financing', 'Public finances') else 2
+            if age_months(row[0], q) <= limit:
+                reading = row[2]
+                eligible.add(f.get('key'))
+        values.append(reading)
+
+    heat_by_group = {group: mean(values) for group, values in groups.items() if None not in values}
+    domestic = None
+    if {'growth', 'employment', 'unemployment', 'prices'} <= eligible:
+        domestic = round(100 - mean(heat_by_group[g] for g in ('Output', 'Employment', 'Prices')))
+
+    score = None
+    drivers = []
+    if groups and len(heat_by_group) == len(groups):
+        score = round(100 - mean(heat_by_group.values()))
+        strongest = sorted(heat_by_group, key=heat_by_group.get, reverse=True)[:3]
+        drivers = [dict(group=g, heat=heat_by_group[g], pressurePoints=round(heat_by_group[g]/len(groups), 2))
+                   for g in strongest]
+    return dict(score=score, domesticScore=domestic, drivers=drivers)
+
+
+def composite(fields, q):
+    return quarter_diagnostics(fields, q)['score']

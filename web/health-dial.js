@@ -1,7 +1,7 @@
 import {chartTooltip,bindMark} from './chart-tooltip.js';
 
 // Five equal sectors. Scores of 1 and 5 point into the first and last sectors.
-export function healthDial(value,title,label,max=5){
+export function healthDial(value,title,label,max=5,higherIsPressure=false){
   const score=value===null?null:max===5?value:1+4*value/max;
   const ns='http://www.w3.org/2000/svg';
   function shape(tag,attrs){
@@ -15,6 +15,7 @@ export function healthDial(value,title,label,max=5){
     return [110+r*Math.cos(rad),105-r*Math.sin(rad)];
   }
   const colors=['#e9616e','#dd975b','#c6ae67','#74be94','#35cb91'];
+  if(higherIsPressure)colors.reverse();
   colors.forEach((color,i)=>{
     const start=180-i*36;
     const path='M '+point(start-1,88).join(' ')+' A 88 88 0 0 1 '+point(start-35,88).join(' ');

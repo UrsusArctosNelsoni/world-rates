@@ -48,7 +48,14 @@ def _series(observations, **metadata):
                       'upperBp':round((current[2]-previous[2])*100,4)}
             break
     cutoff = (latest-timedelta(days=730)).isoformat()
-    return dict(metadata, rows=[r for r in ordered if r[0]>=cutoff], available=True,
+    # Preserve quarter-end quotes for the financing monitor beyond the daily display window.
+    quarter_ends = {}
+    for row in ordered:
+        day = row[0]
+        if day >= cutoff:
+            break
+        quarter_ends[(day[:4], (int(day[5:7])-1)//3)] = row
+    return dict(metadata, rows=[r for r in ordered if r[0]>=cutoff], quarterEnds=list(quarter_ends.values()), available=True,
                 fetched=datetime.now(timezone.utc).isoformat(), lastChange=change,
                 stale=(date.today()-latest).days>14)
 

@@ -3,8 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from economy_health import build_country, yoy_from_levels
-from health_monitor import composite, field, heat, policy_target
+from economy_health import build_country, market_context, yoy_from_levels
+from health_monitor import FIELDS, composite, field, heat, policy_target, quarter_diagnostics
 
 
 class HealthPilotTests(unittest.TestCase):
@@ -45,6 +45,31 @@ class HealthPilotTests(unittest.TestCase):
         self.assertEqual(composite(fields,'2025-Q2'),65)
         self.assertIsNone(composite(fields,'2025-Q3'))
         self.assertIsNone(composite(fields+[make('Public finances','2023',10)],'2025-Q2'))
+
+    def test_quarter_drivers_and_domestic_subtotal(self):
+        heats = dict(growth=30, employment=40, unemployment=60, prices=10, budget_balance=90,
+                     government_debt=90, ca_gdp=50, niip_gdp=70, credit_gap=0)
+        fields = [dict(key=k, group=FIELDS[k][1], core=True, rows=[['2024-Q2', 1, h, 0],
+                                                                    ['2024-Q3', 1, 100, 0]])
+                  for k, h in heats.items()]
+        def read():
+            return quarter_diagnostics(fields, '2024-Q2')
+        result = read()
+        self.assertEqual((result['score'], result['domesticScore']), (60, 70))
+        self.assertEqual([(d['group'], d['pressurePoints']) for d in result['drivers']],
+                         [('Public finances', 15), ('External financing', 10), ('Employment', 8.33)])
+        fields[-1]['rows'][0][0] = '2023-Q2'
+        self.assertEqual(read(), {'score': None, 'domesticScore': 70, 'drivers': []})
+        fields[1]['rows'][0][2] = None
+        self.assertIsNone(read()['domesticScore'])
+
+    def test_market_context_uses_currency_value_and_remains_supplementary(self):
+        values = {'2024-09': 20, '2025-09': 25, '2025-10': 26}
+        fx = market_context('mexico', {'EXMXUS': {'values': values}})
+        self.assertEqual(fx['rows'], [['2025-09', 20, 100, 0]])
+        self.assertFalse(fx['core'])
+        conditions = market_context('united-states', {'NFCI': {'values': {'2025-09': 1}}})
+        self.assertEqual(conditions['rows'][0][2], 50)
 
     def test_empty_sources_keep_event_gaps(self):
         with TemporaryDirectory() as tmp:

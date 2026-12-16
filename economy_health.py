@@ -8,7 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.client import HTTPException
 from pathlib import Path
-from health_monitor import FIELDS, composite, field, policy_target
+from health_monitor import FIELDS, field, policy_target, quarter_diagnostics
+from macro_pressure import build_pressure
 
 from quarterly_macro import fetch, lag_period, quarter_from_month
 
@@ -28,6 +29,7 @@ LABOR = {
 SEED = Path(__file__).parent / 'data/health-surveys.json'
 MAX_AGE_DAYS = 150
 GDP_CODES = dict(zip(PILOTS, ('GDPC1', 'NGDPRSAXDCMXQ', 'NGDPRSAXDCBRQ')))
+MARKET_CONTEXT = {'united-states': 'NFCI', 'mexico': 'EXMXUS', 'brazil': 'EXBZUS'}
 CPI_CODES = {'mexico': 'MEXCPIALLMINMEI', 'brazil': 'BRACPIALLMINMEI'}
 
 
@@ -58,7 +60,7 @@ def refresh_series(previous):
         except (OSError, HTTPException, ValueError, KeyError, IndexError, ArithmeticError) as exc:
             print(f'Economy Health {code}: {exc}', flush=True)
             return code, {**previous.get(code, {}), 'cached': True}
-    codes = ['PCEPI', *GDP_CODES.values(), *CPI_CODES.values(), *(code for pair in LABOR.values() for code in pair)]
+    codes = ['PCEPI', *GDP_CODES.values(), *CPI_CODES.values(), *MARKET_CONTEXT.values(), *(code for pair in LABOR.values() for code in pair)]
     with ThreadPoolExecutor(max_workers=len(codes)) as pool:
         return dict(pool.map(load, codes))
 
@@ -76,6 +78,28 @@ def yoy_from_levels(levels):
         if prior and prior > 0:
             result[p] = 100 * (value / prior - 1)
     return result
+
+
+def market_context(slug, surveys):
+    code = MARKET_CONTEXT.get(slug)
+    if not code:
+        return None
+    series = surveys.get(code, {})
+    values = series.get('values', {})
+    if code == 'NFCI':
+        label, unit, scale = 'Chicago Fed financial conditions', 'index points', 2
+        note = 'Last weekly NFCI observation available in each month. Positive values indicate tighter-than-average financial conditions.'
+        source = 'Federal Reserve Bank of Chicago via FRED'
+    else:
+        label, unit, scale = 'Currency depreciation against USD', '% YoY', 20
+        note = 'Year-over-year loss in the dollar value of the local currency, calculated from monthly average exchange rates.'
+        source = 'Federal Reserve Board via FRED'
+        values = {p: 100 * (1 - prior / value) for p, value in values.items()
+                  if value > 0 and (prior := values.get(str(int(p[:4])-1) + p[4:])) and prior > 0}
+    rows = [[p, round(v, 3), round(max(0, min(100, 100*v/scale))), 0] for p, v in sorted(values.items())]
+    return dict(key=code, label=label, unit=unit, group='Market context', core=False, rule='higher',
+                rationale=f'{note} Supplementary. Pressure runs from zero at or below zero to 100 at +{scale} {unit}.',
+                normal=None, sources=[[source + (' · cached' if series.get('cached') else ''), FRED+code]], rows=rows)
 
 
 def build_country(slug, dist, surveys, today):
@@ -124,10 +148,17 @@ def build_country(slug, dist, surveys, today):
     current = max(gdp, default=last)
     if (today-quarter_end(current)).days > MAX_AGE_DAYS:
         current = last
-    history = {q: {'score': composite(fields, q)} for q in sorted(set(gdp) | {current})}
+    history = {q: quarter_diagnostics(fields, q) for q in sorted(set(gdp) | {current})}
+    # Funding observations have their own calendar, independent of GDP releases.
+    quarters = [f'{y}-Q{n}' for y in range(1980, today.year+1) for n in range(1, 5) if f'{y}-Q{n}' <= last]
+    pressure = build_pressure(dist, PILOTS[slug], fields, quarters, last)
+    pressure['current'] = last
+    context = market_context(slug, surveys)
+    if context:
+        pressure['fields'].append(context)
     annual = econ.get('nominal_gdp_usd_bn', {}).get('values', {})
     yr = max((p for p,v in annual.items() if len(p)==4 and isinstance(v,(int,float)) and v>0), default=None)
-    return dict(name=PILOTS[slug], current=current, history=history, fields=fields,
+    return dict(name=PILOTS[slug], current=current, history=history, fields=fields, pressure=pressure,
                 targetUrl=TARGETS[slug], gdpSize=annual.get(yr), gdpYear=yr)
 
 

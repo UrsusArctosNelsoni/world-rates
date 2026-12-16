@@ -328,3 +328,8 @@ body[data-workspace="rates"] select:focus-visible {
 .hm-legend>span{gap:.45rem}.hm-legend-dot{width:9px;height:9px;border-radius:50%;background:currentColor}
 .hm-legend-tick{height:16px;border-left:2px solid currentColor}
 @media(min-width:721px){.health-monitor .hm-multi .hm-line{grid-template-columns:minmax(9rem,1.25fr) minmax(5rem,2.4fr) minmax(6rem,.65fr) minmax(5.7rem,.5fr)}}
+
+.hm-lenses{margin:.45rem 0 .85rem}
+#app .hm-lenses button[aria-pressed=true]{border-color:#b57f2b;color:#ffbe58;background:#302518}
+.hm-drivers{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-variant-numeric:tabular-nums}
+.hm-summary>small{display:block;margin:.24rem 0}

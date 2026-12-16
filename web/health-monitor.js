@@ -51,7 +51,8 @@ export function historical(field,episode){
 function compareReadings(f,latest,ref){
   if(!latest || !ref)return {amount:'—',meaning:'No comparable observation',tone:'unrated'};
   const delta=latest[1]-ref[1];
-  const amount=(delta>0?'+':'')+differenceFormat.format(delta)+' pp';
+  const unit=f.unit==='index points'?' index points':' pp';
+  const amount=(delta>0?'+':'')+differenceFormat.format(delta)+unit;
   let improvement;
   switch(f.rule){
     case 'lower': improvement=delta;break;
@@ -148,10 +149,13 @@ function historyPlot(host,f,events,refs,range){
 }
 
 export function renderMonitor(host,ctx,slug,data){
-  const c=data.countries[slug],events=countryEvents(slug),fields=c.fields;
+  const country=data.countries[slug],params=new URL(location.href).searchParams;
+  const investor=params.get('lens')==='macro' && Boolean(country.pressure);
+  const c=investor?country.pressure:country,fields=c.fields,events=countryEvents(slug);
+  const title=investor?'Global macro pressure':'Economic health';
   const groups=[...new Set(fields.map(f=>f.group))];
-  const params=new URL(location.href).searchParams;
-  const customYears=[...new Set(fields.flatMap(f=>f.rows.map(r=>r[0].slice(0,4))))].sort().reverse();
+  const allFields=[...country.fields,...(country.pressure?.fields||[])];
+  const customYears=[...new Set(allFields.flatMap(f=>f.rows.map(r=>r[0].slice(0,4))))].sort().reverse();
   const episodes=[...events,...customYears.map(y=>({id:y,name:y+' calendar year',start:y+'-01',end:y+'-12',scope:'Calendar year'}))];
   const firstEvent={mexico:'tequila',brazil:'br-recession'}[slug]||'dotcom';
   const overview=[firstEvent,'financial','pandemic'].map(id=>events.find(e=>e.id===id));
@@ -160,9 +164,9 @@ export function renderMonitor(host,ctx,slug,data){
   function references(f){
     return benchmarks().map((event,i)=>({event,color:markerColors[i],row:historical(f,event)}));
   }
-  const compositeField={key:'composite',rule:'lower',label:'Composite economy health',group:'Six economic groups',unit:'/ 100',normal:null,sources:[],
-    rationale:'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
-    rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>[p,r.score,100-r.score,0])};
+  const compositeField={key:'composite',rule:investor?'higher':'lower',label:'Composite '+title.toLowerCase(),group:investor?'Three financing indicators':'Six economic groups',unit:'/ 100',normal:null,sources:[],
+    rationale:investor?'Higher pressure means faster tightening or heavier debt service. The marker shows the highest complete score in the event.':'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
+    rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>[p,r.score,investor?r.score:100-r.score,0])};
   let active=[compositeField,...fields].find(f=>f.key===params.get('metric')) || fields[0],range='All';
   function save(){
     const u=new URL(location.href);if(episode)u.searchParams.set('episode',episode.id);else u.searchParams.delete('episode');u.searchParams.set('metric',active.key);
@@ -176,22 +180,54 @@ export function renderMonitor(host,ctx,slug,data){
     return {r,heat:age>limit?null:r[2],dated:age>limit};
   }
   const board=div('health-monitor');
-  host.append(board);
-  const header=div('hm-heading'),name=node('h1',c.name+' · Economy health monitor');
-  prependCountryFlag(name,c.name);
+  host.replaceChildren(board);
+  const header=div('hm-heading'),name=node('h1',country.name+' · '+title+' monitor');
+  prependCountryFlag(name,country.name);
   const compare=new URL(ctx.routeURL('/economic-environment/'),location.origin);compare.searchParams.set('econView','health');
-  header.append(name,link('Compare economies ↗',compare));board.append(header);
+  header.append(name,link('Compare economic health ↗',compare));board.append(header);
+  const lenses=div('hm-ranges hm-lenses');
+  lenses.setAttribute('role','group');lenses.setAttribute('aria-label','Monitor perspective');
+  for(const [key,label] of [['economist','Economist · Economic health'],['macro','Investor · Global macro pressure']]){
+    const selected=key===(investor?'macro':'economist');
+    const button=btn(label,()=>{
+      if(selected)return;
+      const u=new URL(location.href);
+      if(key==='macro')u.searchParams.set('lens',key);else u.searchParams.delete('lens');
+      history.replaceState(history.state,'',u);
+      renderMonitor(host,ctx,slug,data);
+      host.querySelector('.hm-lenses [aria-pressed=true]').focus({preventScroll:true});
+    });
+    button.setAttribute('aria-pressed',String(selected));
+    if(key==='macro' && !country.pressure)button.disabled=true;
+    lenses.append(button);
+  }
+  board.append(lenses);
   const top=div('hm-overview'),scorebox=div('hm-composite');
   const q=c.current,ageDays=(Date.now()-Date.UTC(+q.slice(0,4),3*Number(q.at(-1)),0))/86400000;
   const score=ageDays<=data.maxAgeDays+1?c.history[q]?.score:null;
-  scorebox.append(node('span','Composite health','hm-kicker'),node('strong',Number.isFinite(score)?score+' / 100':'Insufficient current data'),node('small',q+' · Higher is healthier'));
+  const quarter=c.history[q]||{};
+  scorebox.append(node('span',investor?'Composite pressure':'Composite health','hm-kicker'),node('strong',Number.isFinite(score)?score+' / 100':'Insufficient current data'),node('small',q+(investor?' · Higher means more pressure':' · Higher is healthier')));
   scorebox.append(btn('Composite history',()=>select(compositeField)));
+  const other=investor?country:country.pressure;
+  if(other){
+    const otherScore=ageDays<=data.maxAgeDays+1?other.history[q]?.score:null;
+    scorebox.append(node('small',(investor?'Economic health':'Global macro pressure')+' · '+fmt(otherScore)+' / 100 · '+q));
+  }
   const summary=div('hm-summary');
   const ranked=fields.map(f=>({f,...current(f)})).filter(x=>Number.isFinite(x.heat)).sort((a,b)=>b.heat-a.heat);
   const counts=div('hm-counts');
   for(const s of ['Hot','Warm','Cool'])counts.append(node('b',ranked.filter(x=>band(x.heat)===s).length+' '+s,s.toLowerCase()));
-  summary.append(counts,node('p','Highest pressure · '+(ranked[0]?.f.label||'—')+'   /   Lowest pressure · '+(ranked.at(-1)?.f.label||'—')),node('small',ranked.length+' of '+fields.length+' indicators rated · Build '+data.asOf));
-  const dial=healthDial(score??null,'Composite economy health',q,100);dial.classList.add('hm-dial');
+  summary.append(counts);
+  if(quarter.drivers?.length){
+    summary.append(node('small','Top contributors to pressure · '+q));
+    const drivers=div('hm-drivers');
+    for(const d of quarter.drivers)drivers.append(node('span',d.group+' +'+fmt(d.pressurePoints)+' pts'));
+    summary.append(drivers);
+  }
+  if(investor)summary.append(node('small',(quarter.coverage??0)+' / 3 financing inputs · '+q));
+  else if(Number.isFinite(quarter.domesticScore))summary.append(node('small','Domestic conditions · '+quarter.domesticScore+' / 100 · '+q));
+  summary.append(node('small',ranked.length+' of '+fields.length+' indicators rated · Build '+data.asOf));
+  const dial=healthDial(score??null,'Composite '+title.toLowerCase(),q,100,investor);dial.classList.add('hm-dial');
   top.append(dial,scorebox,summary);board.append(top);
   const monitor=panel('Indicator pressure','pressure'),toolbar=div('hm-toolbar'),pick=node('select');
   const pickLabel=node('label','Compare with ');pickLabel.append(pick);
@@ -255,7 +291,15 @@ export function renderMonitor(host,ctx,slug,data){
     }
     stat('Latest reading',figure(r?.[1],f.unit),r?.[0]);
     stat('Pressure',dated?'Dated':band(heat),fmt(heat)+' / 100');
-    if(f.key!=='composite')stat('Historical median',figure(f.normal,f.unit),'Year-end readings · 2004–19');
+    if(!investor && f.key!=='composite')stat('Historical median',figure(f.normal,f.unit),'Year-end readings · 2004–19');
+    if(investor && f.key!=='composite'){
+      stat('Composite weight',f.core?'⅓':'Supplementary');
+      const quote=f.quotes?.[r?.[0]];
+      if(Number.isFinite(quote?.referenceLevel)){
+        stat('Observed rate',figure(quote.level,'%'),quote.date);
+        stat('Earlier rate',figure(quote.referenceLevel,'%'),quote.referenceDate);
+      }
+    }
     if(f.target)stat('Inflation target',pctTarget(f.target), 'At latest observation');
     for(const {event,row:ref} of refs)stat(event.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No observation in this window');
     body.append(plot,stats);detail.append(body,node('p',f.rationale));
@@ -282,7 +326,7 @@ export function renderMonitor(host,ctx,slug,data){
   function paint(){
     legend.replaceChildren(legendItem('Current pressure','hm-legend-dot','#b6c5d3'));
     benchmarks().forEach((event,i)=>legend.append(legendItem(event.name,'hm-legend-tick',markerColors[i])));
-    legend.append(node('small','Lines mark peak event pressure.'+(episode?' Difference = latest minus reference (pp).':''),'hm-muted'));
+    legend.append(node('small','Lines mark peak event pressure.'+(episode?' Difference = latest minus reference.':''),'hm-muted'));
     context.replaceChildren(episode?episode.scope+' · '+episode.start+' – '+episode.end:'');
     if(episode?.url)context.append(' · ',link('Event source ↗',episode.url));
     renderThermo();renderDetail();renderGroups();
@@ -290,9 +334,11 @@ export function renderMonitor(host,ctx,slug,data){
   pick.onchange=()=>{episode=episodes.find(e=>e.id===pick.value);if(!episode && range==='Episode')range='All';save();paint();};
   const method=panel('Reading the monitor','method');
   method.append(node('p','A dot marks current pressure. The tick marks the highest rated pressure observed in the selected episode. When pressure scores tie, the reference uses the most adverse reading for that indicator. For inflation this is the largest distance from the target in effect at the time. Equally adverse readings use the latest date. An unrated series shows its last observed value in that window. Shading marks event windows on the chart. Annual figures are placed at year end.'),
+    ...(investor?[node('p','Global macro pressure measures financing conditions at quarter end. Each of three indicators contributes one third. Pressure rises linearly from zero to 100 as the 10-year yield rises by 1.5 percentage points in one quarter, the policy rate rises by 3 points over two quarters, or the private debt-service ratio exceeds its baseline by 5 points. Readings below zero score zero. These pilot scales describe tightening and cash-flow pressure.'),
+    node('p','Each rate observation must fall within 35 days before its quarter end. Debt service may lag one quarter. A missing core input withholds the composite. Market context is supplementary. The historical series uses revised observations and the available market-price history.')]:[
     node('p','Cool is 0–33, warm is 34–66 and hot is 67–100. Most readings use their percentile among this country’s last observations in each year from 2004 through 2019, requiring eight reference years. The direction reflects the economic rationale shown for each metric. Readings are retrospective and use revised data.'),
     node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Target scoring begins in 2012 for the U.S., 2003 for Mexico and 2005 for Brazil. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
-    node('p','Composite health is 100 minus average pressure across six equally weighted groups. Within each group the core indicators have equal weights. Reserves and the debt-service gap are supplementary. The composite uses readings ending by its reference quarter. Output, jobs and prices must be observed in the quarter. Quarterly structural data may lag four months and annual data fifteen months. Missing core inputs withhold the composite.'),
+    node('p','Composite health is 100 minus average pressure across six equally weighted groups. Within each group the core indicators have equal weights. Reserves and the debt-service gap are supplementary. The composite uses readings ending by its reference quarter. Output, jobs and prices must be observed in the quarter. Quarterly structural data may lag four months and annual data fifteen months. Missing core inputs withhold the composite. Domestic conditions averages output, employment and price stability with equal weights. The top contributors show pressure points deducted from 100.')]),
     node('p','Current metric dots can include newer releases than the quarterly composite. Monthly, quarterly and annual dots become dated after three, six and eighteen months respectively.'));board.append(method);
   paint();
 }
