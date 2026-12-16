@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.client import HTTPException
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from quarterly_macro import quarter_from_month
 
 from global_fx import save
@@ -108,6 +108,119 @@ def fred_labor(spec, directory):
     return {iso: values}
 
 
+ILO = {'employment': 'EMP_DWAP_SEX_AGE_RT', 'unemployment': 'UNE_DEAP_SEX_AGE_RT'}
+ILO_URL = 'https://rplumber.ilo.org/data/indicator/?id={}_Q&format=.csv.gz'
+OECD_GROWTH = ('https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.NAD,'
+               'DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1/'
+               'Q.....B1GQ......GY.?format=csvfile&startPeriod=1960-Q1')
+OECD_LFS_BASE = 'https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.TPS,DSD_LFS@'
+OECD_LFS = {
+    'employment': 'DF_IALFS_EMP_WAP_Q,1.0/.EMP_WAP.PT_WAP_SUB._Z.Y._T.Y15T64._Z.Q',
+    'unemployment': 'DF_IALFS_INDIC,1.0/.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M',
+}
+
+
+def oecd_url(metric):
+    return OECD_GROWTH if metric == 'growth' else OECD_LFS_BASE + OECD_LFS[metric] + '?format=csvfile&startPeriod=1980'
+
+
+NORDIC = {
+    'ssb_growth': ('NOR', 'Statistics Norway',
+                   'https://www.ssb.no/en/statbank/table/09190',
+                   'https://data.ssb.no/api/pxwebapi/v2/tables/09190/data',
+                   {'Makrost': 'bnpb.nr23_9', 'ContentsCode': 'Volum'}),
+    'scb_prices': ('SWE', 'Statistics Sweden · CPIF',
+                   'https://www.statistikdatabasen.scb.se/pxweb/en/ssd/START__PR__PR0101__PR0101G/KPIF2020/',
+                   'https://statistikdatabasen.scb.se/api/v2/tables/TAB6590/data',
+                   {'ContentsCode': '000007ZM'}),
+}
+
+
+def observed_quarter(p):
+    return (len(p) == 7 and p[:4].isdigit() and p[4:6] == '-Q' and p[-1] in '1234'
+            and p <= quarter_from_month(date.today().year, date.today().month))
+
+
+def ilo_survey_rows(rows, code, directory):
+    surveys = {}
+    for r in rows:
+        iso, source, p = r['ref_area'], r['source'], r['time'].replace('Q', '-Q')
+        if (iso not in directory or r['indicator'] != code or not source.startswith('BA:')
+                or r['sex'] != 'SEX_T' or r['classif1'] != 'AGE_YTHADULT_YGE15'
+                or not observed_quarter(p) or r['note_classif'] or r['obs_status'] not in ('', 'B')):
+            continue
+        periods, breaks = surveys.setdefault(iso, {}).setdefault(source, ({}, []))
+        if r['obs_status'] == 'B':
+            breaks.append(p)
+        if r['obs_value'] and 0 <= (value := float(r['obs_value'])) <= 100:
+            periods[p] = value
+    result = {}
+    for iso, sources in surveys.items():
+        # Use a single national labour-force survey and its latest comparable run.
+        candidates = []
+        for periods, breaks in sources.values():
+            start = max(breaks, default='')
+            comparable = {p: v for p, v in periods.items() if p >= start}
+            if comparable:
+                candidates.append(comparable)
+        if candidates:
+            result[iso] = max(candidates, key=lambda v: (max(v), len(v)))
+    return result
+
+
+def ilo_labor(code, directory):
+    req = Request(ILO_URL.format(code), headers={'User-Agent': 'Mozilla/5.0 (World Rates economic data)'})
+    with urlopen(req, timeout=60) as response, gzip.GzipFile(fileobj=response) as raw:
+        return ilo_survey_rows(csv.DictReader(io.TextIOWrapper(raw, encoding='utf-8-sig')), code, directory)
+
+
+def oecd_observations(metric, directory):
+    request = Request(oecd_url(metric), headers={'User-Agent': 'Mozilla/5.0 (World Rates economic data)'})
+    result, breaks = {}, {}
+    with urlopen(request, timeout=50) as response:
+        for r in csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig')):
+            iso, period, status = r['REF_AREA'], r['TIME_PERIOD'], r['OBS_STATUS']
+            if iso not in directory or status not in ('A', 'P', 'B'):
+                continue
+            if metric == 'growth':
+                dimensions = ('ADJUSTMENT', 'SECTOR', 'COUNTERPART_SECTOR', 'TRANSACTION', 'INSTR_ASSET',
+                              'ACTIVITY', 'EXPENDITURE', 'UNIT_MEASURE', 'PRICE_BASE', 'TRANSFORMATION')
+                if tuple(r[k] for k in dimensions) != ('Y', 'S1', 'S1', 'B1GQ', '_Z', '_Z', '_Z', 'PC', 'L', 'GY'):
+                    continue
+            if metric == 'unemployment':
+                if len(period) != 7 or period[4] != '-' or not period[5:].isdigit() or period > date.today().isoformat()[:7]:
+                    continue
+            elif not observed_quarter(period):
+                continue
+            if status == 'B':
+                breaks[iso] = max(breaks.get(iso, ''), period)
+            if r['OBS_VALUE'] and math.isfinite(value := float(r['OBS_VALUE'])):
+                if metric == 'growth' or 0 <= value <= 100:
+                    result.setdefault(iso, {})[period] = value
+    return {iso: {p: v for p, v in values.items() if p >= breaks.get(iso, '')} for iso, values in result.items()}
+
+
+def nordic_observations(key, directory):
+    iso, _, _, base, selection = NORDIC[key]
+    query = '&'.join('valueCodes['+dim+']='+code for dim, code in selection.items())
+    with urlopen(base+'?lang=en&'+query+'&valueCodes[Tid]=*&outputFormat=json-stat2', timeout=40) as response:
+        data = json.load(response)
+    for dim, code in selection.items():
+        if list(data['dimension'][dim]['category']['index']) != [code]:
+            raise ValueError('Unexpected statistical table selection')
+    if data['id'][-1] != 'Tid' or math.prod(data['size'][:-1]) != 1:
+        raise ValueError('Unexpected statistical table dimensions')
+    values = {}
+    for period, index in data['dimension']['Tid']['category']['index'].items():
+        v = data['value'][index]
+        p = period.replace('K', '-Q').replace('M', '-')
+        if ('-Q' in p and not observed_quarter(p)) or ('-Q' not in p and p > date.today().isoformat()[:7]):
+            continue
+        if isinstance(v, (float, int)) and math.isfinite(v):
+            values[p] = v
+    return {iso: values} if iso in directory else {}
+
+
 def refresh_inputs(dist, directory):
     path = dist / 'health-inputs.json'
     seed = Path(__file__).parent / 'data/health-international.json.gz'
@@ -115,6 +228,9 @@ def refresh_inputs(dist, directory):
     if path.exists():
         old.update(json.loads(path.read_text()))
     jobs = [('wdi_' + k, world_bank, code) for k, code in WDI.items()]
+    jobs += [('ilo_'+k, ilo_labor, code) for k, code in ILO.items()]
+    jobs += [('oecd_'+k, oecd_observations, k) for k in ('growth', *OECD_LFS)]
+    jobs += [(k, nordic_observations, k) for k in NORDIC]
     jobs += [('eu_' + k, eurostat, spec) for k, spec in EUROSTAT.items()]
     jobs += [('fred_'+code+'_'+k, fred_labor, (code,k)) for code in OECD_LABOR for k in ('employment','unemployment')
              if (code,k) != ('ZA','unemployment')]
@@ -126,7 +242,7 @@ def refresh_inputs(dist, directory):
             if not any(values.values()):
                 raise ValueError('Empty release')
             return key, dict(values=values, cached=False)
-        except (OSError, HTTPException, ValueError, KeyError, StopIteration, zipfile.BadZipFile) as exc:
+        except (OSError, HTTPException, ValueError, KeyError, StopIteration, EOFError, zipfile.BadZipFile) as exc:
             print(f'Health monitor {key}: {exc}', flush=True)
             return key, {**old.get(key, {}), 'cached': True}
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -141,6 +257,14 @@ def source_layer(inputs, iso, key):
     if publisher == 'wdi':
         name = 'World Bank WDI' + (' · ILO modelled estimate, age 15+' if metric in ('employment','unemployment') else '')
         url = 'https://data.worldbank.org/indicator/' + WDI[metric]
+    elif publisher == 'ilo':
+        name = 'ILOSTAT · national labour-force survey, ages 15+'
+        url = 'https://rplumber.ilo.org/data/indicator/?id=' + ILO[metric] + '_Q'
+    elif key in NORDIC:
+        _, name, url, _, _ = NORDIC[key]
+    elif publisher == 'oecd':
+        name = 'OECD quarterly national accounts' if metric == 'growth' else 'OECD labour force statistics'
+        url = oecd_url(metric)
     elif publisher == 'fred':
         iso2, metric = metric.split('_')
         name = 'OECD via FRED' + (' · ages 15–64' if metric == 'employment' else '')

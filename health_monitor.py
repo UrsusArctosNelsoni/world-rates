@@ -47,6 +47,9 @@ def age_months(p, through):
 # Country HICP is compared with the common area objective only during membership.
 EURO_MEMBERS = {name.lower(): int(year) for name, year in EURO_JOINED.items()} | {'euro-area': 1999}
 TARGET_RULES = {
+    'colombia': (2010, 3, 1, 'https://www.banrep.gov.co/es/node/29426'),
+    'iceland': (2004, 2.5, 0, 'https://www.cb.is/monetary-policy/inflation-target/'),
+    'romania': (2013, 2.5, 1, 'https://www.bnr.ro/files/d/Noutati/Prezentari%20si%20interviuri/EN/EN/2016/E20160510Guv.pdf'),
     'poland': (2004, 2.5, 1, 'https://nbp.pl/wp-content/uploads/2022/10/en_zal2004a.pdf'),
     'chile': (2020, 3, 0, 'https://www.bcentral.cl/documents/33528/2233873/Recuadro_actualizacion_marco_politica_monetaria.pdf/158e99bd-e005-2c63-edea-2bc870196d95'),
     'czech-republic': (2010, 2, 1, 'https://www.cnb.cz/en/monetary-policy/inflation-target/index.html'),
@@ -56,6 +59,8 @@ TARGET_RULES = {
     'indonesia': (2024, 2.5, 1, 'https://www.bi.go.id/en/statistik/indikator/target-inflasi.aspx'),
     'japan': (2013, 2, 0, 'https://www.boj.or.jp/en/mopo/outline/target.htm'),
     'south-korea': (2019, 2, 0, 'https://www.bok.or.kr/eng/main/contents.do?menuNo=400015'),
+    # First full calendar year after the September 2017 adoption of CPIF.
+    'sweden': (2018, 2, 0, 'https://www.riksbank.se/en-gb/press-and-published/notices-and-press-releases/press-releases/2017/cpif-target-variable-for-monetary-policy/'),
     'norway': (2019, 2, 0, 'https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2018/2018-03-15-pressemelding/'),
     'canada': (1996, 2, 1, 'https://www.bankofcanada.ca/rates/indicators/key-variables/inflation-control-target/'),
     'united-kingdom': (2004, 2, 0, 'https://www.bankofengland.co.uk/letter/2003/chancellor-letter-101203'),

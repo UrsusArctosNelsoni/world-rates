@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from economy_health import BROAD_DOLLAR, build_country, market_field, yoy_from_levels
+from health_sources import ilo_survey_rows
 from macro_pressure import ECONOMIC_INPUTS, _economic_component
 from health_monitor import FIELDS, composite, field, heat, policy_target, quarter_diagnostics
 
@@ -26,9 +27,23 @@ class HealthPilotTests(unittest.TestCase):
                 self.assertEqual(derived['rows'][0][3], 1)
                 self.assertEqual(derived['quotes']['2021-Q1']['referenceDate'], '2020-Q1')
 
+    def test_ilo_labor_selects_one_verified_survey_and_handles_breaks(self):
+        base = dict(ref_area='COL', source='BA:1', indicator='UNE_DEAP_SEX_AGE_RT', sex='SEX_T',
+                    classif1='AGE_YTHADULT_YGE15', obs_status='', note_classif='', obs_value='5')
+        rows = [dict(base, time='2010Q1'), dict(base, time='2012Q1', obs_status='B'),
+                dict(base, time='2013Q1'), dict(base, time='2013Q2', obs_status='I'),
+                dict(base, time='2013Q2', source='XX:1'), dict(base, time='2013Q3', sex='SEX_M'),
+                dict(base, time='2013Q4', classif1='AGE_YTHADULT_Y15-24'),
+                dict(base, time='2009Q1', source='BA:2')]
+        self.assertEqual(ilo_survey_rows(rows, base['indicator'], {'COL'}),
+                         {'COL': {'2012-Q1': 5, '2013-Q1': 5}})
+
     def test_historical_targets_and_pre_target_gaps(self):
         self.assertIsNone(heat('prices', 'mexico', '1994-12', 8, []))
         self.assertIsNone(heat('prices', 'united-states', '2008-11', 2, []))
+        self.assertIsNone(policy_target('sweden', 2016))
+        self.assertEqual(policy_target('sweden', 2026), (2, 0))
+        self.assertEqual(policy_target('colombia', 2026), (3, 1))
         self.assertIsNone(policy_target('croatia', 2022))
         self.assertEqual(policy_target('croatia', 2023), (2, 0))
         self.assertIsNone(policy_target('greece', 2021))

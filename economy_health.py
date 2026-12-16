@@ -10,7 +10,7 @@ from http.client import HTTPException
 from pathlib import Path
 from health_sources import banking_events, contraction_events, refresh_inputs, source_layer
 from global_fx import save
-from health_monitor import ECB_TARGET, EURO_MEMBERS, TARGET_RULES, month_end, FIELDS, field, policy_target, quarter_diagnostics
+from health_monitor import ECB_TARGET, EURO_MEMBERS, TARGET_RULES, age_months, month_end, FIELDS, field, policy_target, quarter_diagnostics
 from macro_pressure import build_pressure
 
 from quarterly_macro import fetch, lag_period, quarter_from_month
@@ -143,8 +143,13 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
     if slug in GDP_CODES:
         layers['growth'].insert(0, survey_layer(GDP_CODES[slug], 'FRED · real GDP', yoy_from_levels))
     else:
-        layers['growth'][:0] = [source_layer(inputs, iso, 'wdi_growth'), annual_layer('gdp'), source_layer(inputs, iso, 'eu_growth')]
-    if slug == 'united-states':
+        layers['growth'][:0] = [source_layer(inputs, iso, 'wdi_growth'), annual_layer('gdp'),
+                                source_layer(inputs, iso, 'oecd_growth'), source_layer(inputs, iso, 'eu_growth')]
+    if slug == 'norway':
+        layers['growth'].append(source_layer(inputs, iso, 'ssb_growth'))
+    if slug == 'sweden':
+        layers['prices'] = [source_layer(inputs, iso, 'scb_prices')]
+    elif slug == 'united-states':
         layers['prices'] = [survey_layer('PCEPI', 'BEA via FRED', yoy_from_levels)]
     elif slug in CPI_CODES:
         layers['prices'] = [survey_layer(CPI_CODES[slug], 'OECD via FRED', yoy_from_levels), macro_layer('cpi','monthly')]
@@ -152,6 +157,9 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
         layers['prices'] = [source_layer(inputs, iso, 'eu_hicp')]
     else:
         layers['prices'] = [source_layer(inputs, iso, 'wdi_prices'), annual_layer('cpi'), macro_layer('cpi','monthly')]
+    last = quarter_from_month(today.year, today.month)
+    if quarter_end(last)>today:
+        last = lag_period(last, 1)
     employment_age = '15–64' if slug == 'mexico' else None
     for i, key in enumerate(('unemployment', 'employment')):
         if slug in LABOR:
@@ -165,6 +173,19 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
             annual = source_layer(inputs, iso, 'wdi_'+key)
             options = [(eu, '20–64'), (oecd, '15–64'), (annual, '15+')]
             layer, age = max(options, key=lambda pair: max(map(month_end, pair[0][2]), default=''))
+            # Prefer the established provider while it has a current observation.
+            # Do not splice surveys with different populations or methods.
+            ilo = source_layer(inputs, iso, 'ilo_'+key)
+            national = source_layer(inputs, iso, 'oecd_'+key)
+
+            def coverage(option):
+                periods = option[0][2]
+                as_of = max((month_end(p) for p in periods if month_end(p) <= month_end(last)), default=None)
+                current = as_of is not None and age_months(as_of, last) <= 2
+                has_baseline = len({p[:4] for p in periods if '2004' <= p[:4] <= '2019'}) >= 8
+                return current, current and has_baseline
+
+            layer, age = max([(layer, age), (national, '15–64'), (ilo, '15+')], key=coverage)
             layers[key] = [layer]
             if key == 'employment' and layer[2]:
                 employment_age = age
@@ -183,6 +204,8 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
     fields = [field(k, slug, layers[k]) for k in FIELDS]
     price_field = next(f for f in fields if f['key']=='prices')
     price_field['label'] = 'Headline PCE inflation' if slug=='united-states' else 'Headline CPI inflation'
+    if slug == 'sweden':
+        price_field['label'] = 'CPIF inflation · fixed interest rate'
     if price_field['rows']:
         price_field['target'] = policy_target(slug, int(price_field['rows'][-1][0][:4]))
     if slug in EURO_MEMBERS:
@@ -190,9 +213,6 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
                            rationale='Local harmonised inflation compared with the common euro-area objective during membership.')
     if employment_age:
         next(f for f in fields if f['key']=='employment')['label'] += ' · ages '+employment_age
-    last = quarter_from_month(today.year, today.month)
-    if quarter_end(last)>today:
-        last = lag_period(last, 1)
     gdp = [r[0] for r in fields[0]['rows'] if '-Q' in r[0] and r[0]<=last]
     current = max(gdp, default=last)
     if (today-quarter_end(current)).days > MAX_AGE_DAYS:
