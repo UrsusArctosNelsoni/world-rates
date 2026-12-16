@@ -194,7 +194,7 @@ function historyPlot(host,f,events,refs,range){
 export function renderMonitor(host,ctx,slug,data){
   const country=data.countries[slug],params=new URL(location.href).searchParams;
   const investor=params.get('lens')==='macro' && Boolean(country.pressure);
-  const c=investor?country.pressure:country,fields=c.fields,events=countryEvents(slug);
+  const c=investor?country.pressure:country,fields=c.fields,events=[...countryEvents(slug),...(country.events || [])].sort((a,b)=>a.start.localeCompare(b.start));
   const title=investor?'Global macro pressure':'Economic health';
   const groups=[...new Set(fields.map(f=>f.group))];
   const scored=fields.filter(f=>f.core);
@@ -202,7 +202,9 @@ export function renderMonitor(host,ctx,slug,data){
   const allFields=[...country.fields,...(country.pressure?.fields||[])];
   const customYears=[...new Set(allFields.flatMap(f=>f.rows.map(r=>r[0].slice(0,4))))].sort().reverse();
   const episodes=[...events,...customYears.map(y=>({id:y,name:y+' calendar year',start:y+'-01',end:y+'-12',scope:'Calendar year'}))];
-  const firstEvent={mexico:'tequila',brazil:'br-recession'}[slug]||'dotcom';
+  const localEvent=countryEvents(slug).find(e=>e.scope==='Domestic episode') ||
+    country.events?.findLast(e=>e.scope.startsWith('IMF')) || country.events?.[0];
+  const firstEvent={mexico:'tequila',brazil:'br-recession','united-states':'dotcom'}[slug] || localEvent?.id || 'dotcom';
   const overview=[firstEvent,'financial','pandemic'].map(id=>events.find(e=>e.id===id));
   let episode=episodes.find(e=>e.id===params.get('episode'));
   function benchmarks(){return episode?[episode]:overview;}
@@ -272,6 +274,10 @@ export function renderMonitor(host,ctx,slug,data){
   if(investor)summary.append(node('small',(quarter.coverage??0)+' / '+scored.length+' composite inputs · '+q));
   else if(Number.isFinite(quarter.domesticScore))summary.append(node('small','Domestic conditions · '+quarter.domesticScore+' / 100 · '+q));
   summary.append(node('small',ranked.length+' of '+fields.length+' indicators rated · Build '+data.asOf));
+  if(!Number.isFinite(score)){
+    const missing=scored.filter(f=>!Number.isFinite(quarter.inputs?.[f.key]?.heat));
+    if(missing.length)summary.append(node('small','Missing eligible inputs · '+missing.map(f=>f.label).join(', ')));
+  }
   const dial=healthDial(score??null,'Composite '+title.toLowerCase(),q,100,investor);dial.classList.add('hm-dial');
   top.append(dial,scorebox,summary);board.append(top);
   const monitor=panel('Indicator pressure','pressure'),toolbar=div('hm-toolbar'),pick=node('select');
@@ -375,12 +381,12 @@ export function renderMonitor(host,ctx,slug,data){
     if(f.key==='composite'){detail.append(link('Index methodology ↓','#method'));return;}
     const source=div('hm-source');source.append('Source · ');
     if(r && f.sources[r[3]]?.[1])source.append(link(f.sources[r[3]][0],f.sources[r[3]][1]));
-    if(f.key==='prices')source.append(' · ',link('Inflation target',c.targetUrl));
+    if(f.key==='prices' && c.targetUrl)source.append(' · ',link('Inflation target',c.targetUrl));
     for(const [i,[name,url]] of f.sources.entries())if(url && i!==r?.[3])source.append(' · ',link(name,url));
     detail.append(source);
   }
   function renderGroups(){
-    const referenceEvent=episode || events.find(e=>e.id===({mexico:'tequila',brazil:'br-recession'}[slug]||'financial'));
+    const referenceEvent=episode || events.find(e=>e.id===(slug==='united-states'?'financial':firstEvent));
     scorecard.replaceChildren(node('h2','Scorecard by group'));
     const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',referenceEvent.name),node('span','Pressure'));scorecard.append(captions);
     for(const group of groups){
@@ -406,7 +412,7 @@ export function renderMonitor(host,ctx,slug,data){
     ...(investor?[node('p','Global macro pressure combines '+scored.length+' scored indicators in '+channelCount+' equally weighted channels. Each indicator measures a specific source of stress. Its detail shows the economic rationale, weight and scale. The index ranges from 0 to 100, with higher readings indicating greater pressure. The thresholds are pilot assumptions.'),
     node('p','Rate changes use quotes within 35 days of each quarter end. Monthly readings must fall in the scoring quarter. Quarterly private leverage, sovereign and external financing readings may lag one quarter. Annual readings may lag up to 15 months. Missing or stale required inputs withhold the score. Historical scores use revised data and may differ from what investors knew at the time.')]:[
     node('p','Cool is 0–33, warm is 34–66 and hot is 67–100. Most readings use their percentile among this country’s last observations in each year from 2004 through 2019, requiring eight reference years. The direction reflects the economic rationale shown for each metric. Readings are retrospective and use revised data.'),
-    node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Target scoring begins in 2012 for the U.S., 2003 for Mexico and 2005 for Brazil. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
+    node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Inflation is rated only for periods with a documented target. Euro-area members use local HICP relative to the common area objective. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
     node('p','Composite health is 100 minus average pressure across six equally weighted groups. Within each group the core indicators have equal weights. Reserves and the debt-service gap are supplementary. The composite uses readings ending by its reference quarter. Output, jobs and prices must be observed in the quarter. Quarterly structural data may lag four months and annual data fifteen months. Missing core inputs withhold the composite. Domestic conditions averages output, employment and price stability with equal weights. The top contributors show pressure points deducted from 100.')]),
     node('p','Current metric dots can include newer releases than the quarterly composite. Monthly, quarterly and annual dots become dated after three, six and eighteen months respectively.'));board.append(method);
   if(quarter.inputs){

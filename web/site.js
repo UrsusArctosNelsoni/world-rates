@@ -32,7 +32,7 @@ function slug(name) {
 async function main() {
   const path = new URLSearchParams(location.search).get('view') ||
     (location.pathname.endsWith('.html') || /^\/world-rates\/?$/.test(location.pathname) ? '/' : location.pathname);
-  if(path.split('/')[1]==='economic-environment'){
+  if(['economic-environment','economy-health'].includes(path.split('/')[1])){
     const economy=await readData('economy/index',{countries:{}});
     const names=Object.fromEntries(Object.entries(economy.countries).map(([key,entry])=>[key,entry.name]));
     if(!Object.keys(names).length){

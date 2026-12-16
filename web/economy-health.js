@@ -43,16 +43,22 @@ function row(t,cells){
   for(const value of cells)r.insertCell().append(value);
 }
 let pending;
-async function draw(host,render){
+async function draw(host,render,slug){
   host.setAttribute('aria-busy','true');
   try{
     pending??=fetch('/economy-health.json').then(r=>{
       if(!r.ok)throw Error(r.status);return r.json();
     }).catch(e=>{pending=null;throw e;});
-    const data=await pending;
+    const index=await pending;
+    let data=index;
+    if(slug && Object.hasOwn(index.countries,slug) && !index.countries[slug].fields){
+      const response=await fetch('/economy-health/'+encodeURIComponent(slug)+'.json');
+      if(!response.ok)throw Error(response.status);
+      data={...index,countries:{[slug]:await response.json()}};
+    }
     host.replaceChildren();render(data);
   }catch{
-    const retry=el('button','Retry');retry.type='button';retry.onclick=()=>draw(host,render);
+    const retry=el('button','Retry');retry.type='button';retry.onclick=()=>draw(host,render,slug);
     host.replaceChildren('Economy health data unavailable. ',retry);
   }finally{host.removeAttribute('aria-busy');}
 }
@@ -74,7 +80,7 @@ export async function mountMonitorPage(host,ctx,slug){
       host.append(el('h1','Economy health monitors'));
       for(const [id,c] of Object.entries(data.countries))host.append(link(c.name+' ',ctx.routeURL('/economy-health/'+id+'/')));
     }
-  });
+  },slug);
 }
 export function mountHealthComparison(host,ctx){
   host.classList.add('economy-health');
@@ -100,13 +106,13 @@ export function mountHealthComparison(host,ctx){
       for(const v of [0,25,50,75,100]){axis(x(v),y(extent),x(v),y(-extent));label(x(v),199,v);}
       label(10,17,'One-year change (points)','start');label(350,226,'Economy health (0–100)');
       const max=Math.max(...plot.map(p=>p.c.gdpSize)),tip=chartTooltip(svg);
-      const codes={'united-states':'US',mexico:'MX',brazil:'BR'};
+
       for(const p of plot){
         const a=svgNode('a',{href:p.href,'aria-label':'Open '+p.c.name+' economy health'});
         const color=p.dy>0?'#40c89c':p.dy<0?'#ed7984':'#91a5bb';
         a.append(svgNode('circle',{cx:x(p.score),cy:y(p.dy),r:24*Math.sqrt(p.c.gdpSize/max),fill:color,'fill-opacity':0.7,stroke:color}));
         const tag=svgNode('text',{x:x(p.score),y:y(p.dy)-24*Math.sqrt(p.c.gdpSize/max)-4,'text-anchor':'middle',fill:'#e1eaf2','font-size':12});
-        tag.textContent=codes[p.slug];a.append(tag);svg.append(a);
+        tag.textContent=p.c.iso2 || p.c.name;a.append(tag);svg.append(a);
         bindMark(a,tip,()=>[p.c.name,[[q,fmt(p.score)+' / 100',color],['YoY',signed(p.dy)+' points',color],['GDP · '+p.c.gdpYear,fmt(p.c.gdpSize)+' USD bn',color]]]);
       }
       host.append(svg);

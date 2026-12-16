@@ -126,7 +126,7 @@ def _market_component(key, raw, cutoff):
         note = 'A stronger US dollar can tighten global dollar funding. The linkage to domestic conditions varies by country.'
     else:
         label, unit, cap = 'Currency depreciation against USD · 1 year', '% YoY', 20
-        note = 'Loss of local currency value against the dollar raises the local cost of unhedged USD obligations. Uses monthly average rates.'
+        note = 'Loss of local currency value against the dollar raises the local cost of unhedged USD obligations. Uses monthly exchange-rate observations.'
     result = _field(key, label, 'Cross-market stress', cap, unit, note, raw.get('sources', []))
     for period, value, _, index in raw.get('rows', []):
         if month_end(period) <= cutoff and math.isfinite(value):
@@ -149,7 +149,7 @@ def _history(series, quarters):
                 continue
             period, value, heat, src = f['rows'][i]
             if len(period) == 4:
-                max_age = 15
+                max_age = 2 if f['group'] == 'Cyclical cash flow' else 15
             elif f['group'] in ('Private leverage', 'Sovereign financing', 'External financing'):
                 max_age = 3
             else:
@@ -168,7 +168,7 @@ def _history(series, quarters):
     return history
 
 
-def build_pressure(dist, country_name, fields, quarters, current, market_fields=()):
+def build_pressure(dist, country_name, fields, quarters, current, market_fields=(), *, feeds=None, euro_since=None, context_series=None):
     """Rows are [native period, adverse-oriented value, pressure, source index].
 
     Fiscal/stock data may lag the scoring quarter; history.inputs gives their actual
@@ -177,8 +177,10 @@ def build_pressure(dist, country_name, fields, quarters, current, market_fields=
     """
     quarters = sorted(q for q in set(quarters) | {current} if q <= current)
     cutoff = month_end(current)
-    yields = _country_feed(dist/'yields.json', country_name)
-    policy = _country_feed(dist/'policy.json', country_name)
+    yields = feeds[0].get(country_name, {}) if feeds else _country_feed(dist/'yields.json', country_name)
+    policy = feeds[1].get(country_name, {}) if feeds else _country_feed(dist/'policy.json', country_name)
+    if euro_since and feeds and not policy.get('rows'):
+        policy = feeds[1].get('Euro area', {})
     y = _field('yield_change', '10-year government yield change · 3 months', 'Rates and funding', 1.5, 'pp',
                'A rise in the domestic 10-year government yield raises benchmark refinancing costs. Growth expectations can also lift yields.',
                [[yields.get('source'), yields.get('url')]] if yields else [], '%')
@@ -189,6 +191,8 @@ def build_pressure(dist, country_name, fields, quarters, current, market_fields=
                     if isinstance(value := r['yields'].get('10'), (float, int)) and math.isfinite(value)}
     policy_levels = {date.fromisoformat(r[0]): mean(r[1:]) for r in [*policy.get('quarterEnds', []), *policy.get('rows', [])]
                      if len(r) == 3 and all(isinstance(x, (float, int)) and math.isfinite(x) for x in r[1:])}
+    if euro_since:
+        policy_levels = {d:v for d,v in policy_levels.items() if d.year >= euro_since}
     archive = Path(__file__).resolve().parent / 'data' / 'macro-quarter-yields.csv'
     older = _archived_yields(country_name, yields, y, yield_levels, archive)
     _changes(y, older | yield_levels, quarters, 1, older)
@@ -197,26 +201,27 @@ def build_pressure(dist, country_name, fields, quarters, current, market_fields=
     series = [y, p]
     for spec in ECONOMIC_INPUTS:
         series.append(_economic_component(spec, raw.get(spec[1], {}), cutoff))
-    local = LOCAL_MARKET.get(country_name)
-    if local:
+    local = LOCAL_MARKET.get(country_name, 'local_fx')
+    if local in raw or country_name in LOCAL_MARKET:
         series.append(_market_component(local, raw.get(local, {}), cutoff))
     else:
         placeholder = _field('local_stress', 'Local financial stress', 'Cross-market stress', None,
-                             '—', 'Local market input pending country-specific calibration.', [])
+                             '—', 'No comparable local currency or domestic stress observation is available.', [])
         placeholder.update(core=True, weight=WEIGHT)
         series.append(placeholder)
     series.append(_market_component('TWEXBGSMTH', raw.get('TWEXBGSMTH', {}), cutoff))
     history = _history(series, quarters)
-    if country_name in ('Brazil', 'Mexico'):
+    if context_series is None:
         path = dist/'economy'/(country_name.lower()+'.json')
-        external = _country_feed(path, 'series').get('short_debt_reserves_wdi', {})
-        if external.get('values'):
-            context = _field('short_debt_reserves', 'Short-term external debt / reserves', 'External liquidity',
-                             None, '%', 'Higher short-term external debt relative to reserves indicates smaller reserve coverage. Unweighted annual context.',
-                             [[external.get('source'), external.get('sourceUrl')]])
-            for year, value in sorted(external['values'].items()):
-                if len(year) == 4 and year.isdigit() and month_end(year) <= cutoff and isinstance(value, (int, float)) and math.isfinite(value):
-                    context['rows'].append([year, round(value, 3), None, 0])
-                    context['quotes'][year] = dict(date=year, level=value)
-            series.append(context)
+        context_series = _country_feed(path, 'series')
+    external = context_series.get('short_debt_reserves_wdi', {})
+    if external.get('values'):
+        context = _field('short_debt_reserves', 'Short-term external debt / reserves', 'External liquidity',
+                         None, '%', 'Higher short-term external debt relative to reserves indicates smaller reserve coverage. Unweighted annual context.',
+                         [[external.get('source'), external.get('sourceUrl')]])
+        for year, value in sorted(external['values'].items()):
+            if len(year) == 4 and year.isdigit() and month_end(year) <= cutoff and isinstance(value, (int, float)) and math.isfinite(value):
+                context['rows'].append([year, round(value, 3), None, 0])
+                context['quotes'][year] = dict(date=year, level=value)
+        series.append(context)
     return dict(version=2, indicatorCount=12, fields=series, history=history)

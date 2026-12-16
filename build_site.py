@@ -56,7 +56,6 @@ if __name__ == '__main__':
     build_macro_comparisons(dist / "macro-comparisons")
     build_quarterly_macro(dist / "quarterly-macro")
     build_economy(dist / "economy")
-    build_health(dist)
     build_peer_markets(dist / "economy", dist / "peer-markets.json")
     build_dashboards(dist / "economy", dist / "yields.json")
     market = build_mexico_fx(dist / 'mexico-fx.json')
@@ -64,3 +63,4 @@ if __name__ == '__main__':
     fx_dir.mkdir(exist_ok=True)
     (fx_dir / 'broad-dollar.json').write_text(json.dumps(market['series']['dollar'], allow_nan=False, separators=(',', ':')))
     build_global_fx(dist)
+    build_health(dist)

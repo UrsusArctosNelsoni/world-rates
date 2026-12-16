@@ -99,7 +99,8 @@ def _parse_bis_rows(reader):
             rows = [r for r in euro['rows'] if r[0]>=first_date]
             if rows:
                 change=euro['lastChange']
-                result[name]=dict(euro, rows=rows, lastChange=change if change and change['date']>=first_date else None)
+                result[name]=dict(euro, rows=rows, quarterEnds=[r for r in euro.get('quarterEnds', []) if r[0]>=first_date],
+                                  lastChange=change if change and change['date']>=first_date else None)
     if not result:
         raise ValueError('No daily policy series in BIS download')
     return result

@@ -2,7 +2,6 @@ const countrySections=[
   ['Summary','summary'],['Rates & credit','rates'],['GDP & inflation','growth'],
   ['Economy health','monitor'],['FX pressure','fx'],['Economic indicators','economy']
 ];
-const pilotCountries=new Set(['united-states','mexico','brazil']);
 const economicPages=[
   ['Country table','table'],['Indicator charts','charts'],['Current-account breakdown','waterfall'],
   ['External financing mix','financing']
@@ -52,8 +51,11 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     return next.href;
   }
   function profileURL(section,selected=country){
-    if(section==='monitor' && pilotCountries.has(selected))return new URL(url('/economy-health/'+selected+'/'),location.origin).href;
-    if(section==='monitor')section='summary';
+    if(section==='monitor'){
+      const next=new URL(url('/economy-health/'+selected+'/'),location.origin);
+      if(new URLSearchParams(location.search).get('lens')==='macro')next.searchParams.set('lens','macro');
+      return next.href;
+    }
     if(section==='economy')return economicURL('table',selected);
     const next=new URL(url('/country/'+selected+'/'),location.origin);
     if(section!=='summary')next.searchParams.set('countrySection',section);
@@ -78,7 +80,7 @@ export function renderRateNavigation(ctx,path,url,countryOption){
   if((profile && section==='economy') || !countrySections.some(([,id])=>id===section))section='summary';
   function countryMenu(group,links){
     section=group;
-    sections.replaceChildren(...countrySections.filter(([,id])=>id!=='monitor' || pilotCountries.has(country)).map(([label,id])=>{
+    sections.replaceChildren(...countrySections.map(([label,id])=>{
       const a=navLink(label,profileURL(id),id===group);
       if(profile && id!=='economy' && id!=='monitor')a.dataset.profileSection=id;
       return a;

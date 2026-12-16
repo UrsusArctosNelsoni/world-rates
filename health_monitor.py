@@ -2,6 +2,7 @@
 import math
 from bisect import bisect_left, bisect_right
 from statistics import mean, median
+from policy_sources import EURO_JOINED
 
 # Each group has a fixed weight. Supplementary readings do not change a country's weights.
 FIELDS = {
@@ -43,7 +44,38 @@ def age_months(p, through):
     return 12*(int(b[:4])-int(a[:4])) + int(b[5:])-int(a[5:])
 
 
+# Country HICP is compared with the common area objective only during membership.
+EURO_MEMBERS = {name.lower(): int(year) for name, year in EURO_JOINED.items()} | {'euro-area': 1999}
+TARGET_RULES = {
+    'poland': (2004, 2.5, 1, 'https://nbp.pl/wp-content/uploads/2022/10/en_zal2004a.pdf'),
+    'chile': (2020, 3, 0, 'https://www.bcentral.cl/documents/33528/2233873/Recuadro_actualizacion_marco_politica_monetaria.pdf/158e99bd-e005-2c63-edea-2bc870196d95'),
+    'czech-republic': (2010, 2, 1, 'https://www.cnb.cz/en/monetary-policy/inflation-target/index.html'),
+    'hungary': (2016, 3, 1, 'https://www.mnb.hu/en/monetary-policy/the-monetary-council/press-releases/2015/press-release-by-the-monetary-council-on-the-review-of-the-inflation-target-1'),
+    'israel': (2003, 2, 1, 'https://www.boi.org.il/media/2r1mnk4t/revisiting-the-inflation-target.pdf'),
+    'new-zealand': (2003, 2, 1, 'https://www.rbnz.govt.nz/monetary-policy/about-monetary-policy/history-of-the-remit-and-policy-targets-agreement-'),
+    'indonesia': (2024, 2.5, 1, 'https://www.bi.go.id/en/statistik/indikator/target-inflasi.aspx'),
+    'japan': (2013, 2, 0, 'https://www.boj.or.jp/en/mopo/outline/target.htm'),
+    'south-korea': (2019, 2, 0, 'https://www.bok.or.kr/eng/main/contents.do?menuNo=400015'),
+    'norway': (2019, 2, 0, 'https://www.norges-bank.no/aktuelt/nyheter/Pressemeldinger/2018/2018-03-15-pressemelding/'),
+    'canada': (1996, 2, 1, 'https://www.bankofcanada.ca/rates/indicators/key-variables/inflation-control-target/'),
+    'united-kingdom': (2004, 2, 0, 'https://www.bankofengland.co.uk/letter/2003/chancellor-letter-101203'),
+    'australia': (1997, 2.5, .5, 'https://www.rba.gov.au/education/resources/explainers/australias-inflation-target.html'),
+}
+ECB_TARGET = 'https://www.ecb.europa.eu/press/pr/date/2021/html/ecb.pr210708~dc78cc4b0d.en.html'
+
+
 def policy_target(slug, year):
+    if slug == 'chile' and 2007 <= year < 2020:
+        return 3, 1
+    if slug == 'indonesia':
+        centers = (5,9.5,9,5.5,6,8,6,5,4.5,5,5,4.5,4.5,4.5,4,4,4,3.5,3.5,3,3,3,3,2.5,2.5,2.5)
+        return (centers[year-2001], .5 if year == 2002 else 1) if 2001 <= year <= 2026 else None
+    if slug in TARGET_RULES:
+        start, center, band, _ = TARGET_RULES[slug]
+        return (center, band) if year >= start else None
+    if slug in EURO_MEMBERS:
+        # Use full calendar years under the July 2021 strategy.
+        return (2, 0) if year >= max(2022, EURO_MEMBERS[slug]) else None
     if slug == 'united-states':
         return (2, 0) if year >= 2012 else None
     if slug == 'mexico':
@@ -103,9 +135,9 @@ def field(key, slug, layers):
             if isinstance(v, (float, int)) and math.isfinite(v):
                 readings[p] = (v, len(sources)-1)
     # Prefer quarterly observations where the annual and Q4 reference ends coincide.
-    quarters = [p for p in readings if '-Q' in p]
+    quarters = [month_end(p) for p in readings if len(p) > 4]
     periods = sorted((p for p in readings if len(p) != 4 or not quarters
-                      or not month_end(min(quarters)) <= month_end(p) <= month_end(max(quarters))),
+                      or not min(quarters) <= month_end(p) <= max(quarters)),
                      key=month_end)
     yearly = {p[:4]: readings[p][0] for p in periods if '2004' <= p[:4] <= '2019'}
     base = sorted(yearly.values())
@@ -133,7 +165,8 @@ def quarter_diagnostics(fields, q, *, include_inputs=False):
         reading = None
         if row is not None and row[2] is not None:
             # Annual structural readings have a longer release lag than quarterly indicators.
-            limit = 15 if len(row[0]) == 4 else 4 if group in ('Private credit', 'External financing', 'Public finances') else 2
+            structural = group in ('Private credit', 'External financing', 'Public finances')
+            limit = (15 if len(row[0]) == 4 else 4) if structural else 2
             if age_months(row[0], q) <= limit:
                 reading = row[2]
                 eligible.add(f.get('key'))

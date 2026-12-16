@@ -295,7 +295,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(hasYields)top.append(curve);
   root.append(top);
   let health;
-  if(['united-states','mexico','brazil'].includes(slug)){
+  if(ctx.economy?.countries?.[slug]){
     health=node('section',undefined,'us-box economy-health');
     health.id='economy-health';
     root.append(health);

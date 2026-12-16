@@ -29,6 +29,10 @@ class HealthPilotTests(unittest.TestCase):
     def test_historical_targets_and_pre_target_gaps(self):
         self.assertIsNone(heat('prices', 'mexico', '1994-12', 8, []))
         self.assertIsNone(heat('prices', 'united-states', '2008-11', 2, []))
+        self.assertIsNone(policy_target('croatia', 2022))
+        self.assertEqual(policy_target('croatia', 2023), (2, 0))
+        self.assertIsNone(policy_target('greece', 2021))
+        self.assertEqual(policy_target('greece', 2022), (2, 0))
         self.assertEqual(policy_target('brazil', 2008), (4.5, 2))
         self.assertEqual(policy_target('brazil', 2021), (3.75, 1.5))
         self.assertEqual(heat('prices', 'mexico', '2024-12', 0, []),

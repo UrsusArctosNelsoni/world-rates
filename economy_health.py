@@ -1,4 +1,4 @@
-"""Quarter-aligned Economy Health pilot. Inputs and displayed history use reported observations."""
+"""Quarter-aligned country health monitors. Inputs and displayed history use reported observations."""
 import calendar
 import csv
 import io
@@ -8,7 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.client import HTTPException
 from pathlib import Path
-from health_monitor import FIELDS, field, policy_target, quarter_diagnostics
+from health_sources import banking_events, contraction_events, refresh_inputs, source_layer
+from global_fx import save
+from health_monitor import ECB_TARGET, EURO_MEMBERS, TARGET_RULES, month_end, FIELDS, field, policy_target, quarter_diagnostics
 from macro_pressure import build_pressure
 
 from quarterly_macro import fetch, lag_period, quarter_from_month
@@ -98,7 +100,26 @@ def market_field(code, surveys):
                 rows=[[p, v, None, 0] for p, v in sorted(values.items())])
 
 
-def build_country(slug, dist, surveys, today):
+def local_fx_field(dist, code, since):
+    data = read(dist/'fx'/f'{code}.json')
+    monthly = {}
+    for day, value in data.get('rows', []):
+        if value > 0 and int(day[:4]) >= since:
+            monthly.setdefault(day[:7], []).append(value)
+    levels = {p: sum(vals)/len(vals) for p, vals in monthly.items()}
+    rows = []
+    for p, value in sorted(levels.items()):
+        prior = levels.get(str(int(p[:4])-1)+p[4:])
+        if prior:
+            rows.append([p, 100*(1-prior/value), None, 0])
+    return dict(key='local_fx', sources=[[data.get('source'), data.get('url')]] if rows else [], rows=rows)
+
+
+def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=None, fx=None, crises=()):
+    name = entry['name'] if entry else PILOTS[slug]
+    iso = entry['iso'] if entry else None
+    inputs = inputs or {}
+    euro_since = EURO_MEMBERS.get(slug)
     macro = read(dist/'quarterly-macro'/f'{slug}.json')
     snapshot = read(dist/'economy'/f'{slug}.json')
     econ = snapshot.get('series', {})
@@ -114,16 +135,39 @@ def build_country(slug, dist, surveys, today):
         return (s.get('source'), s.get('url'),
                 {p: pair[1] for p, pair in s.get('values', {}).items() if pair[1] is not None})
 
-    layers = {'growth': [survey_layer(GDP_CODES[slug], 'FRED · real GDP', yoy_from_levels),
-                         macro_layer('gdp', 'quarterly')]}
+    def annual_layer(kind):
+        series = macro.get(kind, {}).get('annual', {})
+        return series.get('source'), series.get('url'), series.get('values', {})
+
+    layers = {'growth': [macro_layer('gdp', 'quarterly')]}
+    if slug in GDP_CODES:
+        layers['growth'].insert(0, survey_layer(GDP_CODES[slug], 'FRED · real GDP', yoy_from_levels))
+    else:
+        layers['growth'][:0] = [source_layer(inputs, iso, 'wdi_growth'), annual_layer('gdp'), source_layer(inputs, iso, 'eu_growth')]
     if slug == 'united-states':
         layers['prices'] = [survey_layer('PCEPI', 'BEA via FRED', yoy_from_levels)]
+    elif slug in CPI_CODES:
+        layers['prices'] = [survey_layer(CPI_CODES[slug], 'OECD via FRED', yoy_from_levels), macro_layer('cpi','monthly')]
+    elif slug in EURO_MEMBERS:
+        layers['prices'] = [source_layer(inputs, iso, 'eu_hicp')]
     else:
-        layers['prices'] = [survey_layer(CPI_CODES[slug], 'OECD via FRED', yoy_from_levels),
-                            macro_layer('cpi', 'monthly')]
-    for key, code in zip(('unemployment', 'employment'), LABOR[slug]):
-        source = 'IBGE · PNAD Contínua' if code.isdigit() else ('BLS' if slug == 'united-states' else 'OECD')+' via FRED'
-        layers[key] = [survey_layer(code, source)]
+        layers['prices'] = [source_layer(inputs, iso, 'wdi_prices'), annual_layer('cpi'), macro_layer('cpi','monthly')]
+    employment_age = '15–64' if slug == 'mexico' else None
+    for i, key in enumerate(('unemployment', 'employment')):
+        if slug in LABOR:
+            code = LABOR[slug][i]
+            source = 'IBGE · PNAD Contínua' if code.isdigit() else ('BLS' if slug == 'united-states' else 'OECD')+' via FRED'
+            layers[key] = [survey_layer(code, source)]
+        else:
+            # Employment ratios for ages 15+ and 20–64 are different indicators.
+            eu = source_layer(inputs, iso, 'eu_'+key)
+            oecd = source_layer(inputs, iso, 'fred_'+entry['iso2']+'_'+key)
+            annual = source_layer(inputs, iso, 'wdi_'+key)
+            options = [(eu, '20–64'), (oecd, '15–64'), (annual, '15+')]
+            layer, age = max(options, key=lambda pair: max(map(month_end, pair[0][2]), default=''))
+            layers[key] = [layer]
+            if key == 'employment' and layer[2]:
+                employment_age = age
     for key in FIELDS.keys()-layers.keys():
         series = econ.get(key, {})
         layers[key] = []
@@ -134,31 +178,46 @@ def build_country(slug, dist, surveys, today):
             if source and snapshot.get('feeds', {}).get(meta.get('feed'), {}).get('cached'):
                 source += ' · cached'
             layers[key].append((source, meta.get('sourceUrl'), values))
+    if slug not in PILOTS:
+        layers['budget_balance'].insert(0, source_layer(inputs, iso, 'eu_budget'))
     fields = [field(k, slug, layers[k]) for k in FIELDS]
     price_field = next(f for f in fields if f['key']=='prices')
     price_field['label'] = 'Headline PCE inflation' if slug=='united-states' else 'Headline CPI inflation'
     if price_field['rows']:
         price_field['target'] = policy_target(slug, int(price_field['rows'][-1][0][:4]))
-    if slug=='mexico':
-        next(f for f in fields if f['key']=='employment')['label'] += ' · ages 15–64'
+    if slug in EURO_MEMBERS:
+        price_field.update(label='Headline HICP inflation',
+                           rationale='Local harmonised inflation compared with the common euro-area objective during membership.')
+    if employment_age:
+        next(f for f in fields if f['key']=='employment')['label'] += ' · ages '+employment_age
     last = quarter_from_month(today.year, today.month)
     if quarter_end(last)>today:
         last = lag_period(last, 1)
-    gdp = [r[0] for r in fields[0]['rows'] if r[0]<=last]
+    gdp = [r[0] for r in fields[0]['rows'] if '-Q' in r[0] and r[0]<=last]
     current = max(gdp, default=last)
     if (today-quarter_end(current)).days > MAX_AGE_DAYS:
         current = last
-    history = {q: quarter_diagnostics(fields, q, include_inputs=(q == current)) for q in sorted(set(gdp) | {current})}
+    year_ends = {r[0]+'-Q4' for r in fields[0]['rows'] if len(r[0]) == 4 and r[0]+'-Q4' <= last}
+    history = {q: quarter_diagnostics(fields, q, include_inputs=(q == current))
+               for q in sorted(set(gdp) | year_ends | {current})}
     # Funding observations have their own calendar, independent of GDP releases.
     quarters = [f'{y}-Q{n}' for y in range(1980, today.year+1) for n in range(1, 5) if f'{y}-Q{n}' <= last]
     market_codes = [code for code in (MARKET_CONTEXT.get(slug), BROAD_DOLLAR) if code]
     markets = [market_field(code, surveys) for code in market_codes]
-    pressure = build_pressure(dist, PILOTS[slug], fields, quarters, last, market_fields=markets)
+    if slug not in MARKET_CONTEXT and fx and fx.get('code') not in (None,'USD'):
+        markets.append(local_fx_field(dist, fx['code'], euro_since or 0))
+    pressure = build_pressure(dist, name, fields, quarters, last, market_fields=markets, feeds=feeds, euro_since=euro_since, context_series=econ)
     pressure['current'] = last
     annual = econ.get('nominal_gdp_usd_bn', {}).get('values', {})
     yr = max((p for p,v in annual.items() if len(p)==4 and isinstance(v,(int,float)) and v>0), default=None)
-    return dict(name=PILOTS[slug], current=current, history=history, fields=fields, pressure=pressure,
-                targetUrl=TARGETS[slug], gdpSize=annual.get(yr), gdpYear=yr)
+    target_url = TARGETS.get(slug)
+    if slug in EURO_MEMBERS:
+        target_url = ECB_TARGET
+    elif slug in TARGET_RULES:
+        target_url = TARGET_RULES[slug][3]
+    return dict(name=name, current=current, history=history, fields=fields, pressure=pressure,
+                events=list(crises)+contraction_events(source_layer(inputs,iso,'wdi_growth')[2], name, entry['iso2'] if entry else ''),
+                targetUrl=target_url, gdpSize=annual.get(yr), gdpYear=yr)
 
 
 def build_health(dist):
@@ -168,10 +227,26 @@ def build_health(dist):
         previous[code] = {**saved, 'values': older | saved.get('values', {})}
     surveys = refresh_series(previous)
     today = date.today()
-    payload = dict(asOf=today.isoformat(), maxAgeDays=MAX_AGE_DAYS,
-                   countries={s: build_country(s, dist, surveys, today) for s in PILOTS})
-    for name, obj in [('health-surveys', surveys), ('economy-health', payload)]:
-        path = dist/(name+'.json')
-        tmp = path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(obj, allow_nan=False, separators=(',', ':')))
-        tmp.replace(path)
+    catalog = read(dist/'economy/index.json')['countries']
+    directory = {c['iso']: (c['iso2'], c['name']) for c in catalog.values()}
+    inputs = refresh_inputs(dist, directory)
+    fx = read(dist/'fx/index.json').get('countries', {})
+    write_health(dist, catalog, inputs, fx, surveys, today)
+    save(dist/'health-surveys.json', surveys)
+
+
+def write_health(dist, catalog, inputs, fx, surveys, today):
+    manifest = dict(asOf=today.isoformat(), maxAgeDays=MAX_AGE_DAYS, countries={})
+    output = dist/'economy-health'
+    output.mkdir(exist_ok=True)
+    crises = banking_events()
+    feeds = read(dist/'yields.json'), read(dist/'policy.json')
+    for slug, entry in catalog.items():
+        country = build_country(slug, dist, surveys, today, entry=entry, inputs=inputs,
+                                feeds=feeds, fx=fx.get(slug), crises=crises.get(entry['iso'], []))
+        save(output/(slug+'.json'), country)
+        summary = {key: country[key] for key in ('name','current','gdpSize','gdpYear')}
+        summary['iso2'] = entry['iso2']
+        summary['history'] = {q: {'score': r['score']} for q,r in country['history'].items() if r['score'] is not None}
+        manifest['countries'][slug] = summary
+    save(dist/'economy-health.json', manifest)
