@@ -1,7 +1,7 @@
 import {healthDial} from './health-dial.js';
 import {countryEvents} from './health-events.js';
 import {prependCountryFlag} from './country-flags.js';
-import {bindAxis} from './chart-tooltip.js';
+import {bindAxis,bindMark,chartTooltip} from './chart-tooltip.js';
 
 const nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const fmt=v=>Number.isFinite(v)?nf.format(v):'—';
@@ -28,6 +28,31 @@ function historical(rows,episode){
   const subset=rows.filter(r=>month(r[0])>=episode.start && month(r[0])<=episode.end);
   const rated=subset.filter(r=>r[2]!==null);
   return rated.length?rated.reduce((a,b)=>a[2]>b[2]?a:b):subset.at(-1);
+}
+function compareReadings(f,latest,ref){
+  if(!latest || !ref)return {amount:'—',meaning:'No comparable observation',tone:'unrated'};
+  const delta=latest[1]-ref[1];
+  const amount=(delta>0?'+':'')+differenceFormat.format(delta)+' pp';
+  let improvement;
+  switch(f.rule){
+    case 'lower': improvement=delta;break;
+    case 'higher': improvement=-delta;break;
+    case 'credit':
+    case 'service': improvement=Math.max(0,ref[1])-Math.max(0,latest[1]);break;
+    case 'target':
+      if(latest[2]===null || ref[2]===null)return {amount,meaning:'Target comparison unavailable',tone:'unrated'};
+      improvement=ref[2]-latest[2];break;
+  }
+  if(improvement>0)return {amount,meaning:'Better',tone:'cool'};
+  if(improvement<0)return {amount,meaning:'Worse',tone:'hot'};
+  return {amount,meaning:delta===0?'Unchanged':'Same assessed pressure',tone:'unrated'};
+}
+const differenceFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
+function comparisonCell(label,value,detail,tone){
+  const cell=node('span',undefined,'hm-comparison-cell');
+  cell.append(node('small',label,'hm-mobile-label'),node('span',value,tone));
+  if(detail)cell.append(node('small',detail));
+  return cell;
 }
 function stressTrack(value,benchmark){
   const track=div('hm-track');track.setAttribute('aria-hidden','true');
@@ -134,8 +159,8 @@ export function renderMonitor(host,ctx,slug,data){
   }
   pick.value=episode.id;
   const context=div('hm-muted');toolbar.append(pickLabel,context);monitor.append(toolbar);
-  monitor.append(node('small','Dot = current pressure · Tick = highest rated pressure during the selected episode. Select a metric for its chart.','hm-muted'));
-  const thermo=div('hm-thermo');monitor.append(thermo);board.append(monitor);
+  monitor.append(node('small','Dot = current pressure · Tick = highest rated pressure during the selected episode. Difference is latest minus reference in percentage points. Select a metric for its chart.','hm-muted'));
+  const thermo=div('hm-thermo'),tip=chartTooltip(thermo);monitor.append(thermo);board.append(monitor);
   const detail=panel('Metric history','history');detail.tabIndex=-1;board.append(detail);
   const scorecard=panel('Scorecard by group','scorecard');board.append(scorecard);
   function select(f){
@@ -143,14 +168,24 @@ export function renderMonitor(host,ctx,slug,data){
   }
   function renderThermo(){
     thermo.replaceChildren();
-    const head=div('hm-line hm-scale');head.append(node('span','Metric'),node('span','Cool   ·   Warm   ·   Hot'),node('span','Latest'),node('span','Pressure'));thermo.append(head);
+    const head=div('hm-line hm-scale');head.append(node('span','Metric'),node('span','Cool   ·   Warm   ·   Hot'),node('span','Latest'),node('span','Reference event'),node('span','Difference'),node('span','Pressure'));thermo.append(head);
     const sorted=[...fields].sort((a,b)=>(current(b).heat??-1)-(current(a).heat??-1));
     for(const f of sorted){
       const {r,heat,dated}=current(f),ref=historical(f.rows,episode),b=btn('',()=>select(f));b.className='hm-line';
       b.setAttribute('aria-pressed',String(active===f));
-      const name=node('span',f.label);const value=node('span',figure(r?.[1],f.unit));
-      b.append(name,stressTrack(heat,ref?.[2]),value,dated?node('b','Dated','hm-muted'):signal(heat));
-      b.title=f.label+' · '+(r?.[0]||'No reading')+' · '+fmt(heat)+' / 100 · '+episode.name+' '+fmt(ref?.[2]);thermo.append(b);
+      const diff=compareReadings(f,r,ref);
+      const latestValue=figure(r?.[1],f.unit),refValue=figure(ref?.[1],f.unit);
+      b.append(node('span',f.label),stressTrack(heat,ref?.[2]),
+        comparisonCell('Latest',latestValue,r?.[0]),
+        comparisonCell('Reference event',refValue,ref?.[0]),
+        comparisonCell('Difference',diff.amount,r && ref?diff.meaning:null,diff.tone),
+        dated?node('b','Dated','hm-muted'):signal(heat));
+      bindMark(b,tip,()=>[f.label,[
+        ['Latest',r?differenceFormat.format(r[1])+' '+f.unit:'No reading','#72b8d5',r?.[0]],
+        [episode.name,ref?differenceFormat.format(ref[1])+' '+f.unit:'No observation','#c6d3e0',ref?.[0]],
+        ['Latest minus reference',diff.amount,{cool:'#54d5ab',hot:'#ff818c',unrated:'#9daebd'}[diff.tone],diff.meaning]
+      ]]);
+      thermo.append(b);
     }
   }
   function renderDetail(){
