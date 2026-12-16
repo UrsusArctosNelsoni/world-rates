@@ -327,5 +327,4 @@ body[data-workspace="rates"] select:focus-visible {
 .hm-legend{flex-wrap:wrap;gap:.45rem 1rem;margin:.6rem 0;font-size:.85rem}
 .hm-legend>span{gap:.45rem}.hm-legend-dot{width:9px;height:9px;border-radius:50%;background:currentColor}
 .hm-legend-tick{height:16px;border-left:2px solid currentColor}
-.hm-score-track{display:grid;gap:.6rem;min-width:0}
 @media(min-width:721px){.health-monitor .hm-multi .hm-line{grid-template-columns:minmax(9rem,1.25fr) minmax(5rem,2.4fr) minmax(6rem,.65fr) minmax(5.7rem,.5fr)}}

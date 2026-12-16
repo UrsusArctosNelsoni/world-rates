@@ -248,17 +248,15 @@ export function renderMonitor(host,ctx,slug,data){
     detail.append(source);
   }
   function renderGroups(){
+    const referenceEvent=episode || events.find(e=>e.id===({mexico:'tequila',brazil:'br-recession'}[slug]||'financial'));
     scorecard.replaceChildren(node('h2','Scorecard by group'));
-    const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',episode?.name||'Event markers'),node('span','Pressure'));scorecard.append(captions);
+    const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',referenceEvent.name),node('span','Pressure'));scorecard.append(captions);
     for(const group of groups){
       const items=fields.filter(f=>f.group===group),h=node('h3',group);
       scorecard.append(h);
       for(const f of items){
-        const {r,heat}=current(f),refs=references(f),ref=refs[0].row,b=btn('',()=>select(f));b.className='hm-score-row';
-        const comparison=div('hm-score-track');
-        if(episode)comparison.append(node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'));
-        comparison.append(stressTrack(heat,refs));
-        b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),comparison,signal(heat));attachReadings(b,f,r,refs,episode?compareReadings(f,r,ref):null);scorecard.append(b);
+        const {r,heat}=current(f),ref=historical(f.rows,referenceEvent),b=btn('',()=>select(f));b.className='hm-score-row';
+        b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'),signal(heat));scorecard.append(b);
       }
     }
   }
