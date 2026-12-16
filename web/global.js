@@ -165,17 +165,33 @@ function bindMap(root){
 }
 function overview(ctx,markets){
   const list=markets.filter(m=>m.name!=='Euro area'),us=markets.find(m=>m.name==='United States'),bund=markets.find(m=>m.name==='Germany');
-  const ref=bund?.ten?bund:us?.ten?us:null;
-  const legend={title:'Spread vs '+(ref?.name||'benchmark'),bands:[['up to 150','#dcfadd'],['up to 300','#fff9bd'],['more','#ffdddd']]};
-  const map=mapView(ctx,markets,'10 Years Government Bond Yield',m=>{const p=aligned(m,ref);return {label:m.ten?pct(m.ten.yields[10])+(p?' · '+bp(p.value)+' vs '+ref.name:''):'No 10-year yield',color:band(p?.value),url:m.countryUrl};},legend,maxDate(list.map(m=>m.ten?.date)));
+  const snapshot=ctx.bondMarkets;
+  const quotes=snapshot?.markets || {};
+  const referenceCell=(text,value,url,title)=>value==null?empty():cell('<a href="'+escape(url)+'" title="'+escape(title)+'">'+escape(text)+'</a>',value);
+  const legend={title:'Spread vs Germany',bands:[['up to 150','#dcfadd'],['up to 300','#fff9bd'],['more','#ffdddd']]};
+  const map=mapView(ctx,markets,'10 Years Government Bond Yield',m=>{
+    const quote=quotes[m.key];
+    const spread=quote?quote.spreads[0]:aligned(m,bund)?.value;
+    const yield10=quote?quote.ten:m.ten?.yields[10];
+    return {label:numeric(yield10)?pct(yield10)+(numeric(spread)?' · '+bp(spread)+' vs Germany':''):'No 10-year yield',color:band(spread),url:m.countryUrl};
+  },legend,maxDate([snapshot?.asOf?.slice(0,10),...list.map(m=>m.ten?.date)]));
   const records=list.map(m=>{
+    const quote=quotes[m.key];
+    if(quote){
+      const title='World Government Bonds · '+snapshot.asOf+(snapshot.cached?' · cached':'');
+      const marketCell=(text,value)=>referenceCell(text,value,m.countryUrl,title);
+      const y=referenceCell(pct(quote.ten),quote.ten,m.countryUrl,title+(quote.estimated?' · estimated 10-year yield':''));
+      if(quote.estimated)y.text+=' <sup title="Estimated from other maturities">*</sup>';
+      return [countryCell(m.name,m.countryUrl),marketCell(quote.grade,quote.grade),y,
+        marketCell(pct(quote.policy,2),quote.policy),...quote.spreads.map(v=>marketCell(bp(v),v))];
+    }
     const p=m.policy.discontinued?null:m.policyLast;
     const keyRate=p?(p[1]+p[2])/2:null;
     const sameDay=p&&m.ten&&m.source.frequency!=='monthly'?m.policyRows.findLast(r=>r[0]<=m.ten.date):null;
     const d=sameDay?delta(m.ten.yields[10],(sameDay[1]+sameDay[2])/2):null;
     return [countryCell(m.name,m.countryUrl),ratingCell(m,'S&P'),quoteCell(m),p?cell('<span title="Policy target; ranges shown at midpoint for spread calculations">'+escape(target(p))+'</span>',keyRate):empty(),spreadCell(m,10,bund,10),spreadCell(m,10,us,10),d!=null?cell(bp(d),d):empty()];
   });
-  return map+'<section class="after-chart">'+info('The map groups markets by their <b>10-year yield spread</b> in basis points. Select a country for its curve. <b>M</b> marks a monthly average. A dash indicates an unavailable observation.<br>Click a column heading to sort.')+table(['Country','S&P','Yield','Rate','Bund','T-Note','Bank Rate'],records,{groups:[['',1],['Rating',1],['10Y Bond',1],['Bank',1],['Spread vs',3]],order:2})+footnote('Daily pairs use common observation dates. Comparisons with a monthly benchmark use completed-month averages. Hover a spread for its period.')+'</section>'+resources('Government bond yields','Government bond yields describe borrowing costs at different maturities. Select a country to inspect its curve, or open a yield or spread for observed history.');
+  return map+'<section class="after-chart">'+(snapshot?.asOf?'<p class="source-foot">'+link('https://www.worldgovernmentbonds.com/','World Government Bonds')+' · '+Object.keys(quotes).length+' markets · '+escape(snapshot.asOf.replace('T',' ').replace('Z',' UTC'))+(snapshot.cached?' · cached':'')+' · * estimated 10-year yield · '+link(new URL('/bond-market-coverage.csv',location.origin).href,'Country coverage (CSV)')+'</p>':'')+info('The map groups markets by their <b>10-year yield spread</b> in basis points. Select a country for its curve. <b>M</b> marks a monthly average. A dash indicates an unavailable observation.<br>Click a column heading to sort.')+table(['Country','S&P','Yield','Rate','Bund','T-Note','Bank Rate'],records,{groups:[['',1],['Rating',1],['10Y Bond',1],['Bank',1],['Spread vs',3]],order:2})+footnote('World Government Bonds spreads use the values published in its ranking. Additional markets use aligned provider observations.')+'</section>'+resources('Government bond yields','Government bond yields describe borrowing costs at different maturities. Select a country to inspect its curve, or open a yield or spread for observed history.');
 }
 function spreads(){
   return info('Each <b>10-year yield spread</b> is the row country’s yield minus the column country’s yield, in basis points.')+

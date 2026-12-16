@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import json
 import shutil
 from pathlib import Path
+import bond_market_snapshot
 from credit_sources import build_credit
 from decision_calendars import attach_calendars
 from economy_build import build_economy
@@ -31,14 +32,14 @@ if __name__ == '__main__':
     (dist/'explorer.html').unlink(missing_ok=True)
     if (dist/'review').exists():
         shutil.rmtree(dist/'review')
-    shutil.copy(ROOT/'observations.json',dist/'yields.json')
+    snapshot = bond_market_snapshot.build(dist)
+    yields = json.loads((ROOT/'observations.json').read_text())
     shutil.copy(ROOT/'audit/data-map.md',dist/'connections.md')
     policy_file = dist/'policy.json'
     previous = json.loads(policy_file.read_text()) if policy_file.exists() else {}
     policy_checks = {}
     rates = policy_snapshot(previous, checks=policy_checks)
     attach_calendars(rates)
-    policy_file.write_text(json.dumps(rates,separators=(',',':')))
     credit_file = dist/'credit.json'
     previous_credit = json.loads(credit_file.read_text()) if credit_file.exists() else {}
     credit = build_credit()
@@ -52,6 +53,9 @@ if __name__ == '__main__':
             if kind == 'ratings' and (credit.get('publicRatingSnapshot') or credit.get('ratingsCoverage') != previous_credit.get('ratingsCoverage')):
                 continue
             credit[kind] = previous_credit[kind]
+    bond_market_snapshot.fill_missing(snapshot, yields, rates, credit)
+    (dist/'yields.json').write_text(json.dumps(yields, separators=(',', ':'), allow_nan=False))
+    policy_file.write_text(json.dumps(rates, separators=(',', ':'), allow_nan=False))
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))
     build_macro_comparisons(dist / "macro-comparisons")
     build_quarterly_macro(dist / "quarterly-macro")

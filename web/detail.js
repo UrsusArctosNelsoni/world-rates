@@ -203,7 +203,7 @@ export function setupCurve(host,title,series,subtitle='Government Bonds',attribu
   const validSeries=series.filter(s=>s.points.length);
   const enabled=new Set(validSeries.map(s=>s.name));const plot=host.querySelector('.dc-plot'),legend=host.querySelector('.dc-legend');
   function draw(){drawChart(plot,validSeries.filter(s=>enabled.has(s.name)),'curve','%');}
-  for(const s of series){s.lookup=new Map(s.points);const b=document.createElement('button');b.type='button';b.disabled=!s.points.length;b.setAttribute('aria-pressed',String(enabled.has(s.name)));b.innerHTML='<i class="dc-swatch" style="color:'+s.color+';border-top-style:'+(s.dashed?'dashed':'solid')+'"></i>'+esc(s.name);b.title=s.date?humanDate(s.date):'No observation available for this overlay';
+  for(const s of series){s.lookup=new Map(s.points);const b=document.createElement('button');b.type='button';b.disabled=!s.points.length;b.setAttribute('aria-pressed',String(enabled.has(s.name)));b.innerHTML='<i class="dc-swatch" style="color:'+s.color+';border-top-style:'+(s.dashed?'dashed':'solid')+'"></i>'+esc(s.name);b.title=s.date?humanDate(s.date):s.points.length?s.name:'No observation available for this overlay';
     b.onclick=()=>{if(enabled.has(s.name))enabled.delete(s.name);else enabled.add(s.name);b.setAttribute('aria-pressed',String(enabled.has(s.name)));draw();};legend.append(b);}
   chartMenu(host,()=>[['Curve','Maturity (years)','Yield (%)','Observation date',...(attribution?['Source']:[])],...validSeries.flatMap(s=>s.points.map(p=>[s.name,...p,s.dates?.[p[0]]||s.date||'',...(attribution?[attribution]:[])]))]);draw();
 }
@@ -376,6 +376,19 @@ function maturityTables(ctx,k,day) {
   const heading = '<h3>Monthly secondary-market yields</h3><p>Banco de España Statistical Bulletin 22.6 and 22.7 · ' + esc(period || 'No published period') + note + '</p>';
   return primary + heading + (period ? latestCountryTable(ctx,k,period,monthly) : '');
 }
+function publishedMaturities(ctx,slug,curve){
+  const nativeTerms=tenors(ctx.rows(slug));
+  const cells=curve.terms.map(t=>{
+    const year=t.months/12,local=nativeTerms.find(n=>Math.abs(n-year)<.001);
+    const path=local===undefined || ctx.yields[ctx.names[slug]]?.source==='World Government Bonds'?'https://www.worldgovernmentbonds.com'+yieldURL(slug,year):yieldURL(slug,local);
+    return [link(path,termName(year)),show(t.value),
+    ...t.changes.map(v=>bondChangeCell(v)),show(t.price,2,''),
+    ...t.priceChanges.map(v=>bondChangeCell(v,'price')),show(t.growth,3,''),esc(t.date)];
+  });
+  return table(['Residual maturity','Last','Chg 1M','Chg 6M','Chg 12M','Last','Chg 1M','Chg 6M','Chg 12M','Capital growth of 1 unit','Last update'],cells,
+    '<tr><th></th><th colspan="4">Annualized yield</th><th colspan="4">Constant maturity zero coupon price</th><th colspan="2"></th></tr>')+
+    '<p class="detail-source">'+link('https://www.worldgovernmentbonds.com/country/'+slug+'/','World Government Bonds')+' · '+esc(curve.date)+(curve.cached?' · cached':'')+'</p>';
+}
 function yearEndCurve(ctx,k){
   const series=ctx.rows(k),tranches=tenors(series),lastByYear=new Map();for(const row of series)lastByYear.set(row.date.slice(0,4),row);
   return '<p>Latest available observation for each calendar year. Each maturity opens its historical series.</p>'+table(['Period',...tranches.map(termShort)], [...lastByYear.entries()].reverse().slice(0,30).map(([y,r])=>[y+'<small>'+r.date+'</small>',...tranches.map(t=>valid(value(r,t))?link(yieldURL(k,t),show(value(r,t))):'—')]));
@@ -487,9 +500,27 @@ function countryPage(ctx,k){
     [n+' Government Bonds Prices',priceTable(k,termList,r)]];
   const points=curvePoints(ctx.countrySnapshot?curveSnapshot(rows,r?.date,ctx.yields[n]?.frequency):r);
   if(ctx.countrySnapshot){
+    const market=ctx.bondMarkets?.markets?.[k],published=market?.curve;
+    if(published?.history.length){
+      const historical=table(['Period',...published.historyTerms,'10Y − 2Y'],published.history.map(([period,...values])=>
+        [esc(period),...values.slice(0,-1).map(v=>show(v)),bp(values.at(-1))]));
+      sections[2][1]=historical+'<p class="detail-source">'+link('https://www.worldgovernmentbonds.com/country/'+k+'/','World Government Bonds')+' · '+esc(published.date)+'</p>'+
+        (ctx.yields[n]?.source==='World Government Bonds'?'':'<h3>National source history</h3>'+sections[2][1]);
+    }
+    if(published?.ratings.length){
+      sections[4][1]+='<h3>World Government Bonds ratings</h3>'+table(ratingHeaders,ratingRows(published.ratings));
+    }
     const benchmark=points.length===1?points[0][0]:null;
-    ctx.countrySnapshot(ctx,{slug:k,sections,info,latest:r,points,yield10:s10,yield2:s2,
+    ctx.countrySnapshot(ctx,{slug:k,sections,info,publishedTable:published?publishedMaturities(ctx,k,published):'',latest:r,points,yield10:s10,yield2:s2,
       benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
+    const publishedHost=ctx.app.querySelector('#published-curve');
+    if(publishedHost){
+      const bands=['Latest','1M ago','6M ago','12M ago'].map((name,i)=>({name,color:COLORS[i],thick:!i,dashed:!!i,
+        dates:i?{}:Object.fromEntries(published.terms.map(t=>[t.months/12,t.date])),
+        points:(published.bands[name]||[]).map(([m,v])=>[m/12,v])}));
+      setupCurve(publishedHost,n+' government bond yields',bands,'World Government Bonds · '+published.date,'World Government Bonds');
+      sortTables(ctx.app.querySelector('#us-maturities'));
+    }
     const history=ctx.app.querySelector('#profile-benchmark');
     if(history)setupHistory(history,termName(benchmark)+' government yield',seriesFor(rows,benchmark),'%');
   }else page(ctx,title,hero,sections,info);

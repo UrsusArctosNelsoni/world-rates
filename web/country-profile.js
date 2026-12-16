@@ -189,7 +189,7 @@ function snapshotMacro(slug,macroData,gdpData){
   return group;
 }
 
-export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield10,yield2,benchmarkLabel,historicalCurve}){
+export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield10,yield2,benchmarkLabel,historicalCurve,publishedTable}){
   const country=ctx.names[slug],isUS=slug==='united-states';
   const policy=ctx.rates[country],policyRow=policy?.rows?.at(-1),yieldFeed=ctx.yields[country];
   const hasCurve=points.length>=2,hasYields=points.length>0;
@@ -292,7 +292,22 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
       node('p','One reported maturity · '+(yieldFeed.frequency || 'historical')+' observations · latest '+latest.date,'us-muted'),chart,tableLink);
   }
   if(quotes.childElementCount || rateNotes.childElementCount || ratings.size)top.append(summary);
-  if(hasYields)top.append(curve);
+  if(publishedTable){
+    const market=ctx.bondMarkets.markets[slug],snapshot=market.curve;
+    const published=node('section',undefined,'us-box us-curve');
+    published.id='published-yield-curve';
+    const chart=node('div');chart.id='published-curve';
+    const caption=node('small',undefined,'us-muted');
+    caption.append(link('World Government Bonds','https://www.worldgovernmentbonds.com/country/'+slug+'/'),
+      ' · '+snapshot.date+((snapshot.cached || ctx.bondMarkets.cached)?' · cached':''));
+    const quote=node('p', '10Y '+(finite(market.ten)?market.ten.toFixed(3)+'%':'—')+(market.estimated?' (estimated)':'')+' · Bank rate '+pct(market.policy)+' · S&P '+(market.grade || '—'));
+    published.append(node('h2','Government yield curve'),chart,caption,quote,tableLink);
+    top.append(published);
+    if(hasYields && yieldFeed?.source!=='World Government Bonds'){
+      const other=disclosure('National source · '+(yieldFeed.source || country),'national-yield-curve','');
+      other.lastChild.append(curve);published.append(other);
+    }
+  }else if(hasYields)top.append(curve);
   root.append(top);
   let health;
   if(ctx.economy?.countries?.[slug]){
@@ -324,13 +339,14 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   const risk=node('section',undefined,'us-box us-signals'),signals=node('div');risk.id='us-signals';risk.append(node('h2','Signals to watch'),signals);root.append(risk);
   const details=node('section',undefined,'us-box us-drilldowns');
   details.id='us-details';details.append(node('h2','Rates & credit detail'));
-  if(hasYields){
-    const maturities=disclosure('Yields by maturity','us-maturities','');
+  if(publishedTable)details.append(disclosure('Yields by maturity','us-maturities',publishedTable));
+  if(hasYields && (!publishedTable || yieldFeed?.source!=='World Government Bonds')){
+    const maturities=publishedTable?disclosure('National source maturities','national-maturities',''):disclosure('Yields by maturity','us-maturities','');
     if(historicalCurve)maturities.lastChild.append(calendar,curveHost);
     maturities.lastChild.append(staging.querySelector('#curve-table'));details.append(maturities);
   }
   const drilldowns=[
-    [2,'Yield history',hasYields],[3,'Domestic spreads',hasCurve || historicalCurve],
+    [2,'Yield history',hasYields || Boolean(publishedTable)],[3,'Domestic spreads',hasCurve || historicalCurve],
     [7,sections[7][0],true],[4,'Credit ratings',true],
     [5,'Monetary policy',finite(lower)],[6,'Sovereign CDS',cds],[8,'Illustrative bond prices',hasYields]
   ];

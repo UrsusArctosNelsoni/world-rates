@@ -10,6 +10,8 @@ Each build refreshes the RSS and Atom sources listed in `news_feeds.py` and writ
 
 ## Government yields
 
+The bond markets ranking follows the [World Government Bonds overview](https://www.worldgovernmentbonds.com/). Each build discovers its listed countries and reads their published country tables and four comparison curves. The market table uses the publisher’s S&P entry, ten-year yield, policy rate and three spreads, including its estimated-ten-year flag. The country profile labels the market snapshot separately from the national series. Maturity rows retain individual quote dates, changes, zero-coupon prices and capital growth. The country coverage CSV records the number and maturities of published quotes in each market. A failed refresh retains the dated snapshot and marks it cached.
+
 | Provider | Series and methodology | Frequency and use |
 |---|---|---|
 | US Department of the Treasury | Daily nominal Treasury par yield curve, annual files identified through the rates manifest, including fractional-month bills where published | Daily US curve. Cite the US Treasury. [Treasury manifest](https://home.treasury.gov/api/rates/manifest.json) |
