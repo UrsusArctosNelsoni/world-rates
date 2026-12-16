@@ -1,4 +1,4 @@
-import {prependCountryFlag} from './country-flags.js';
+import {countryCode,prependCountryFlag} from './country-flags.js';
 import {bindMark,chartTooltip} from './chart-tooltip.js';
 
 const labels=['Weak','Soft','Mixed','Firm','Strong'];
@@ -82,6 +82,30 @@ export async function mountMonitorPage(host,ctx,slug){
     }
   },slug);
 }
+function comparisonGuide(plot,q){
+  const guide=el('section',undefined,'health-comparison-guide');
+  guide.append(el('h2','How to read this chart'),
+    el('p','Farther right means a higher economic health score (0–100). Above the zero line, the score has improved since the same quarter last year. Below it, the score has fallen.'));
+  const key=el('p','Flag outlines are ');
+  key.append(el('span','green for improvement','positive'),', ',el('span','red for decline','negative'),
+    ', and gray for no change. Larger flags represent larger economies by annual nominal GDP in US dollars. Select a flag to open its monitor.');
+  guide.append(key);
+  const mexico=plot.find(p=>p.slug==='mexico'),portugal=plot.find(p=>p.slug==='portugal');
+  if(mexico && portugal){
+    const movement=p=>p.dy===0?'held at '+fmt(p.score):
+      (p.dy>0?'rose':'fell')+' from '+fmt(p.score-p.dy)+' to '+fmt(p.score);
+    const example=el('p');
+    example.append(el('strong',q+' example. '),'Mexico '+movement(mexico)+' and Portugal '+movement(portugal)+'.');
+    if((mexico.score-portugal.score)*(mexico.dy-portugal.dy)<0){
+      const higher=mexico.score>portugal.score?mexico:portugal;
+      const stronger=mexico.dy>portugal.dy?mexico:portugal;
+      example.append(' '+higher.c.name+' had the higher score, while '+stronger.c.name+' had the stronger one-year change.');
+    }
+    guide.append(example);
+  }
+  return guide;
+}
+
 export function mountHealthComparison(host,ctx){
   host.classList.add('economy-health');
   return draw(host,data=>{
@@ -107,17 +131,34 @@ export function mountHealthComparison(host,ctx){
       label(10,17,'One-year change (points)','start');label(350,226,'Economy health (0–100)');
       const max=Math.max(...plot.map(p=>p.c.gdpSize)),tip=chartTooltip(svg);
 
-      for(const p of plot){
-        const a=svgNode('a',{href:p.href,'aria-label':'Open '+p.c.name+' economy health'});
+      // Paint the largest economies first so smaller flags remain selectable.
+      for(const p of plot.slice().sort((a,b)=>b.c.gdpSize-a.c.gdpSize)){
+        const radius=24*Math.sqrt(p.c.gdpSize/max);
         const color=p.dy>0?'#40c89c':p.dy<0?'#ed7984':'#91a5bb';
-        a.append(svgNode('circle',{cx:x(p.score),cy:y(p.dy),r:24*Math.sqrt(p.c.gdpSize/max),fill:color,'fill-opacity':0.7,stroke:color}));
-        const tag=svgNode('text',{x:x(p.score),y:y(p.dy)-24*Math.sqrt(p.c.gdpSize/max)-4,'text-anchor':'middle',fill:'#e1eaf2','font-size':12});
-        tag.textContent=p.c.iso2 || p.c.name;a.append(tag);svg.append(a);
-        bindMark(a,tip,()=>[p.c.name,[[q,fmt(p.score)+' / 100',color],['YoY',signed(p.dy)+' points',color],['GDP · '+p.c.gdpYear,fmt(p.c.gdpSize)+' USD bn',color]]]);
+        const a=svgNode('a',{href:p.href,class:'country-marker',tabindex:0,
+          transform:'translate('+x(p.score)+' '+y(p.dy)+')',
+          'aria-label':p.c.name+', health '+fmt(p.score)+' out of 100, one-year change '+signed(p.dy)+' points. Open monitor.'});
+        a.append(svgNode('circle',{r:Math.max(6,radius),fill:'transparent'}));
+        const disc=svgNode('g',{transform:'scale('+radius/6+')','aria-hidden':'true'});
+        disc.append(svgNode('circle',{r:6,fill:'#263241'}));
+        const code=countryCode(p.c.name);
+        if(code){
+          const holder=svgNode('foreignObject',{x:-6,y:-6,width:12,height:12});
+          holder.append(el('span',undefined,'flag flag-'+code));
+          disc.append(holder);
+        }else{
+          const fallback=svgNode('text',{y:2,'text-anchor':'middle',fill:'#e1eaf2','font-size':6});
+          fallback.textContent=p.c.iso2||p.c.name.slice(0,2);
+          disc.append(fallback);
+        }
+        a.append(disc,svgNode('circle',{r:radius,fill:'none',stroke:color,'stroke-width':1.25,class:'health-flag-outline'}));
+        svg.append(a);
+        bindMark(a,tip,()=>[p.c.name,[[q,fmt(p.score)+' / 100','#b4c1d0'],['One-year change',signed(p.dy)+' points',color],['GDP · '+p.c.gdpYear,fmt(p.c.gdpSize)+' USD bn','#b4c1d0']]]);
       }
-      host.append(svg);
+      host.append(svg,el('small',q,'us-muted'),comparisonGuide(plot,q));
+    }else{
+      host.append(el('p','No economies have a current score, a score one year earlier and a GDP reading for this comparison.','us-muted'));
     }
-    host.append(el('p',q+' · Bubble area represents annual nominal GDP in USD. Select a country for its sources and component scores.','us-muted'));
     const t=table(['Economy','Health / 100','Quarterly change','One-year change','GDP year']);
     for(const p of points){
       const a=link(p.c.name,p.href);prependCountryFlag(a,p.c.name);
