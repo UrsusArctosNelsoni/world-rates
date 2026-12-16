@@ -394,18 +394,32 @@ export function renderMonitor(host,ctx,slug,data){
     detail.append(source);
   }
   function renderGroups(){
-    const referenceEvent=episode || events.find(e=>e.id===(slug==='united-states'?'financial':firstEvent));
-    const key=node('small','Latest and event readings · ','hm-muted');
-    key.append(node('span','Green = better','cool'),' · ',node('span','Red = worse','hot'));
-    scorecard.replaceChildren(node('h2','Scorecard by group'),key);
-    const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',referenceEvent.name),node('span','Pressure'));scorecard.append(captions);
+    scorecard.replaceChildren(node('h2','Scorecard by group'));
+    scorecard.classList.toggle('hm-score-overview',!episode);
+    if(episode){
+      const key=node('small','Latest and event readings · ','hm-muted');
+      key.append(node('span','Green = better','cool'),' · ',node('span','Red = worse','hot'));
+      scorecard.append(key);
+    }
+    const captions=div('hm-score-row hm-muted');
+    captions.append(node('span','Indicator'),node('span','Latest reading'));
+    if(episode)captions.append(node('span',episode.name));
+    captions.append(node('span','Pressure'));
+    scorecard.append(captions);
     for(const group of groups){
-      const items=fields.filter(f=>f.group===group),h=node('h3',group);
-      scorecard.append(h);
-      for(const f of items){
-        const {r,heat}=current(f),ref=historical(f,referenceEvent),b=btn('',()=>select(f));b.className='hm-score-row';
-        b.append(node('span',f.label),scorecardReading(f,r,ref,'—'),
-          scorecardReading(f,ref,r,'No event reading'),signal(heat));
+      scorecard.append(node('h3',group));
+      for(const f of fields.filter(f=>f.group===group)){
+        const {r,heat}=current(f);
+        const b=btn('',()=>select(f));
+        b.className='hm-score-row';
+        b.append(node('span',f.label));
+        if(episode){
+          const ref=historical(f,episode);
+          b.append(scorecardReading(f,r,ref,'—'),scorecardReading(f,ref,r,'No event reading'));
+        }else{
+          b.append(node('span',r?figure(r[1],f.unit)+' · '+r[0]:'—'));
+        }
+        b.append(signal(heat));
         scorecard.append(b);
       }
     }
