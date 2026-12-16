@@ -1,4 +1,4 @@
-import {healthDial} from './health-dial.js';
+import {healthDial,healthDialColor} from './health-dial.js';
 import {countryEvents} from './health-events.js';
 import {prependCountryFlag} from './country-flags.js';
 import {bindAxis,bindMark,chartTooltip} from './chart-tooltip.js';
@@ -261,7 +261,10 @@ export function renderMonitor(host,ctx,slug,data){
   const q=c.current,ageDays=(Date.now()-Date.UTC(+q.slice(0,4),3*Number(q.at(-1)),0))/86400000;
   const score=ageDays<=data.maxAgeDays+1?c.history[q]?.score:null;
   const quarter=c.history[q]||{};
-  scorebox.append(node('span',investor?'Composite pressure':'Composite health','hm-kicker'),node('strong',Number.isFinite(score)?score+' / 100':'Insufficient current data'),node('small',q+(investor?' · Higher means more pressure':' · Higher is healthier')));
+  const headline=node('strong',Number.isFinite(score)?String(score):'Insufficient current data');
+  const headlineColor=healthDialColor(score,100,investor);
+  if(headlineColor)headline.style.color=headlineColor;
+  scorebox.append(node('span',investor?'Composite pressure':'Composite health','hm-kicker'),headline,node('small',q+(investor?' · Higher means more pressure':' · Higher is healthier')));
   scorebox.append(btn('Composite history',()=>select(compositeField)));
   const other=investor?country:country.pressure;
   if(other){
