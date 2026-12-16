@@ -3,7 +3,7 @@ body{background:var(--bg);color:var(--fg);font:13px/1.48 Consolas,"Liberation Mo
 .terminal-head,.workspace-strip,.rate-tabs{padding:0 max(14px,calc((100% - 1732px)/2));border-bottom:1px solid var(--line);background:#080a0d}
 .terminal-head,.workspace-strip{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .terminal-head{min-height:51px;background:#020304}.terminal-head strong{font-size:22px;letter-spacing:.025em}.terminal-head em{color:var(--accent);font-style:normal}
-a{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted);font-size:12px}
+a,.health-monitor #scorecard > h3{color:#ffc266}.terminal-head a,.workspace-strip>a:last-child{color:var(--muted);font-size:12px}
 .workspace-strip{justify-content:flex-start;min-height:44px}.workspace-name{background:var(--accent);color:#110c04;padding:13px 16px;font-weight:bold}.workspace-strip label{display:flex;align-items:center;gap:8px;color:var(--muted)}.workspace-strip>a:last-child{margin-left:auto}
 .rate-tabs{display:flex;gap:0;overflow:auto;position:sticky;top:0;z-index:9}
 .rate-tabs a{display:block;padding:12px 14px;color:var(--muted);font:600 12px/1.3 inherit;font-size:12px;text-transform:uppercase;border-bottom:2px solid transparent}.rate-tabs [aria-current]{color:var(--accent);border-color:var(--accent)}
@@ -314,7 +314,6 @@ body[data-workspace="rates"] select:focus-visible {
 .hm-summary p{margin:.4rem 0}.hm-kicker,.hm-panel h3{font-size:12px;text-transform:uppercase;letter-spacing:.045em}
 .hm-kicker,.hm-muted,.health-monitor small,.hm-source{color:var(--hm-muted)}.health-monitor .hot{color:var(--hm-hot)}.health-monitor .warm{color:var(--hm-warm)}.health-monitor .cool{color:var(--hm-cool)}.health-monitor .unrated{color:var(--hm-muted)}
 .hm-panel{padding:clamp(.65rem,1.4vw,1.1rem);margin:0 0 .8rem;background:#0c141d;border:1px solid var(--hm-line);border-radius:7px;scroll-margin-top:1rem}.hm-panel h2{font-size:1rem;color:#ffb145;margin:0 0 .8rem}.hm-panel h3{color:var(--hm-muted);margin:1rem 0 .3rem}
-.health-monitor #scorecard > h3{color:#ffdc55}
 .health-monitor .hm-scale,.health-monitor .hm-line,.health-monitor .hm-score-row{display:grid;grid-template-columns:minmax(8rem,1.3fr) minmax(4rem,2fr) repeat(3,minmax(5.5rem,.7fr)) minmax(5.7rem,.5fr);align-items:center;gap:1rem;text-align:left}
 #app .health-monitor button.hm-line,#app .health-monitor button.hm-score-row{font:inherit;color:inherit;width:100%;border:0;border-bottom:1px solid #22303b;border-radius:0;padding:.45rem .3rem;background:transparent}
 #app .health-monitor button.hm-line:hover,#app .health-monitor button.hm-line[aria-pressed=true],#app .health-monitor button.hm-score-row:hover{background:#1a2631}
