@@ -6,6 +6,7 @@ from pathlib import Path
 from credit_sources import build_credit
 from decision_calendars import attach_calendars
 from economy_build import build_economy
+from economy_health import build_health
 from economy_dashboards import build_dashboards
 from fitted_curves import build as build_fitted_curves
 from global_fx import build_global_fx
@@ -55,6 +56,7 @@ if __name__ == '__main__':
     build_macro_comparisons(dist / "macro-comparisons")
     build_quarterly_macro(dist / "quarterly-macro")
     build_economy(dist / "economy")
+    build_health(dist)
     build_peer_markets(dist / "economy", dist / "peer-markets.json")
     build_dashboards(dist / "economy", dist / "yields.json")
     market = build_mexico_fx(dist / 'mexico-fx.json')

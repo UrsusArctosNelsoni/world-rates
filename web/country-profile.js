@@ -294,6 +294,13 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   if(quotes.childElementCount || rateNotes.childElementCount || ratings.size)top.append(summary);
   if(hasYields)top.append(curve);
   root.append(top);
+  let health;
+  if(['united-states','mexico','brazil'].includes(slug)){
+    health=node('section',undefined,'us-box economy-health');
+    health.id='economy-health';
+    root.append(health);
+    import('./economy-health.js').then(({mountCountryHealth})=>mountCountryHealth(health,ctx,slug));
+  }
   const economicData=readEconomy(slug);
   // Both sections share the same country observations on the initial load.
   const macro=node('section',undefined,'us-box us-macro'),mh=node('div',undefined,'us-head');
@@ -334,7 +341,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   peers.querySelector('summary').id='peer-spreads';
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
-  const panels={summary:[top,macro,risk],rates:[details],growth:[growth],fx:[fx]};
+  const panels={summary:[top,...(health?[health]:[]),macro,risk],rates:[details],growth:[growth],fx:[fx]};
   function updateProfileMenu(scrollToTarget){
     const id=location.hash.slice(1);
     const target=document.getElementById(id);
@@ -345,7 +352,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     let items=[];
     if(group==='summary'){
       const curvePanel=top.querySelector('.us-curve');
-      items=[[summary,'Rates snapshot'],[curvePanel,'Yield curve'],[macro,'Economic environment'],[risk,'Signals to watch']];
+      items=[[summary,'Rates snapshot'],[curvePanel,'Yield curve'],[health,'Economy health'],[macro,'Economic environment'],[risk,'Signals to watch']];
     }
     if(group==='rates' || group==='growth'){
       const container=panels[group][0];

@@ -6,7 +6,7 @@ const economicPages=[
   ['Country table','table'],['Indicator charts','charts'],['Current-account breakdown','waterfall'],
   ['External financing mix','financing']
 ];
-const globalCharts=[['Fragility heatmap','heatmap'],['Yield vs vulnerability','scatter']];
+const globalCharts=[['Fragility heatmap','heatmap'],['Yield vs vulnerability','scatter'],['Economy health','health']];
 const markets=[
   ['Markets','/markets/'],['Inversions','/inverted-yield-curves/'],['Spreads','/spread-historical-data/'],
   ['Policy rates','/central-bank-rates/'],['Ratings','/world-credit-ratings/'],['Sovereign CDS','/sovereign-cds/']

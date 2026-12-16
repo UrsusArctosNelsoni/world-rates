@@ -162,7 +162,10 @@ export async function renderEconomy(ctx, slug, mode) {
   if(globalEconomyView(mode)){
     const host=node('section',undefined,'econ-dashboards');
     root.append(host);app.replaceChildren(root);
-    mountDashboards(host,{node,routeURL:ctx.routeURL}).view(mode);
+    if(mode==='health'){
+      const {mountHealthComparison}=await import('./economy-health.js');
+      mountHealthComparison(host,ctx);
+    }else mountDashboards(host,{node,routeURL:ctx.routeURL}).view(mode);
     return;
   }
   const country=ctx.names[slug] || slug;

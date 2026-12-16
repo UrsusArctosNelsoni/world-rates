@@ -1,4 +1,4 @@
-import {chartTooltip,bindMark} from './chart-tooltip.js';
+import {healthDial} from './health-dial.js';
 import {setupHistory} from './detail.js';
 import {assessFx} from './mexico-fx-signals.js';
 import {renderFxHistory} from './mexico-fx-history.js';
@@ -16,37 +16,6 @@ function sourceLink(label,url){
   if(!/^https?:\/\//i.test(url||''))return document.createTextNode(label||'');
   const a=element('a',label||'Source');
   a.href=url;return a;
-}
-
-// Five equal sectors. Scores of 1 and 5 point into the first and last sectors.
-function healthDial(score,title,label){
-  const ns='http://www.w3.org/2000/svg';
-  function shape(tag,attrs){
-    const node=document.createElementNS(ns,tag);
-    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
-    return node;
-  }
-  const svg=shape('svg',{viewBox:'0 0 220 112',class:'fx-dial',role:'img',tabindex:0,'aria-label':title+' · '+label});
-  function point(angle,r){
-    const rad=angle*Math.PI/180;
-    return [110+r*Math.cos(rad),105-r*Math.sin(rad)];
-  }
-  const colors=['#e9616e','#dd975b','#c6ae67','#74be94','#35cb91'];
-  colors.forEach((color,i)=>{
-    const start=180-i*36;
-    const path='M '+point(start-1,88).join(' ')+' A 88 88 0 0 1 '+point(start-35,88).join(' ');
-    const active=score!==null && i===Math.round(score)-1;
-    svg.append(shape('path',{d:path,fill:'none',stroke:color,'stroke-width':14,opacity:active?1:0.42}));
-    const [x,y]=point(start-18,67);
-    const tick=shape('text',{x,y,'text-anchor':'middle','dominant-baseline':'middle'});
-    tick.textContent=i+1;svg.append(tick);
-  });
-  if(score!==null){
-    const [x,y]=point(162-(score-1)*36,85);
-    svg.append(shape('line',{x1:110,y1:105,x2:x,y2:y,stroke:'currentColor','stroke-width':2.5,'stroke-linecap':'round'}),shape('circle',{cx:110,cy:105,r:4,fill:'currentColor'}));
-  }
-  bindMark(svg,chartTooltip(svg),()=>[title,[[label,score===null?'—':score+' / 5',colors[Math.round(score)-1]||'#a4b1c0']]]);
-  return svg;
 }
 
 function summarizeHorizon(rows){

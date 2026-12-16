@@ -293,3 +293,17 @@ body[data-workspace="rates"] select:focus-visible {
 .headline-list small{display:block;margin-top:2px}
 .news-panel [data-more]{margin-top:8px}
 @media(max-width:620px){.headline-list li{grid-template-columns:1fr;gap:2px}}
+
+.economy-health .health-grid{display:grid;grid-template-columns:minmax(135px,210px) minmax(0,1fr);align-items:center;gap:1.25rem}
+.economy-health .health-reading{text-align:center;display:grid;justify-items:center;gap:.25rem}
+.economy-health .health-reading strong{font-size:1.2rem}
+.economy-health .health-reading .fx-dial{width:min(100%,185px);margin:0}
+.economy-health .us-disclosure{padding:.4rem 0;margin:0}
+.economy-health details p{margin:.45rem 0}
+.economy-health details small{display:block}
+.economy-health details table{font-variant-numeric:tabular-nums;width:100%}
+.economy-health details{max-width:100%;overflow-x:auto}
+.economy-health .health-plot{width:100%;height:auto;max-height:340px;background:#0c131d;border:1px solid #273340;border-radius:6px}
+.economy-health .positive{color:#40c89c}.economy-health .negative{color:#ed7984}
+.economy-health .health-plot a:focus circle,.economy-health .health-plot a:hover circle{stroke:white;stroke-width:2}
+@media(max-width:640px){.economy-health .health-grid{grid-template-columns:1fr;gap:.5rem}.econ-dashboards.economy-health{overflow-x:auto}}
