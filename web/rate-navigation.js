@@ -52,7 +52,7 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     return next.href;
   }
   function profileURL(section,selected=country){
-    if(section==='monitor' && pilotCountries.has(selected))return url('/economy-health/'+selected+'/');
+    if(section==='monitor' && pilotCountries.has(selected))return new URL(url('/economy-health/'+selected+'/'),location.origin).href;
     if(section==='monitor')section='summary';
     if(section==='economy')return economicURL('table',selected);
     const next=new URL(url('/country/'+selected+'/'),location.origin);
