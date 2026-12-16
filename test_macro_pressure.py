@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from macro_pressure import build_pressure
+from sovereign_curves import SOURCES
 
 
 def raw(key, readings):
@@ -33,6 +34,22 @@ class GlobalMacroPressureTests(unittest.TestCase):
             self.assertEqual(y['rows'], [['2026-Q1', .75, 50, 0]])
             self.assertEqual(p['quotes']['2026-Q1']['referenceLevel'], 5.25)
             self.assertEqual(list(d['quotes']), ['2025-Q4'])
+
+    def test_archived_benchmark_backfills_gaps_and_prefers_live_revisions(self):
+        with TemporaryDirectory() as temp:
+            dist = Path(temp)
+            source, url, _ = SOURCES['Brazil']
+            feed = {'source': source, 'url': url, 'rows': [
+                {'date': '2020-06-30', 'yields': {'10': 8.0}}]}
+            def series():
+                (dist/'yields.json').write_text(json.dumps({'Brazil': feed}))
+                return build_pressure(dist, 'Brazil', [], ['2020-Q2'], '2020-Q2')['fields'][0]
+            y = series()
+            self.assertEqual(y['quotes']['2020-Q2']['level'], 8.0)
+            self.assertEqual(y['quotes']['2020-Q2']['referenceDate'], '2020-03-31')
+            self.assertEqual(y['rows'][0][3], 1)
+            feed['source'] = 'Different benchmark'
+            self.assertFalse(series()['rows'])
 
     def test_complete_six_channel_score_and_missingness(self):
         with TemporaryDirectory() as temp:

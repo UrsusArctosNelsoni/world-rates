@@ -92,19 +92,21 @@ function stressTrack(value,refs){
   return track;
 }
 function historyPlot(host,f,events,refs,range){
-  const all=f.rows;
+  const all=f.rows,composite=f.key==='composite';
+  if(composite && !all.length){host.append(node('p','No quarter has all required inputs for the composite.'));return;}
   if(!all.length){host.append(node('p','No published observations.'));return;}
   const last=ordinal(all.at(-1)[0]),first=ordinal(all[0][0]);
   let lo=first,hi=last;
   if(range==='Episode'){lo=ordinal(refs[0].event.start)-12;hi=ordinal(refs[0].event.end)+12;}
   else if(range!=='All')lo=Math.max(first,last-Number(range.slice(0,-1))*12);
   const pts=all.filter(r=>ordinal(r[0])>=lo&&ordinal(r[0])<=hi);
-  if(!pts.length){host.append(node('p','No observations in this window. Full history begins '+all[0][0]+'.','hm-muted'));return;}
+  if(!pts.length){host.append(node('p',composite?'No complete quarterly score in this window.':'No observations in this window. Full history begins '+all[0][0]+'.','hm-muted'));return;}
   const w=760,h=220,left=60,right=725,top=27,bottom=184;
   const values=pts.map(r=>r[1]);
   let low=Math.min(...values),high=Math.max(...values);
   const pad=(high-low)*0.08 || 1;low-=pad;high+=pad;
-  const x=v=>left+(right-left)*(v-lo)/Math.max(hi-lo,1);
+  if(composite){low=0;high=100;}
+  const x=v=>hi===lo?(left+right)/2:left+(right-left)*(v-lo)/Math.max(hi-lo,1);
   const y=v=>bottom-(bottom-top)*(v-low)/(high-low);
   const svg=svgNode('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':f.label+' history with economic event windows'});
   const line=(x1,y1,x2,y2,cls)=>svg.append(svgNode('line',{x1,y1,x2,y2,class:cls}));
@@ -125,16 +127,26 @@ function historyPlot(host,f,events,refs,range){
     if(printed.some(px=>Math.abs(px-center)<36))continue;
     label(center,17,e.start.slice(0,4));printed.push(center);
   }
-  for(let i=0;i<4;i++){const v=low+(high-low)*i/3;line(left,y(v),right,y(v),'hm-gridline');label(left-6,y(v)+4,fmt(v),'end');}
+  const intervals=composite?4:3;
+  for(let i=0;i<=intervals;i++){const v=low+(high-low)*i/intervals;line(left,y(v),right,y(v),'hm-gridline');label(left-6,y(v)+4,fmt(v),'end');}
   if(f.normal!==null && f.normal>=low && f.normal<=high)line(left,y(f.normal),right,y(f.normal),'hm-normal');
   const step=hi-lo>240?120:hi-lo>96?48:hi-lo>48?24:hi-lo>20?12:6;
-  for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)label(x(t),205,step>=12?Math.floor(t/12):Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0'));
+  if(composite){
+    let previousX=-Infinity;
+    for(const [i,r] of pts.entries()){
+      const pos=x(ordinal(r[0]));
+      if(i===0 || i===pts.length-1 || (pos-previousX>=90 && x(ordinal(pts.at(-1)[0]))-pos>=90)){
+        label(pos,205,r[0]);previousX=pos;
+      }
+    }
+  }else for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)label(x(t),205,step>=12?Math.floor(t/12):Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0'));
   let d='',previous;
   for(const r of pts){
     const t=ordinal(r[0]),limit=r[0].length===4 || previous?.[0].length===4?13:r[0].includes('Q')?4:2;
     d+=(previous && previous[3]===r[3] && t-ordinal(previous[0])<=limit?' L':' M')+x(t)+','+y(r[1]);previous=r;
   }
   svg.append(svgNode('path',{d,fill:'none',stroke:'var(--amber,#ffac32)','stroke-width':2}));
+  if(composite)for(const r of pts.slice(0,-1))svg.append(svgNode('circle',{cx:x(ordinal(r[0])),cy:y(r[1]),r:2.5,class:'hm-last'}));
   for(const {row,event,color} of refs){
     if(!row || ordinal(row[0])<lo || ordinal(row[0])>hi)continue;
     const pos=x(ordinal(row[0]));
@@ -145,6 +157,7 @@ function historyPlot(host,f,events,refs,range){
   const lastVisible=pts.at(-1);
   svg.append(svgNode('circle',{cx:x(ordinal(lastVisible[0])),cy:y(lastVisible[1]),r:4,class:'hm-last'}));
   host.append(svg);
+  if(composite)host.append(node('small',pts.length+' complete quarter'+(pts.length===1?'':'s')+' in view · '+pts[0][0]+(pts.length>1?' – '+pts.at(-1)[0]:'')+'. Gaps indicate missing inputs.','hm-muted'));
   bindAxis(svg,pts.map(r=>({x:x(ordinal(r[0])),y:y(r[1]),title:r[0],rows:[[f.label,figure(r[1],f.unit),'#ffac32'],['Pressure',band(r[2])+' · '+fmt(r[2]),'#98adbe']]})));
 }
 
@@ -318,7 +331,16 @@ export function renderMonitor(host,ctx,slug,data){
       detail.append(dialog);
     }
     if(f.target)stat('Inflation target',pctTarget(f.target), 'At latest observation');
-    for(const {event,row:ref} of refs)stat(event.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No event reading');
+    for(const {event,row:ref} of refs){
+      let comparison='No event reading';
+      if(ref)comparison=ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100');
+      else if(investor && f.key==='composite'){
+        const coverage=Object.entries(c.history).filter(([q])=>month(q)>=event.start && month(q)<=event.end)
+          .map(([,quarter])=>quarter.coverage).filter(Number.isFinite);
+        if(coverage.length)comparison='Best coverage: '+Math.max(...coverage)+' of '+scored.length+' inputs';
+      }
+      stat(event.name,figure(ref?.[1],f.unit),comparison);
+    }
     body.append(plot,stats);detail.append(body,node('p',f.summary||f.rationale,'hm-rationale'));
     if(f.key==='composite'){detail.append(link('Index methodology ↓','#method'));return;}
     const source=div('hm-source');source.append('Source · ');

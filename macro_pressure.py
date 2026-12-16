@@ -1,10 +1,15 @@
 """Retrospective quarterly global macro pressure. All twelve components have a fixed weight."""
 import calendar
+import csv
 import json
 import math
 from bisect import bisect_right
 from datetime import date
+from pathlib import Path
 from statistics import mean
+
+from sovereign_curves import SOURCES as CURVE_SOURCES
+from brazil_curve import ARCHIVE as BRAZIL_ARCHIVE
 
 from health_monitor import age_months, month_end
 
@@ -66,13 +71,28 @@ def _add(series, period, value, source, quote=None):
         series['quotes'][period] = quote
 
 
-def _changes(series, levels, quarters, lag):
+def _archived_yields(country, feed, series, live, archive):
+    """Merge dated observations only when the nominal benchmark definition matches."""
+    if country not in ('Brazil', 'Mexico') or feed.get('source') != CURVE_SOURCES[country][0]:
+        return {}
+    with archive.open(newline='') as stream:
+        older = {date.fromisoformat(row['date']): float(row['yield_10y'])
+                 for row in csv.DictReader(stream) if row['country'] == country}
+    for day in live:
+        older.pop(day, None)
+    if older:
+        url = BRAZIL_ARCHIVE if country == 'Brazil' else CURVE_SOURCES[country][1]
+        series['sources'].append([feed['source'] + ' · historical archive', url])
+    return older
+
+
+def _changes(series, levels, quarters, lag, archived=()):
     dates = sorted(levels)
     for quarter in quarters:
         end = _asof(dates, _quarter_end(quarter))
         ref = _asof(dates, _quarter_end(quarter, lag))
         if end and ref:
-            _add(series, quarter, levels[end] - levels[ref], 0,
+            _add(series, quarter, levels[end] - levels[ref], int(end in archived or ref in archived),
                  dict(date=end.isoformat(), level=levels[end], referenceDate=ref.isoformat(),
                       referenceLevel=levels[ref]))
 
@@ -166,7 +186,9 @@ def build_pressure(dist, country_name, fields, quarters, current, market_fields=
                     if isinstance(value := r['yields'].get('10'), (float, int)) and math.isfinite(value)}
     policy_levels = {date.fromisoformat(r[0]): mean(r[1:]) for r in [*policy.get('quarterEnds', []), *policy.get('rows', [])]
                      if len(r) == 3 and all(isinstance(x, (float, int)) and math.isfinite(x) for x in r[1:])}
-    _changes(y, yield_levels, quarters, 1)
+    archive = Path(__file__).resolve().parent / 'data' / 'macro-quarter-yields.csv'
+    older = _archived_yields(country_name, yields, y, yield_levels, archive)
+    _changes(y, older | yield_levels, quarters, 1, older)
     _changes(p, policy_levels, quarters, 2)
     raw = {f['key']: f for f in [*fields, *market_fields] if f}
     series = [y, p]
