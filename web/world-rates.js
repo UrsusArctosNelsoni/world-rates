@@ -65,6 +65,13 @@ export function openWorkspace(ctx,path){
   const navigation=renderRateNavigation(ctx,path,url,countryOption);
   const {economic,country,mode,global}=navigation;
   ctx.navigation=navigation;
+  if(navigation.monitor){
+    const slug=path.split('/').filter(Boolean)[1];
+    document.title=(ctx.names[slug] || 'Country')+' · Economy health monitor | Equity Terminal';
+    import('./economy-health.js').then(({mountMonitorPage})=>mountMonitorPage(ctx.app,ctx,slug))
+      .catch(()=>{ctx.app.textContent='Economy health monitor could not load. Reload to try again.';});
+    return;
+  }
   if(economic){
     document.title=(global?'Economic Environment':(ctx.names[country] || 'Country')+' · Economic Environment')+' | Equity Terminal';
     import('./economy.js').then(({renderEconomy})=>renderEconomy(ctx,country,mode))

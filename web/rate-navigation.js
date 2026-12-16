@@ -1,7 +1,8 @@
 const countrySections=[
   ['Summary','summary'],['Rates & credit','rates'],['GDP & inflation','growth'],
-  ['FX pressure','fx'],['Economic indicators','economy']
+  ['Economy health','monitor'],['FX pressure','fx'],['Economic indicators','economy']
 ];
+const pilotCountries=new Set(['united-states','mexico','brazil']);
 const economicPages=[
   ['Country table','table'],['Indicator charts','charts'],['Current-account breakdown','waterfall'],
   ['External financing mix','financing']
@@ -30,7 +31,8 @@ export function renderRateNavigation(ctx,path,url,countryOption){
   const global=economic && globalEconomyView(mode);
   const profile=route==='country' && !!slug;
   const ratePage=ratePages.includes(route) && !!slug;
-  const local=profile || ratePage || (economic && !global);
+  const monitor=route==='economy-health';
+  const local=monitor || profile || ratePage || (economic && !global);
   const directory={...Object.fromEntries(Object.entries(ctx.economy?.countries || {}).map(([id,c])=>[id,c.name])),...ctx.names};
   let country=local && Object.hasOwn(directory,slug)?slug:null;
   try{
@@ -50,6 +52,8 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     return next.href;
   }
   function profileURL(section,selected=country){
+    if(section==='monitor' && pilotCountries.has(selected))return url('/economy-health/'+selected+'/');
+    if(section==='monitor')section='summary';
     if(section==='economy')return economicURL('table',selected);
     const next=new URL(url('/country/'+selected+'/'),location.origin);
     if(section!=='summary')next.searchParams.set('countrySection',section);
@@ -70,13 +74,13 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     topics.replaceChildren(...links);
     topics.hidden=!links.length;
   }
-  let section=economic?'economy':ratePage?'rates':requested.get('countrySection');
+  let section=monitor?'monitor':economic?'economy':ratePage?'rates':requested.get('countrySection');
   if((profile && section==='economy') || !countrySections.some(([,id])=>id===section))section='summary';
   function countryMenu(group,links){
     section=group;
-    sections.replaceChildren(...countrySections.map(([label,id])=>{
+    sections.replaceChildren(...countrySections.filter(([,id])=>id!=='monitor' || pilotCountries.has(country)).map(([label,id])=>{
       const a=navLink(label,profileURL(id),id===group);
-      if(profile && id!=='economy')a.dataset.profileSection=id;
+      if(profile && id!=='economy' && id!=='monitor')a.dataset.profileSection=id;
       return a;
     }));
     sections.setAttribute('aria-label',ctx.names[country]+' sections');
@@ -100,7 +104,7 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     return pages.map(([label,page,t])=>navLink(label,url('/'+[page,country,t].filter(Boolean).join('/')+'/'),route===page));
   }
   if(local){
-    countryMenu(section,economic?economicPages.map(([label,id])=>economicLink(label,id)):ratePage?[navLink('Rates overview',profileURL('rates')),...rateLinks()]:[]);
+    countryMenu(section,monitor?[['Pressure monitor','pressure'],['Metric history','history'],['Scorecard','scorecard'],['Method','method']].map(([name,id])=>navLink(name,'#'+id,false)):economic?economicPages.map(([label,id])=>economicLink(label,id)):ratePage?[navLink('Rates overview',profileURL('rates')),...rateLinks()]:[]);
   }else{
     const isMarket=markets.some(([,p])=>p==='/'+route+'/') || route==='spread' || ratePages.includes(route);
     sections.setAttribute('aria-label','Global pages');
@@ -131,5 +135,5 @@ export function renderRateNavigation(ctx,path,url,countryOption){
       location.href=next.href;
     }
   };
-  return {economic,country,mode,global,countryMenu,rateLinks};
+  return {monitor,economic,country,mode,global,countryMenu,rateLinks};
 }

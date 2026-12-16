@@ -1,0 +1,115 @@
+"""Country-relative economic pressure readings, calculated from dated observations."""
+import math
+from bisect import bisect_left, bisect_right
+from statistics import mean, median
+
+# Each group has a fixed weight. Supplementary readings do not change a country's weights.
+FIELDS = {
+    'growth': ('Real GDP growth', 'Output', '% YoY', 'lower', True,
+               'Slower real output growth raises activity pressure. A contraction receives at least 70 heat points.'),
+    'unemployment': ('Unemployment rate', 'Employment', '%', 'higher', True,
+                     'A larger share of the labor force looking for work indicates a weaker jobs market.'),
+    'employment': ('Employment-to-population ratio', 'Employment', '%', 'lower', True,
+                   'Fewer people in work relative to the working-age population signals labor-market weakness. Demographics and survey definitions also influence this ratio.'),
+    'prices': ('Headline inflation', 'Prices', '% YoY', 'target', True,
+               'Inflation above or below the monetary authority’s target reduces price stability. The tolerance band moderates the penalty near the target.'),
+    'budget_balance': ('Government budget balance', 'Public finances', '% GDP', 'lower', True,
+                       'A larger deficit increases financing needs. Recession support can also widen a deficit temporarily.'),
+    'government_debt': ('Gross government debt', 'Public finances', '% GDP', 'higher', True,
+                        'A higher debt burden can reduce fiscal room. Maturity, currency and borrowing costs also matter.'),
+    'ca_gdp': ('Current account balance', 'External financing', '% GDP', 'lower', True,
+               'A larger external deficit increases reliance on foreign financing. Productive investment can also generate a deficit.'),
+    'niip_gdp': ('Net international investment position', 'External financing', '% GDP', 'lower', True,
+                 'A more negative position means larger net claims by foreign investors. Exchange rates and asset valuations affect the reading.'),
+    'reserves_gdp': ('International reserves', 'External financing', '% GDP', 'lower', False,
+                     'Reserves can cushion external shocks. Reserve needs vary by exchange-rate regime, especially for reserve-currency issuers.'),
+    'credit_gap': ('Credit-to-GDP gap', 'Private credit', 'pp', 'credit', True,
+                   'Credit expanding above its domestic trend can signal a leverage buildup. A negative gap can also follow deleveraging.'),
+    'dsr_gap': ('Debt-service ratio gap', 'Private credit', 'pp', 'service', False,
+                'Debt service above its domestic baseline leaves borrowers with less income for spending.'),
+}
+
+
+def month_end(p):
+    if len(p) == 4:
+        return p + '-12'
+    if '-Q' in p:
+        return f'{p[:4]}-{3*int(p[-1]):02d}'
+    return p
+
+
+def age_months(p, through):
+    a, b = month_end(p), month_end(through)
+    return 12*(int(b[:4])-int(a[:4])) + int(b[5:])-int(a[5:])
+
+
+def policy_target(slug, year):
+    if slug == 'united-states':
+        return (2, 0) if year >= 2012 else None
+    if slug == 'mexico':
+        return (3, 1) if year >= 2003 else None
+    if year < 2005:
+        return None
+    if year <= 2018:
+        return 4.5, (2.5 if year == 2005 else 2 if year <= 2016 else 1.5)
+    return {2019: 4.25, 2020: 4, 2021: 3.75, 2022: 3.5, 2023: 3.25}.get(year, 3), 1.5
+
+
+def heat(key, slug, period, value, baseline):
+    rule = FIELDS[key][3]
+    if rule == 'target':
+        target = policy_target(slug, int(period[:4]))
+        if target is None:
+            return None
+        center, band = target
+        gap = abs(value-center)
+        return round(min(100, 5*min(gap, band)+15*max(0, gap-band)))
+    if rule in ('credit', 'service'):
+        # Pilot scales in percentage points, not probabilities of a crisis.
+        return round(max(0, min(100, value*(10 if rule == 'credit' else 20))))
+    if len(baseline) < 8:
+        return None
+    rank = 50*(bisect_left(baseline, value)+bisect_right(baseline, value))/len(baseline)
+    result = rank if rule == 'higher' else 100-rank
+    return round(max(70, result) if key == 'growth' and value < 0 else result)
+
+
+def field(key, slug, layers):
+    label, group, unit, rule, core, rationale = FIELDS[key]
+    readings = {}
+    sources = []
+    for name, url, values in layers:
+        if not values:
+            continue
+        sources.append([name, url])
+        for p, v in values.items():
+            if isinstance(v, (float, int)) and math.isfinite(v):
+                readings[p] = (v, len(sources)-1)
+    # Prefer quarterly observations where the annual and Q4 reference ends coincide.
+    quarters = [p for p in readings if '-Q' in p]
+    periods = sorted((p for p in readings if len(p) != 4 or not quarters
+                      or not month_end(min(quarters)) <= month_end(p) <= month_end(max(quarters))),
+                     key=month_end)
+    yearly = {p[:4]: readings[p][0] for p in periods if '2004' <= p[:4] <= '2019'}
+    base = sorted(yearly.values())
+    rows = [[p, round(readings[p][0], 3), heat(key, slug, p, readings[p][0], base), readings[p][1]]
+            for p in periods]
+    return dict(key=key, label=label, group=group, unit=unit, rule=rule, core=core, rationale=rationale,
+                normal=round(median(base), 3) if base else None, sources=sources, rows=rows)
+
+
+def composite(fields, q):
+    groups = {}
+    for f in fields:
+        if not f['core']:
+            continue
+        row = next((r for r in reversed(f['rows']) if month_end(r[0]) <= month_end(q)), None)
+        if row is None or row[2] is None:
+            return None
+        age = age_months(row[0], q)
+        # The core macro readings must fall in this quarter. Structural data release more slowly.
+        limit = 15 if len(row[0]) == 4 else 4 if f['group'] in ('Private credit','External financing','Public finances') else 2
+        if age > limit:
+            return None
+        groups.setdefault(f['group'], []).append(row[2])
+    return round(100-mean(mean(v) for v in groups.values())) if groups else None

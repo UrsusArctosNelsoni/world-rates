@@ -1,48 +1,49 @@
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json
 import unittest
 
-from economy_health import (PILOTS, SEED, build_country, quarter_values, read, score_quarter,
-                            target, yoy_from_levels)
+from economy_health import build_country, yoy_from_levels
+from health_monitor import composite, field, heat, policy_target
 
 
 class HealthPilotTests(unittest.TestCase):
-    def test_monthly_labor_requires_all_three_months(self):
-        survey = {'values': {'2025-01': 3, '2025-02': 4, '2025-03': 5, '2025-04': 2}}
-        self.assertEqual(quarter_values(survey), {'2025-Q1': 4})
-        self.assertEqual(yoy_from_levels({'2024-01': 100, '2025-02': 200}), {})
+    def test_historical_targets_and_pre_target_gaps(self):
+        self.assertIsNone(heat('prices', 'mexico', '1994-12', 8, []))
+        self.assertIsNone(heat('prices', 'united-states', '2008-11', 2, []))
+        self.assertEqual(policy_target('brazil', 2008), (4.5, 2))
+        self.assertEqual(policy_target('brazil', 2021), (3.75, 1.5))
+        self.assertEqual(heat('prices', 'mexico', '2024-12', 0, []),
+                         heat('prices', 'mexico', '2024-12', 6, []))
 
-    def test_contraction_labor_deterioration_and_inflation_overshoot(self):
-        series = {f'2024-Q{i}': 2 for i in range(1, 5)}
-        series['2025-Q1'] = -4
-        metrics = {'growth': {'values': series}}
-        jobs = [{'2024-Q1': 4, '2025-Q1': 7}, {'2024-Q1': 60, '2025-Q1': 58}]
-        row = score_quarter('united-states', '2025-Q1', metrics, jobs, {'2025-Q1': 8})
-        self.assertEqual(row['components'], [0, 0, 10])
-        self.assertEqual(row['score'], 3)
-        jobs[1].pop('2025-Q1')
-        self.assertIsNone(score_quarter('united-states', '2025-Q1', metrics, jobs, {})['score'])
+    def test_direction_and_fixed_reference(self):
+        base = list(range(10))
+        self.assertGreater(heat('growth','mexico','1995-Q1',-1,base),
+                           heat('growth','mexico','2025-Q1',4,base))
+        self.assertGreater(heat('unemployment','mexico','2024-12',8,base),
+                           heat('unemployment','mexico','2024-12',3,base))
+        self.assertIsNone(heat('growth','mexico','2025-Q1',4,[1, 2]))
+        self.assertEqual(yoy_from_levels({'2000-Q1':100,'2001-Q2':90}), {})
 
-    def test_targets_and_symmetric_distance(self):
-        self.assertEqual(target('brazil', 2021), (3.75, 1.5))
-        self.assertEqual(target('brazil', 2025), (3, 1.5))
-        def price(v):
-            return score_quarter('mexico', '2025-Q1', {'growth': {'values': {}}},
-                                 [{}, {}], {'2025-Q1': v})['components'][2]
-        self.assertGreater(price(3), price(4))
-        self.assertEqual(price(0), price(6))
+    def test_source_precedence_and_frequency(self):
+        first={'2008':5,'2020':7}
+        second={'2020-Q3':2,'2020-Q4':3}
+        f=field('government_debt','brazil',[('Annual','a',first),('Quarterly','q',second)])
+        self.assertEqual([(r[0],r[3]) for r in f['rows']], [('2008',0),('2020-Q3',1),('2020-Q4',1)])
 
-    def test_overdue_gdp_keeps_history_and_withholds_current_score(self):
+    def test_equal_group_weights_and_missing_releases(self):
+        def make(group,period,h,core=True):
+            return dict(group=group, core=core,rows=[[period,2,h,0]])
+        fields=[make('Output','2025-Q2',20),make('Employment','2025-06',70),
+                make('Employment','2025-06',30),make('Reference','2010',99,False)]
+        self.assertEqual(composite(fields,'2025-Q2'),65)
+        self.assertIsNone(composite(fields,'2025-Q3'))
+        self.assertIsNone(composite(fields+[make('Public finances','2023',10)],'2025-Q2'))
+
+    def test_empty_sources_keep_event_gaps(self):
         with TemporaryDirectory() as tmp:
-            dist = Path(tmp)
-            (dist/'quarterly-macro').mkdir()
-            (dist/'quarterly-macro/mexico.json').write_text(json.dumps({
-                'gdp': {'quarterly': {'values': {'2024-Q4': [0, 1]}}}}))
-            for slug in PILOTS:
-                c = build_country(slug, dist, read(SEED), date(2026, 12, 15))
-                self.assertEqual(c['current'], '2026-Q3')
-                self.assertIsNone(c['history'][c['current']]['score'])
-                if slug == 'mexico':
-                    self.assertIn('2024-Q4', c['history'])
+            c=build_country('brazil',Path(tmp),{},date(2026,12,15))
+        self.assertEqual(c['current'],'2026-Q3')
+        self.assertIsNone(c['history'][c['current']]['score'])
+        self.assertEqual(len(c['fields']),11)
+        self.assertTrue(all(not f['rows'] for f in c['fields']))
