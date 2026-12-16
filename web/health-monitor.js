@@ -1,3 +1,4 @@
+import {currentMonitorScore} from './economic-period.js';
 import {healthDial,healthDialColor} from './health-dial.js';
 import {countryEvents} from './health-events.js';
 import {prependCountryFlag} from './country-flags.js';
@@ -258,8 +259,8 @@ export function renderMonitor(host,ctx,slug,data){
   }
   board.append(lenses);
   const top=div('hm-overview'),scorebox=div('hm-composite');
-  const q=c.current,ageDays=(Date.now()-Date.UTC(+q.slice(0,4),3*Number(q.at(-1)),0))/86400000;
-  const score=ageDays<=data.maxAgeDays+1?c.history[q]?.score:null;
+  const q=c.current;
+  const score=currentMonitorScore(c.history[q]?.score,q,data.maxAgeDays);
   const quarter=c.history[q]||{};
   const headline=node('strong',Number.isFinite(score)?String(score):'Insufficient current data');
   const headlineColor=healthDialColor(score,100,investor);
@@ -268,7 +269,7 @@ export function renderMonitor(host,ctx,slug,data){
   scorebox.append(btn('Composite history',()=>select(compositeField)));
   const other=investor?country:country.pressure;
   if(other){
-    const otherScore=ageDays<=data.maxAgeDays+1?other.history[q]?.score:null;
+    const otherScore=currentMonitorScore(other.history[q]?.score,q,data.maxAgeDays);
     scorebox.append(node('small',(investor?'Economic health':'Global macro pressure')+' · '+fmt(otherScore)+' / 100 · '+q));
   }
   const summary=div('hm-summary');

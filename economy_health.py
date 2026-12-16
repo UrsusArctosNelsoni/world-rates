@@ -235,8 +235,18 @@ def build_health(dist):
     save(dist/'health-surveys.json', surveys)
 
 
+def monitor_coverage(monitor):
+    period = monitor['current']
+    quarter = monitor['history'][period]
+    inputs = quarter['inputs']
+    missing = [field['label'] for field in monitor['fields']
+               if field['core'] and (inputs.get(field['key']) or {}).get('heat') is None]
+    return dict(period=period, score=quarter['score'], missing=missing)
+
+
 def write_health(dist, catalog, inputs, fx, surveys, today):
     manifest = dict(asOf=today.isoformat(), maxAgeDays=MAX_AGE_DAYS, countries={})
+    coverage = dict(asOf=manifest['asOf'], maxAgeDays=MAX_AGE_DAYS, countries={})
     output = dist/'economy-health'
     output.mkdir(exist_ok=True)
     crises = banking_events()
@@ -249,4 +259,7 @@ def write_health(dist, catalog, inputs, fx, surveys, today):
         summary['iso2'] = entry['iso2']
         summary['history'] = {q: {'score': r['score']} for q,r in country['history'].items() if r['score'] is not None}
         manifest['countries'][slug] = summary
+        coverage['countries'][slug] = dict(name=entry['name'], economist=monitor_coverage(country),
+                                           investor=monitor_coverage(country['pressure']))
     save(dist/'economy-health.json', manifest)
+    save(dist/'monitor-coverage.json', coverage)

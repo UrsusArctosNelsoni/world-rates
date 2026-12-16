@@ -12,3 +12,18 @@
 [data-workspace="rates"] [data-connection-status="Setup needed"]{--status-color:#78b9ff}
 #app .secondary [data-connection-status]{color:var(--status-color)}
 #app .connection-filters button[aria-pressed="true"]{box-shadow:inset 0 -3px currentColor}
+
+.monitor-coverage-controls{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem;margin:.6rem 0}
+.monitor-coverage-controls small,#monitor-coverage td small{color:var(--muted)}
+.monitor-coverage-scroll{max-height:26rem;overflow:auto;border:1px solid var(--line);border-radius:5px}
+#monitor-coverage .sec-table tr[hidden]{display:none}
+#monitor-coverage .sec-table th,#monitor-coverage .sec-table td{text-align:left;vertical-align:top;white-space:normal}
+#monitor-coverage thead th{position:sticky;top:0;z-index:1;background:var(--card,#0d141e)}
+#monitor-coverage td small{display:block;margin-top:.15rem}
+#monitor-coverage details summary{font-size:.85em;cursor:pointer}
+#app #monitor-coverage [data-monitor-status="OK"]{color:#38d6a2}
+#app #monitor-coverage [data-monitor-status="Insufficient current data"]{color:#f5ce53}
+#app #monitor-coverage [data-monitor-status="Unavailable"]{color:#ff7884}
+.monitor-coverage-totals{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 2rem}
+.monitor-coverage-totals strong,.monitor-coverage-totals span{display:block}
+.monitor-coverage-totals small{color:var(--muted)}

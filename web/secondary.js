@@ -1,3 +1,4 @@
+import {mountMonitorCoverage} from './monitor-coverage.js';
 import {olderObservation} from './economic-period.js';
 import {countryFilter} from './country-picker.js';
 import {bindAxis} from './chart-tooltip.js';
@@ -276,6 +277,7 @@ function connections(ctx) {
   const checkedText=checked?checked.replace('T',' ').slice(0,19)+' UTC':'Unavailable';
   heading(ctx,'Data connections',summary+'<p id="connection-empty" hidden role="status"></p><p>Last build check: '+safe(checkedText)+'. Status reflects that refresh. Observation dates show how current the published values are.</p>'+
     '<p>Daily yields and CDS use a 7-day freshness window. Swiss daily spot yields are published in monthly batches and use 40 days, monthly yields 62 days, and policy observations 14 days. Ratings actions can be infrequent, so ratings use refresh time. Successful checks become stale after four days.</p>'+
+    '<section id="monitor-coverage"></section>'+
     '<h2>Economic Environment</h2>'+table(['Connection','Status','Details','Economies with data','Latest year across economies','Latest quarter across economies'],economic)+
     '<h2>FX benchmarks and Mexico market feeds</h2>'+table(['Connection','Status','Details','Provider','Latest observation'],fx)+
     '<h2>Currency exchange rates</h2>'+table(['Currency','Status','Details','Provider','Latest observation','Frequency'],fxCurrencies)+
@@ -284,6 +286,7 @@ function connections(ctx) {
     '<h2>Ratings and sovereign CDS</h2>'+table(['Feed','Status','Details','Latest observation'],credit)+
     '<h2>Public news feeds</h2>'+table(['Publisher','Status','Details','Source','Latest headline (UTC)'],news)+
     panels([['/connections.md','Reference endpoints and calculations'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/main/CONNECTIONS.md','Build and provider configuration'],['https://github.com/UrsusArctosNelsoni/world-rates/blob/main/CREDIT.md','Credit feed configuration'],['/review/index.html','App screenshots and visual review'],['/explorer.html','Audit and compact explorer']]));
+  mountMonitorCoverage(ctx.app.querySelector('#monitor-coverage'),ctx);
   const buttons=ctx.app.querySelectorAll('.connection-filters button');
   for(const button of buttons)button.onclick=()=>{
     const filter=button.dataset.filter;

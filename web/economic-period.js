@@ -19,3 +19,9 @@ export function periodSource(series, quarterly){
 export function olderObservation(end, quarterly, now=Date.now()){
   return now-end>(quarterly?183:548)*86400000;
 }
+
+export function currentMonitorScore(score,quarter,maxAgeDays,now=Date.now()){
+  if(!Number.isFinite(score) || !/^\d{4}-Q[1-4]$/.test(quarter) || !Number.isFinite(maxAgeDays))return null;
+  const end=Date.UTC(Number(quarter.slice(0,4)),3*Number(quarter.at(-1)),0);
+  return now-end<=(maxAgeDays+1)*86400000?score:null;
+}

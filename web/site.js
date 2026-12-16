@@ -45,14 +45,15 @@ async function main() {
   const countryScope=(section==='country-detail' || (subject && [
     'country','credit-rating','cds-historical-data','bond-forecast','bond-historical-data','country-comparison','spread'
   ].includes(section)));
-  const [yields, rates, geography, credit, inventory, economy, mexicoFx, fxIndex, peerMarkets, newsSnapshot] = await Promise.all([
+  const [yields, rates, geography, credit, inventory, economy, mexicoFx, fxIndex, peerMarkets, newsSnapshot, monitorCoverage] = await Promise.all([
     readData('yields',{}), readData('policy',{}), readData('map',[]),
     readData('credit',{ratings:{},cds:{},status:{}}), readData('inventory',[]),
     readData('economy/index',{feeds:{},countries:{}}),
     section==='connections' ? readData('mexico-fx',null) : null,
     section==='connections' || (countryScope && section==='country') ? readData('fx/index',null) : null,
     section==='country' ? readData('peer-markets',{}) : {},
-    ['latest-news','connections'].includes(section) ? readData('news',null) : null
+    ['latest-news','connections'].includes(section) ? readData('news',null) : null,
+    section==='connections' ? readData('monitor-coverage',null) : null
   ]);
   const names = Object.fromEntries(inventory.map(name => [slug(name),name]));
   // Prefer the identifier used by the primary yield adapter when labels differ.
@@ -69,7 +70,7 @@ async function main() {
   function normalize(records) {
     return Object.fromEntries(Object.entries(records || {}).map(([key,value]) => [names[slug(key)] || key,value]));
   }
-  const ctx = {app,names,newsSnapshot,peerMarkets,economy,mexicoFx,fxIndex,yields:normalize(yields),rates:normalize(rates),geography,
+  const ctx = {app,names,newsSnapshot,monitorCoverage,peerMarkets,economy,mexicoFx,fxIndex,yields:normalize(yields),rates:normalize(rates),geography,
     credit:{...credit,ratings:normalize(credit.ratings),cds:normalize(credit.cds)}};
   if(section==='country' && subject)ctx.countrySnapshot=(await import('./country-profile.js')).renderCountryProfile;
   openWorkspace(ctx,path);
