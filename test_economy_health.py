@@ -58,7 +58,14 @@ class HealthPilotTests(unittest.TestCase):
         self.assertEqual((result['score'], result['domesticScore']), (60, 70))
         self.assertEqual([(d['group'], d['pressurePoints']) for d in result['drivers']],
                          [('Public finances', 15), ('External financing', 10), ('Employment', 8.33)])
+        inputs = quarter_diagnostics(fields, '2024-Q2', include_inputs=True)['inputs']
+        self.assertEqual(inputs['employment']['weight'], 1/12)
+        self.assertEqual(inputs['growth']['period'], '2024-Q2')
+        self.assertAlmostEqual(sum(v['weight'] for v in inputs.values()), 1)
+        self.assertAlmostEqual(100 - sum(v['pressurePoints'] for v in inputs.values()), result['score'])
         fields[-1]['rows'][0][0] = '2023-Q2'
+        self.assertEqual(quarter_diagnostics(fields, '2024-Q2', include_inputs=True)['inputs']['credit_gap'],
+                         {'weight': 1/6})
         self.assertEqual(read(), {'score': None, 'domesticScore': 70, 'drivers': []})
         fields[1]['rows'][0][2] = None
         self.assertIsNone(read()['domesticScore'])

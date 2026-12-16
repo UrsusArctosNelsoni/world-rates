@@ -144,7 +144,7 @@ def build_country(slug, dist, surveys, today):
     current = max(gdp, default=last)
     if (today-quarter_end(current)).days > MAX_AGE_DAYS:
         current = last
-    history = {q: quarter_diagnostics(fields, q) for q in sorted(set(gdp) | {current})}
+    history = {q: quarter_diagnostics(fields, q, include_inputs=(q == current)) for q in sorted(set(gdp) | {current})}
     # Funding observations have their own calendar, independent of GDP releases.
     quarters = [f'{y}-Q{n}' for y in range(1980, today.year+1) for n in range(1, 5) if f'{y}-Q{n}' <= last]
     market_codes = [code for code in (MARKET_CONTEXT.get(slug), BROAD_DOLLAR) if code]

@@ -231,26 +231,6 @@ export function renderMonitor(host,ctx,slug,data){
   summary.append(node('small',ranked.length+' of '+fields.length+' indicators rated · Build '+data.asOf));
   const dial=healthDial(score??null,'Composite '+title.toLowerCase(),q,100,investor);dial.classList.add('hm-dial');
   top.append(dial,scorebox,summary);board.append(top);
-  if(investor && quarter.inputs){
-    const breakdown=node('details',undefined,'hm-breakdown');
-    breakdown.append(node('summary','How the '+q+' score adds up'));
-    const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-    for(const label of ['Channel','Indicator','Observation','Reading','Pressure','Weight','Points']){
-      const th=node('th',label);th.scope='col';head.append(th);
-    }
-    for(const f of scored){
-      const input=quarter.inputs[f.key],row=body.insertRow();
-      row.insertCell().textContent=f.group;
-      row.insertCell().append(btn(f.label,()=>select(f)));
-      row.insertCell().textContent=input?.period||'Missing';
-      row.insertCell().textContent=figure(input?.value,f.unit);
-      row.insertCell().textContent=Number.isFinite(input?.heat)?input.heat+' / 100':'—';
-      row.insertCell().textContent=fmt(f.weight*100)+'%';
-      row.insertCell().textContent=fmt(input?.pressurePoints);
-    }
-    breakdown.append(table,node('small','Points are pressure multiplied by weight. The composite rounds the sum to a whole number.'));
-    board.append(breakdown);
-  }
   const monitor=panel('Indicator pressure','pressure'),toolbar=div('hm-toolbar'),pick=node('select');
   const pickLabel=node('label','Compare with ');pickLabel.append(pick);
   pick.add(new Option('Overview · three events',''));
@@ -377,5 +357,35 @@ export function renderMonitor(host,ctx,slug,data){
     node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Target scoring begins in 2012 for the U.S., 2003 for Mexico and 2005 for Brazil. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
     node('p','Composite health is 100 minus average pressure across six equally weighted groups. Within each group the core indicators have equal weights. Reserves and the debt-service gap are supplementary. The composite uses readings ending by its reference quarter. Output, jobs and prices must be observed in the quarter. Quarterly structural data may lag four months and annual data fifteen months. Missing core inputs withhold the composite. Domestic conditions averages output, employment and price stability with equal weights. The top contributors show pressure points deducted from 100.')]),
     node('p','Current metric dots can include newer releases than the quarterly composite. Monthly, quarterly and annual dots become dated after three, six and eighteen months respectively.'));board.append(method);
+  if(quarter.inputs){
+    const breakdown=node('details',undefined,'hm-breakdown');
+    breakdown.id='score-breakdown';
+    breakdown.append(node('summary','How the '+q+' score adds up'));
+    const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+    for(const label of [investor?'Channel':'Group','Indicator','Observation','Reading','Pressure','Weight',investor?'Points':'Points deducted']){
+      const th=node('th',label);th.scope='col';head.append(th);
+    }
+    for(const f of scored){
+      const input=quarter.inputs[f.key],row=body.insertRow();
+      row.insertCell().textContent=f.group;
+      row.insertCell().append(btn(f.label,()=>select(f)));
+      row.insertCell().textContent=input?.period||'No eligible reading';
+      row.insertCell().textContent=figure(input?.value,f.unit);
+      row.insertCell().textContent=Number.isFinite(input?.heat)?input.heat+' / 100':'—';
+      row.insertCell().textContent=fmt((input?.weight??f.weight)*100)+'%';
+      row.insertCell().textContent=fmt(input?.pressurePoints);
+    }
+    let note='Points are pressure multiplied by weight. The composite rounds the sum to a whole number.';
+    if(!investor){
+      if(Number.isFinite(quarter.score)){
+        const deduction=Object.values(quarter.inputs).reduce((total,input)=>total+input.pressurePoints,0);
+        note='Starting from 100, deduct '+fmt(deduction)+' weighted pressure points. Rounded economic health score: '+quarter.score+' / 100.';
+      }else{
+        note='Economic health starts at 100 and deducts weighted pressure points. A score requires an eligible reading for every core indicator.';
+      }
+    }
+    breakdown.append(table,node('small',note));
+    board.append(breakdown);
+  }
   paint();
 }

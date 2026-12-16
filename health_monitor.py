@@ -102,10 +102,11 @@ def field(key, slug, layers):
     return result
 
 
-def quarter_diagnostics(fields, q):
+def quarter_diagnostics(fields, q, *, include_inputs=False):
     """Summarize the quarter using the same eligible observations in each view."""
     groups = {}
     eligible = set()
+    inputs = {}
     for f in fields:
         if not f['core']:
             continue
@@ -120,6 +121,9 @@ def quarter_diagnostics(fields, q):
                 reading = row[2]
                 eligible.add(f.get('key'))
         values.append(reading)
+        if include_inputs:
+            inputs[f['key']] = (dict(period=row[0], value=row[1], heat=reading)
+                                if reading is not None else {})
 
     heat_by_group = {group: mean(values) for group, values in groups.items() if None not in values}
     domestic = None
@@ -133,7 +137,17 @@ def quarter_diagnostics(fields, q):
         strongest = sorted(heat_by_group, key=heat_by_group.get, reverse=True)[:3]
         drivers = [dict(group=g, heat=heat_by_group[g], pressurePoints=round(heat_by_group[g]/len(groups), 2))
                    for g in strongest]
-    return dict(score=score, domesticScore=domestic, drivers=drivers)
+    result = dict(score=score, domesticScore=domestic, drivers=drivers)
+    if include_inputs:
+        for f in fields:
+            if f['core']:
+                entry = inputs[f['key']]
+                weight = 1 / (len(groups) * len(groups[f['group']]))
+                entry['weight'] = weight
+                if 'heat' in entry:
+                    entry['pressurePoints'] = entry['heat'] * weight
+        result['inputs'] = inputs
+    return result
 
 
 def composite(fields, q):
