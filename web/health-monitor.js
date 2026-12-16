@@ -308,27 +308,38 @@ export function renderMonitor(host,ctx,slug,data){
     tools.append(node('span',f.group+' · '+f.unit,'hm-kicker'),ranges);detail.append(tools);
     const body=div('hm-detail'),plot=div('hm-plot'),stats=div('hm-stats');
     historyPlot(plot,f,events,refs,range);
-    function stat(name,value,sub){
-      const item=div('hm-stat');item.append(node('small',name),node('b',value));if(sub)item.append(node('small',sub));stats.append(item);
+    function stat(name,value,sub,host=stats){
+      const item=div('hm-stat');item.append(node('small',name),node('b',value));if(sub)item.append(node('small',sub));host.append(item);return item;
     }
     stat('Latest reading',figure(r?.[1],f.unit),r?.[0]);
     stat('Pressure',dated?'Dated':band(heat),fmt(heat)+' / 100');
     if(!investor && f.key!=='composite')stat('Historical median',figure(f.normal,f.unit),'Year-end readings · 2004–19');
     if(investor && f.key!=='composite'){
-      stat('Composite weight',f.core?fmt(100*f.weight)+'%':'Supplementary');
-      if(f.core && Number.isFinite(f.threshold))stat('100 pressure at',figure(f.threshold,f.unit));
+      const weight=f.core?fmt(100*f.weight)+'%':'Supplementary';
+      const weightRow=stat('Composite weight',weight);
+      const dialog=node('dialog',undefined,'hm-scoring-dialog');
+      const heading=node('h2',f.label+' · Scoring details');heading.id='hm-scoring-heading';
+      dialog.setAttribute('aria-labelledby',heading.id);
+      dialog.append(heading);
+      stat('Composite weight',weight,null,dialog);
+      if(f.core && Number.isFinite(f.threshold))stat('100 pressure at',figure(f.threshold,f.unit),null,dialog);
       const input=quarter.inputs?.[f.key];
-      if(input)stat('Contribution · '+q,fmt(input.pressurePoints)+' pts',input.period);
+      if(input)stat('Contribution · '+q,fmt(input.pressurePoints)+' pts',input.period,dialog);
       const quote=f.quotes?.[r?.[0]];
       if(Number.isFinite(quote?.referenceLevel) && (f.quoteUnit || ['policy_change','yield_change'].includes(f.key))){
         const unit=f.quoteUnit||'%';
-        stat('Observed level',figure(quote.level,unit),quote.date);
-        stat('Earlier level',figure(quote.referenceLevel,unit),quote.referenceDate);
+        stat('Observed level',figure(quote.level,unit),quote.date,dialog);
+        stat('Earlier level',figure(quote.referenceLevel,unit),quote.referenceDate,dialog);
       }
+      dialog.append(node('p',f.rationale),btn('Close',()=>dialog.close()));
+      const open=btn('Scoring details',()=>dialog.showModal());open.className='hm-stat-link';
+      open.setAttribute('aria-haspopup','dialog');
+      const action=node('small');action.append(open);weightRow.append(action);
+      detail.append(dialog);
     }
     if(f.target)stat('Inflation target',pctTarget(f.target), 'At latest observation');
-    for(const {event,row:ref} of refs)stat(event.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No observation in this window');
-    body.append(plot,stats);detail.append(body,node('p',f.rationale));
+    for(const {event,row:ref} of refs)stat(event.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No event reading');
+    body.append(plot,stats);detail.append(body,node('p',f.summary||f.rationale,'hm-rationale'));
     if(f.key==='composite'){detail.append(link('Index methodology ↓','#method'));return;}
     const source=div('hm-source');source.append('Source · ');
     if(r && f.sources[r[3]]?.[1])source.append(link(f.sources[r[3]][0],f.sources[r[3]][1]));

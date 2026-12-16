@@ -55,7 +55,7 @@ def _asof(dates, target):
 def _field(key, label, group, cap, unit, rationale, sources, quote_unit=None):
     calibration = f' Pilot scale: zero or below scores 0; +{cap:g} {unit} or more scores 100.' if cap else ''
     return dict(key=key, label=label, group=group, unit=unit, rule='higher', core=bool(cap),
-                threshold=cap, weight=WEIGHT if cap else 0, rationale=rationale+calibration,
+                threshold=cap, weight=WEIGHT if cap else 0, summary=rationale, rationale=rationale+calibration,
                 normal=None, sources=sources, quoteUnit=quote_unit or unit, rows=[], quotes={})
 
 
