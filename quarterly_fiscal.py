@@ -1,6 +1,9 @@
 """Quarterly general government net lending (+) / borrowing (-), percent of GDP."""
 import csv
 import io
+import json
+from pathlib import Path
+from urllib.request import Request, urlopen
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -35,14 +38,50 @@ def bea(countries, start):
     return {'USA': values}
 
 
+def nominal_gdp(start):
+    path = API + 'QNEA/.B1GQ.V.NSA.XDC.Q?startPeriod='+start+'-Q1&detail=dataonly'
+    return {(r['COUNTRY'], r['TIME_PERIOD']): r['OBS_VALUE'] for r in csv_rows(path)
+            if (r['INDICATOR'], r['PRICE_TYPE'], r['S_ADJUSTMENT'], r['TYPE_OF_TRANSFORMATION'],
+                r['FREQUENCY']) == ('B1GQ', 'V', 'NSA', 'XDC', 'Q')}
+
+
+def oecd_budget(countries, start):
+    # The IDC exchange uses ISO2 areas. Monetary observations use the declared power of ten.
+    directory = json.loads((Path(__file__).parent/'data/economies.json').read_text())
+    areas = {code: iso for iso, (code, _) in directory.items() if iso in countries}
+    path = ('https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.NAD,DSD_NASEC1_IDC@DF_TABLE801_IDC,1.0/'
+            'Q.N...S13....B9..........?format=csvfile&startPeriod='+start+'-Q1')
+    gdp = nominal_gdp(start)
+    result = {}
+    req = Request(path, headers={'User-Agent': 'Mozilla/5.0 (World Rates economic data)'})
+    with urlopen(req, timeout=45) as response:
+        for r in csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig')):
+            iso = areas.get(r['REF_AREA'])
+            if (not iso or r['OBS_STATUS'] not in ('A', 'P') or
+                    (r['FREQ'], r['ADJUSTMENT'], r['REF_SECTOR'], r['STO'], r['UNIT_MEASURE'], r['PRICES'],
+                     r['TRANSFORMATION']) != ('Q', 'N', 'S13', 'B9', 'XDC', 'V', 'N')):
+                continue
+            p, value = r['TIME_PERIOD'], number(r['OBS_VALUE'])
+            if value is not None and r['UNIT_MULT'].isdigit():
+                ratio = percent(value * 10**int(r['UNIT_MULT']), gdp.get((iso, p)))
+                if ratio is not None:
+                    result.setdefault(iso, {})[p] = ratio
+    return verified_balances(result)
+
+
+def verified_balances(values):
+    # A fiscal flow more than ten times quarterly GDP signals incompatible upstream
+    # monetary units. Quarantine that provider's country series, including its cache.
+    return {iso: periods for iso, periods in values.items()
+            if all(abs(v) < 1000 for v in periods.values())}
+
+
 def imf_budget(countries, start):
-    query = '?startPeriod=' + start + '-Q1&detail=dataonly'
-    paths = ('QGFS/.SOO.S13.GNLB_T_XDC.Q', 'QNEA/.B1GQ.V.NSA.XDC.Q')
+    path = API + 'QGFS/.SOO.S13.GNLB_T_XDC.Q?startPeriod=' + start + '-Q1&detail=dataonly'
     with ThreadPoolExecutor(max_workers=2) as pool:
-        balances, output = pool.map(csv_rows, (API + path + query for path in paths))
-    gdp = {(r['COUNTRY'], r['TIME_PERIOD']): r['OBS_VALUE'] for r in output
-           if (r['INDICATOR'], r['PRICE_TYPE'], r['S_ADJUSTMENT'], r['TYPE_OF_TRANSFORMATION'],
-               r['FREQUENCY']) == ('B1GQ', 'V', 'NSA', 'XDC', 'Q')}
+        output = pool.submit(nominal_gdp, start)
+        balances = csv_rows(path)
+        gdp = output.result()
     values = {}
     for r in balances:
         area, period = r['COUNTRY'], r['TIME_PERIOD']
@@ -53,7 +92,7 @@ def imf_budget(countries, start):
         ratio = percent(r['OBS_VALUE'], gdp.get((area, period)))
         if ratio is not None:
             values.setdefault(iso, {})[period] = ratio
-    return values
+    return verified_balances(values)
 
 
 INEGI = 'https://www.inegi.org.mx/contenidos/saladeprensa/boletines'

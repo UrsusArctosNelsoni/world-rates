@@ -33,6 +33,9 @@ SERIES = {
     'imf_budget_balance': dict(feed='IMF quarterly government accounts', source='IMF QGFS / QNEA',
                               sourceUrl='https://data.imf.org/en/datasets/IMF.STA:QGFS',
                               note='General government net lending or borrowing divided by nominal unadjusted GDP for the same quarter, both in domestic currency.'),
+    'oecd_budget_balance': dict(feed='OECD quarterly government sector accounts', source='OECD sector accounts / IMF QNEA',
+                                sourceUrl='https://data-explorer.oecd.org/vis?df%5Bag%5D=OECD.SDD.NAD&df%5Bid%5D=DSD_NASEC1_IDC%40DF_TABLE801_IDC',
+                                note='Reported unadjusted general government net lending or borrowing in national currency divided by nominal GDP for the same quarter.'),
     'inegi_budget_balance': dict(feed='INEGI quarterly sector accounts', source='INEGI · CSIT',
                                 sourceUrl='https://www.inegi.org.mx/programas/sit/2018/',
                                 note='General government net lending or borrowing as a share of quarterly GDP, reported in the sector investment financing table.'),
@@ -116,7 +119,7 @@ def collect(countries, emit):
         jobs={pool.submit(fn,countries,str(today.year-10)):key for key,fn in
               [('q_nominal_gdp_usd_bn',gdp),('q_government_debt',debt),('q_budget_balance',eurostat),
                ('bea_budget_balance',quarterly_fiscal.bea),('imf_budget_balance',quarterly_fiscal.imf_budget),
-               ('inegi_budget_balance',quarterly_fiscal.inegi)]}
+               ('oecd_budget_balance',quarterly_fiscal.oecd_budget),('inegi_budget_balance',quarterly_fiscal.inegi)]}
         jobs[pool.submit(eurostat,countries,str(today.year-10),True)]='eu_government_debt'
         for job in as_completed(jobs):
             key=jobs[job]
@@ -151,7 +154,9 @@ def add_quarters(country, previous):
         # Pick a single comparable quarterly history, even when two providers cover the country.
         if not values:
             continue
-        rank=(max(values),health['status']=='ok' and not health['cached'],len(values))
+        if key in ('imf_budget_balance', 'oecd_budget_balance') and not quarterly_fiscal.verified_balances({target: values}):
+            continue
+        rank=(max(values),health['status']=='ok' and not health['cached'],key != 'oecd_budget_balance',len(values))
         if target not in candidates or rank>candidates[target][0]:
             candidates[target]=(rank,values,meta)
     for key in {k.split('_', 1)[1] for k in SERIES} & series.keys():

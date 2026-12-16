@@ -1,9 +1,10 @@
+import io
 import unittest
 from datetime import date
 from unittest.mock import patch
 
 from economy_build import record_coverage
-from quarterly_fiscal import bea, imf_budget
+from quarterly_fiscal import bea, imf_budget, oecd_budget, verified_balances
 from quarterly_macro import cpi_records
 
 
@@ -26,6 +27,20 @@ class LatestObservationsTests(unittest.TestCase):
                      dict(base, TIME_PERIOD='2026-Q3')] if 'QGFS/' in url else [gdp])
         with patch('quarterly_fiscal.csv_rows', side_effect=rows):
             self.assertEqual(imf_budget({'MEX','BRA'}, '2025'), {'BRA': {'2026-Q2': -5}})
+
+    def test_oecd_net_lending_matches_units_quarters_and_sector(self):
+        header = 'REF_AREA,OBS_STATUS,FREQ,ADJUSTMENT,REF_SECTOR,STO,UNIT_MEASURE,PRICES,TRANSFORMATION,TIME_PERIOD,OBS_VALUE,UNIT_MULT'
+        rows = ['CO,A,Q,N,S13,B9,XDC,V,N,2026-Q2,-12,6',
+                'CO,E,Q,N,S13,B9,XDC,V,N,2026-Q3,-100,6',
+                'CO,A,Q,N,S1311,B9,XDC,V,N,2026-Q2,-999,6']
+        raw = io.BytesIO(('\n'.join([header, *rows])).encode())
+        with patch('quarterly_fiscal.urlopen', return_value=raw), patch(
+                'quarterly_fiscal.nominal_gdp', return_value={('COL', '2026-Q2'): 300_000_000}):
+            self.assertEqual(oecd_budget({'COL'}, '2026'), {'COL': {'2026-Q2': -4}})
+
+    def test_quarantine_mismatched_currency_units_including_cached_quarters(self):
+        values = {'COL': {'2025-Q3': -2.0, '2025-Q4': -18534.47}, 'CAN': {'2025-Q4': -4.5}}
+        self.assertEqual(verified_balances(values), {'CAN': values['CAN']})
 
     def test_coverage_counts_each_indicator_once_per_source(self):
         feeds = {'IMF': {'countries': 0}, 'BEA': {'countries': 0}}
