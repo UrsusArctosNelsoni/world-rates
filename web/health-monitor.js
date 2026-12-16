@@ -54,20 +54,29 @@ function comparisonCell(label,value,detail,tone){
   if(detail)cell.append(node('small',detail));
   return cell;
 }
-function stressTrack(value,benchmark){
+const markerColors=['#ffdc55','#f3f5fa','#65b8ff'];
+function stressTrack(value,refs){
   const track=div('hm-track');track.setAttribute('aria-hidden','true');
-  for(const [v,cls] of [[benchmark,'hm-tick'],[value,'hm-dot '+band(value).toLowerCase()]]){
-    if(!Number.isFinite(v))continue;
-    const mark=node('i',undefined,cls);mark.style.left=v+'%';track.append(mark);
+  const ticks=refs.filter(ref=>Number.isFinite(ref.row?.[2]));
+  for(const tick of ticks){
+    const v=tick.row[2],peers=ticks.filter(t=>t.row[2]===v);
+    const mark=node('i',undefined,'hm-tick');
+    // Adjacent strokes keep coincident crisis readings individually visible.
+    const offset=(peers.indexOf(tick)-(peers.length-1)/2)*3;
+    mark.style.left='calc('+v+'% + '+offset+'px)';mark.style.color=tick.color;track.append(mark);
+  }
+  if(Number.isFinite(value)){
+    const dot=node('i',undefined,'hm-dot '+band(value).toLowerCase());
+    dot.style.left=value+'%';track.append(dot);
   }
   return track;
 }
-function historyPlot(host,f,events,episode,range){
+function historyPlot(host,f,events,refs,range){
   const all=f.rows;
   if(!all.length){host.append(node('p','No published observations.'));return;}
   const last=ordinal(all.at(-1)[0]),first=ordinal(all[0][0]);
   let lo=first,hi=last;
-  if(range==='Episode'){lo=ordinal(episode.start)-12;hi=ordinal(episode.end)+12;}
+  if(range==='Episode'){lo=ordinal(refs[0].event.start)-12;hi=ordinal(refs[0].event.end)+12;}
   else if(range!=='All')lo=Math.max(first,last-Number(range.slice(0,-1))*12);
   const pts=all.filter(r=>ordinal(r[0])>=lo&&ordinal(r[0])<=hi);
   if(!pts.length){host.append(node('p','No observations in this window. Full history begins '+all[0][0]+'.','hm-muted'));return;}
@@ -81,10 +90,12 @@ function historyPlot(host,f,events,episode,range){
   const line=(x1,y1,x2,y2,cls)=>svg.append(svgNode('line',{x1,y1,x2,y2,class:cls}));
   const label=(xp,yp,text,anchor='middle')=>svg.append(svgNode('text',{x:xp,y:yp,'text-anchor':anchor},text));
   const labels=[];
-  for(const e of [...events.filter(e=>e.id!==episode.id),episode]){
+  for(const e of [...events.filter(e=>!refs.some(ref=>ref.event.id===e.id)),...refs.map(ref=>ref.event)]){
     const a=Math.max(lo,ordinal(e.start)),b=Math.min(hi,ordinal(e.end));
     if(a>b)continue;
-    const rect=svgNode('rect',{x:x(a),y:top,width:Math.max(2,x(b)-x(a)),height:bottom-top,class:e.id===episode.id?'hm-event selected':'hm-event'});
+    const rect=svgNode('rect',{x:x(a),y:top,width:Math.max(2,x(b)-x(a)),height:bottom-top,class:'hm-event'});
+    const reference=refs.find(ref=>ref.event.id===e.id);
+    if(reference){rect.style.fill=reference.color;rect.style.opacity=.14;}
     rect.append(svgNode('title',{},e.name));svg.append(rect);
     const center=Math.min(right-20,Math.max(left+20,(x(a)+x(b))/2));
     labels.push({center,e});
@@ -104,10 +115,15 @@ function historyPlot(host,f,events,episode,range){
     d+=(previous && previous[3]===r[3] && t-ordinal(previous[0])<=limit?' L':' M')+x(t)+','+y(r[1]);previous=r;
   }
   svg.append(svgNode('path',{d,fill:'none',stroke:'var(--amber,#ffac32)','stroke-width':2}));
-  const ref=historical(all,episode);
-  for(const [r,cls] of [[ref,'hm-reference'],[pts.at(-1),'hm-last']]){
-    if(r && ordinal(r[0])>=lo && ordinal(r[0])<=hi)svg.append(svgNode('circle',{cx:x(ordinal(r[0])),cy:y(r[1]),r:4,class:cls}));
+  for(const {row,event,color} of refs){
+    if(!row || ordinal(row[0])<lo || ordinal(row[0])>hi)continue;
+    const pos=x(ordinal(row[0]));
+    const marker=svgNode('line',{x1:pos,x2:pos,y1:top,y2:bottom,stroke:color,'stroke-width':1.5});
+    marker.append(svgNode('title',{},event.name+' · '+row[0]));svg.append(marker);
+    svg.append(svgNode('circle',{cx:pos,cy:y(row[1]),r:3,fill:color}));
   }
+  const lastVisible=pts.at(-1);
+  svg.append(svgNode('circle',{cx:x(ordinal(lastVisible[0])),cy:y(lastVisible[1]),r:4,class:'hm-last'}));
   host.append(svg);
   bindAxis(svg,pts.map(r=>({x:x(ordinal(r[0])),y:y(r[1]),title:r[0],rows:[[f.label,figure(r[1],f.unit),'#ffac32'],['Pressure',band(r[2])+' · '+fmt(r[2]),'#98adbe']]})));
 }
@@ -118,13 +134,19 @@ export function renderMonitor(host,ctx,slug,data){
   const params=new URL(location.href).searchParams;
   const customYears=[...new Set(fields.flatMap(f=>f.rows.map(r=>r[0].slice(0,4))))].sort().reverse();
   const episodes=[...events,...customYears.map(y=>({id:y,name:y+' calendar year',start:y+'-01',end:y+'-12',scope:'Calendar year'}))];
-  let episode=episodes.find(e=>e.id===params.get('episode')) || events.find(e=>e.id===({mexico:'tequila',brazil:'br-recession'}[slug]||'financial'));
+  const firstEvent={mexico:'tequila',brazil:'br-recession','united-states':'dotcom'}[slug];
+  const overview=[firstEvent,'financial','pandemic'].map(id=>events.find(e=>e.id===id));
+  let episode=episodes.find(e=>e.id===params.get('episode'));
+  function benchmarks(){return episode?[episode]:overview;}
+  function references(f){
+    return benchmarks().map((event,i)=>({event,color:markerColors[i],row:historical(f.rows,event)}));
+  }
   const compositeField={key:'composite',label:'Composite economy health',group:'Six economic groups',unit:'/ 100',normal:null,sources:[],
     rationale:'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
     rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>[p,r.score,100-r.score,0])};
   let active=[compositeField,...fields].find(f=>f.key===params.get('metric')) || fields[0],range='All';
   function save(){
-    const u=new URL(location.href);u.searchParams.set('episode',episode.id);u.searchParams.set('metric',active.key);
+    const u=new URL(location.href);if(episode)u.searchParams.set('episode',episode.id);else u.searchParams.delete('episode');u.searchParams.set('metric',active.key);
     history.replaceState(history.state,'',u);
   }
   const today=new Date(),now=today.getUTCFullYear()*12+today.getUTCMonth();
@@ -154,50 +176,61 @@ export function renderMonitor(host,ctx,slug,data){
   top.append(dial,scorebox,summary);board.append(top);
   const monitor=panel('Indicator pressure','pressure'),toolbar=div('hm-toolbar'),pick=node('select');
   const pickLabel=node('label','Compare with ');pickLabel.append(pick);
+  pick.add(new Option('Overview · three events',''));
   for(const [label,es] of [['Economic events',events],['Calendar years',episodes.slice(events.length)]]){
     const group=node('optgroup');group.label=label;for(const e of es)group.append(new Option(e.name,e.id));pick.append(group);
   }
-  pick.value=episode.id;
+  pick.value=episode?.id||'';
   const context=div('hm-muted');toolbar.append(pickLabel,context);monitor.append(toolbar);
-  monitor.append(node('small','Dot = current pressure · Tick = highest rated pressure during the selected episode. Difference is latest minus reference in percentage points. Select a metric for its chart.','hm-muted'));
+  const legend=div('hm-legend');monitor.append(legend);
+  function legendItem(text,cls,color){
+    const item=node('span'),mark=node('i',undefined,cls);mark.setAttribute('aria-hidden','true');
+    mark.style.color=color;item.append(mark,text);return item;
+  }
   const thermo=div('hm-thermo'),tip=chartTooltip(thermo);monitor.append(thermo);board.append(monitor);
   const detail=panel('Metric history','history');detail.tabIndex=-1;board.append(detail);
   const scorecard=panel('Scorecard by group','scorecard');board.append(scorecard);
   function select(f){
     active=f;save();paint();detail.focus({preventScroll:true});detail.scrollIntoView({block:'start',behavior:'instant'});
   }
+  function attachReadings(button,f,r,refs,diff){
+    bindMark(button,tip,()=>[f.label,[
+      ['Latest',r?differenceFormat.format(r[1])+' '+f.unit:'No reading','#72b8d5',r?.[0]],
+      ...refs.map(({event,row,color})=>[event.name,row?differenceFormat.format(row[1])+' '+f.unit:'No observation',color,row?.[0]]),
+      ...(diff?[['Latest minus reference',diff.amount,{cool:'#54d5ab',hot:'#ff818c',unrated:'#9daebd'}[diff.tone],diff.meaning]]:[])
+    ]]);
+  }
   function renderThermo(){
     thermo.replaceChildren();
-    const head=div('hm-line hm-scale');head.append(node('span','Metric'),node('span','Cool   ·   Warm   ·   Hot'),node('span','Latest'),node('span','Reference event'),node('span','Difference'),node('span','Pressure'));thermo.append(head);
+    thermo.classList.toggle('hm-multi',!episode);
+    const head=div('hm-line hm-scale');
+    for(const text of ['Metric','Cool · Warm · Hot','Latest',...(episode?['Reference event','Difference']:[]),'Pressure'])head.append(node('span',text));
+    thermo.append(head);
     const sorted=[...fields].sort((a,b)=>(current(b).heat??-1)-(current(a).heat??-1));
     for(const f of sorted){
-      const {r,heat,dated}=current(f),ref=historical(f.rows,episode),b=btn('',()=>select(f));b.className='hm-line';
+      const {r,heat,dated}=current(f),refs=references(f),b=btn('',()=>select(f));b.className='hm-line';
       b.setAttribute('aria-pressed',String(active===f));
-      const diff=compareReadings(f,r,ref);
-      const latestValue=figure(r?.[1],f.unit),refValue=figure(ref?.[1],f.unit);
-      b.append(node('span',f.label),stressTrack(heat,ref?.[2]),
-        comparisonCell('Latest',latestValue,r?.[0]),
-        comparisonCell('Reference event',refValue,ref?.[0]),
-        comparisonCell('Difference',diff.amount,r && ref?diff.meaning:null,diff.tone),
-        dated?node('b','Dated','hm-muted'):signal(heat));
-      bindMark(b,tip,()=>[f.label,[
-        ['Latest',r?differenceFormat.format(r[1])+' '+f.unit:'No reading','#72b8d5',r?.[0]],
-        [episode.name,ref?differenceFormat.format(ref[1])+' '+f.unit:'No observation','#c6d3e0',ref?.[0]],
-        ['Latest minus reference',diff.amount,{cool:'#54d5ab',hot:'#ff818c',unrated:'#9daebd'}[diff.tone],diff.meaning]
-      ]]);
-      thermo.append(b);
+      b.append(node('span',f.label),stressTrack(heat,refs),comparisonCell('Latest',figure(r?.[1],f.unit),r?.[0]));
+      let diff;
+      if(episode){
+        const ref=refs[0].row;diff=compareReadings(f,r,ref);
+        b.append(comparisonCell('Reference event',figure(ref?.[1],f.unit),ref?.[0]),
+          comparisonCell('Difference',diff.amount,r && ref?diff.meaning:null,diff.tone));
+      }
+      b.append(dated?node('b','Dated','hm-muted'):signal(heat));
+      attachReadings(b,f,r,refs,diff);thermo.append(b);
     }
   }
   function renderDetail(){
     detail.replaceChildren(node('h2',active.label));
-    const f=active,{r,heat,dated}=current(f),ref=historical(f.rows,episode);
+    const f=active,{r,heat,dated}=current(f),refs=references(f);
     const tools=div('hm-toolbar'),ranges=div('hm-ranges');
-    for(const key of ['5Y','10Y','All','Episode']){
+    for(const key of (episode?['5Y','10Y','All','Episode']:['5Y','10Y','All'])){
       const b=btn(key,()=>{range=key;renderDetail();});b.setAttribute('aria-pressed',String(range===key));ranges.append(b);
     }
     tools.append(node('span',f.group+' · '+f.unit,'hm-kicker'),ranges);detail.append(tools);
     const body=div('hm-detail'),plot=div('hm-plot'),stats=div('hm-stats');
-    historyPlot(plot,f,events,episode,range);
+    historyPlot(plot,f,events,refs,range);
     function stat(name,value,sub){
       const item=div('hm-stat');item.append(node('small',name),node('b',value));if(sub)item.append(node('small',sub));stats.append(item);
     }
@@ -205,35 +238,39 @@ export function renderMonitor(host,ctx,slug,data){
     stat('Pressure',dated?'Dated':band(heat),fmt(heat)+' / 100');
     if(f.key!=='composite')stat('Historical median',figure(f.normal,f.unit),'Year-end readings · 2004–19');
     if(f.target)stat('Inflation target',pctTarget(f.target), 'At latest observation');
-    stat(episode.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No observation in this window');
+    for(const {event,row:ref} of refs)stat(event.name,figure(ref?.[1],f.unit),ref?ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100'):'No observation in this window');
     body.append(plot,stats);detail.append(body,node('p',f.rationale));
     if(f.key==='composite'){detail.append(link('Index methodology ↓','#method'));return;}
     const source=div('hm-source');source.append('Source · ');
     if(r && f.sources[r[3]]?.[1])source.append(link(f.sources[r[3]][0],f.sources[r[3]][1]));
-    if(ref && ref[3]!==r?.[3] && f.sources[ref[3]]?.[1])source.append(' · Historical series ',link(f.sources[ref[3]][0],f.sources[ref[3]][1]));
     if(f.key==='prices')source.append(' · ',link('Inflation target',c.targetUrl));
-    const other=f.sources.filter(([name,url],i)=>url && i!==r?.[3] && i!==ref?.[3]);
-    for(const [name,url] of other)source.append(' · ',link(name,url));
+    for(const [i,[name,url]] of f.sources.entries())if(url && i!==r?.[3])source.append(' · ',link(name,url));
     detail.append(source);
   }
   function renderGroups(){
     scorecard.replaceChildren(node('h2','Scorecard by group'));
-    const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',episode.name),node('span','Pressure'));scorecard.append(captions);
+    const captions=div('hm-score-row hm-muted');captions.append(node('span','Indicator'),node('span','Latest reading'),node('span',episode?.name||'Event markers'),node('span','Pressure'));scorecard.append(captions);
     for(const group of groups){
       const items=fields.filter(f=>f.group===group),h=node('h3',group);
       scorecard.append(h);
       for(const f of items){
-        const {r,heat}=current(f),ref=historical(f.rows,episode),b=btn('',()=>select(f));b.className='hm-score-row';
-        b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'),signal(heat));scorecard.append(b);
+        const {r,heat}=current(f),refs=references(f),ref=refs[0].row,b=btn('',()=>select(f));b.className='hm-score-row';
+        const comparison=div('hm-score-track');
+        if(episode)comparison.append(node('span',ref?figure(ref[1],f.unit)+' · '+ref[0]:'No event reading'));
+        comparison.append(stressTrack(heat,refs));
+        b.append(node('span',f.label),node('span',figure(r?.[1],f.unit)+' · '+(r?.[0]||'—')),comparison,signal(heat));attachReadings(b,f,r,refs,episode?compareReadings(f,r,ref):null);scorecard.append(b);
       }
     }
   }
   function paint(){
-    context.replaceChildren(episode.scope+' · '+episode.start+' – '+episode.end);
-    if(episode.url)context.append(' · ',link('Event source ↗',episode.url));
+    legend.replaceChildren(legendItem('Current pressure','hm-legend-dot','#b6c5d3'));
+    benchmarks().forEach((event,i)=>legend.append(legendItem(event.name,'hm-legend-tick',markerColors[i])));
+    legend.append(node('small','Lines mark peak event pressure.'+(episode?' Difference = latest minus reference (pp).':''),'hm-muted'));
+    context.replaceChildren(episode?episode.scope+' · '+episode.start+' – '+episode.end:'');
+    if(episode?.url)context.append(' · ',link('Event source ↗',episode.url));
     renderThermo();renderDetail();renderGroups();
   }
-  pick.onchange=()=>{episode=episodes.find(e=>e.id===pick.value);save();paint();};
+  pick.onchange=()=>{episode=episodes.find(e=>e.id===pick.value);if(!episode && range==='Episode')range='All';save();paint();};
   const method=panel('Reading the monitor','method');
   method.append(node('p','A dot marks current pressure. The tick marks the highest rated pressure observed in the selected episode. Ties use the latest observation. An unrated series shows its last observed value in that window. Shading marks event windows on the chart. Annual figures are placed at year end.'),
     node('p','Cool is 0–33, warm is 34–66 and hot is 67–100. Most readings use their percentile among this country’s last observations in each year from 2004 through 2019, requiring eight reference years. The direction reflects the economic rationale shown for each metric. Readings are retrospective and use revised data.'),
