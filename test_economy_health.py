@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from economy_health import build_country, market_context, yoy_from_levels
+from economy_health import BROAD_DOLLAR, build_country, market_field, yoy_from_levels
 from health_monitor import FIELDS, composite, field, heat, policy_target, quarter_diagnostics
 
 
@@ -63,13 +63,15 @@ class HealthPilotTests(unittest.TestCase):
         fields[1]['rows'][0][2] = None
         self.assertIsNone(read()['domesticScore'])
 
-    def test_market_context_uses_currency_value_and_remains_supplementary(self):
+    def test_market_inputs_measure_local_depreciation_and_broad_dollar_appreciation(self):
         values = {'2024-09': 20, '2025-09': 25, '2025-10': 26}
-        fx = market_context('mexico', {'EXMXUS': {'values': values}})
-        self.assertEqual(fx['rows'], [['2025-09', 20, 100, 0]])
-        self.assertFalse(fx['core'])
-        conditions = market_context('united-states', {'NFCI': {'values': {'2025-09': 1}}})
-        self.assertEqual(conditions['rows'][0][2], 50)
+        fx = market_field('EXMXUS', {'EXMXUS': {'values': values}})
+        self.assertEqual(len(fx['rows']), 1)
+        self.assertAlmostEqual(fx['rows'][0][1], 20)
+        dollar = market_field(BROAD_DOLLAR, {BROAD_DOLLAR: {'values': values}})
+        self.assertEqual(dollar['rows'], [['2025-09', 25, None, 0]])
+        conditions = market_field('NFCI', {'NFCI': {'values': {'2025-09': 1}}})
+        self.assertEqual(conditions['rows'][0][:2], ['2025-09', 1])
 
     def test_empty_sources_keep_event_gaps(self):
         with TemporaryDirectory() as tmp:

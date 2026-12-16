@@ -333,3 +333,10 @@ body[data-workspace="rates"] select:focus-visible {
 #app .hm-lenses button[aria-pressed=true]{border-color:#b57f2b;color:#ffbe58;background:#302518}
 .hm-drivers{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-variant-numeric:tabular-nums}
 .hm-summary>small{display:block;margin:.24rem 0}
+
+.hm-breakdown{margin:0 0 .8rem;padding:.55rem .8rem;border:1px solid var(--hm-line);border-radius:6px;overflow-x:auto}
+.hm-breakdown summary{color:#ffbd60;cursor:pointer}
+.hm-breakdown table{width:100%;margin:.6rem 0;font-variant-numeric:tabular-nums}
+.hm-breakdown th,.hm-breakdown td{text-align:right}
+.hm-breakdown :is(th,td):nth-child(-n+2){text-align:left}
+#app .hm-breakdown td button{font:inherit;color:#ffbd60;text-align:left;background:transparent;border:none;padding:0}

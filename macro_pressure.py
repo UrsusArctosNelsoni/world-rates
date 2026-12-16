@@ -1,10 +1,35 @@
-"""Quarter-end financing pressure from domestic market prices and private debt service."""
+"""Retrospective quarterly global macro pressure. All twelve components have a fixed weight."""
 import calendar
 import json
 import math
 from bisect import bisect_right
 from datetime import date
 from statistics import mean
+
+from health_monitor import age_months, month_end
+
+
+WEIGHT = 1 / 12
+# key, input, label, channel, value at 100, reported unit, input sign, 1Y change, interpretation
+ECONOMIC_INPUTS = (
+    ('dsr_gap', 'dsr_gap', 'Private debt-service ratio gap', 'Private leverage', 5, 'pp', 1, False,
+     'Debt service above the domestic baseline reduces borrowers’ cash available for other spending.'),
+    ('credit_gap', 'credit_gap', 'Credit-to-GDP gap', 'Private leverage', 10, 'pp', 1, False,
+     'Credit above its domestic trend indicates accumulated leverage. Negative gaps can also occur during deleveraging.'),
+    ('fiscal_deficit', 'budget_balance', 'Government deficit / GDP', 'Sovereign financing', 10, '% GDP', -1, False,
+     'The deficit is the negative of the budget balance. A larger deficit generally requires more financing.'),
+    ('debt_accumulation', 'government_debt', 'Increase in government debt / GDP · 1 year', 'Sovereign financing', 10, 'pp', 1, True,
+     'A rising public debt ratio can constrain fiscal flexibility. Inflation, valuations and the GDP denominator matter.'),
+    ('external_deficit', 'ca_gdp', 'Current account deficit / GDP', 'External financing', 6, '% GDP', -1, False,
+     'A current account deficit requires net external financing. The quality of that financing matters.'),
+    ('external_position_loss', 'niip_gdp', 'Decline in net investment position / GDP · 1 year', 'External financing', 10, 'pp', -1, True,
+     'A deteriorating external balance sheet increases financing exposure. Asset revaluations can drive changes.'),
+    ('growth_deceleration', 'growth', 'Deceleration in real GDP growth · 1 year', 'Cyclical cash flow', 5, 'pp', -1, True,
+     'Prior-year growth minus current year-over-year growth measures the fading growth impulse, including base effects.'),
+    ('unemployment_rise', 'unemployment', 'Increase in unemployment · 1 year', 'Cyclical cash flow', 2, 'pp', 1, True,
+     'A rising unemployment rate signals weakening household cash flows. Survey participation can also shift.'),
+)
+LOCAL_MARKET = {'United States': 'NFCI', 'Mexico': 'EXMXUS', 'Brazil': 'EXBZUS'}
 
 
 def _quarter_end(quarter, lag=0):
@@ -27,16 +52,18 @@ def _asof(dates, target):
     return None
 
 
-def _field(key, label, group, threshold, rationale, sources):
-    return dict(key=key, label=label, group=group, unit='pp', rule='higher', core=True,
-                threshold=threshold, weight=1/3, rationale=rationale, normal=None,
-                sources=sources, rows=[], quotes={})
+def _field(key, label, group, cap, unit, rationale, sources, quote_unit=None):
+    calibration = f' Pilot scale: zero or below scores 0; +{cap:g} {unit} or more scores 100.' if cap else ''
+    return dict(key=key, label=label, group=group, unit=unit, rule='higher', core=bool(cap),
+                threshold=cap, weight=WEIGHT if cap else 0, rationale=rationale+calibration,
+                normal=None, sources=sources, quoteUnit=quote_unit or unit, rows=[], quotes={})
 
 
-def _add(series, quarter, value, source, quote):
+def _add(series, period, value, source, quote=None):
     heat = round(100 * max(0, min(1, value / series['threshold'])))
-    series['rows'].append([quarter, round(value, 3), heat, source])
-    series['quotes'][quarter] = quote
+    series['rows'].append([period, round(value, 3), heat, source])
+    if quote:
+        series['quotes'][period] = quote
 
 
 def _changes(series, levels, quarters, lag):
@@ -50,72 +77,121 @@ def _changes(series, levels, quarters, lag):
                       referenceLevel=levels[ref]))
 
 
-def build_pressure(dist, country_name, fields, quarters, current):
-    """Rows are [scoring quarter, value (pp), pressure, source index].
+def _economic_component(spec, raw, cutoff):
+    key, _, label, group, cap, unit, direction, delta, note = spec
+    result = _field(key, label, group, cap, unit, note, raw.get('sources', []), raw.get('unit'))
+    observations = {r[0]: r for r in raw.get('rows', []) if math.isfinite(r[1]) and month_end(r[0]) <= cutoff}
+    for period, row in sorted(observations.items(), key=lambda pair: month_end(pair[0])):
+        value = row[1]
+        quote = dict(date=period, level=value)
+        if delta:
+            prior = observations.get(str(int(period[:4])-1)+period[4:])
+            if not prior or prior[3] != row[3]:
+                continue
+            value -= prior[1]
+            quote.update(referenceDate=prior[0], referenceLevel=prior[1])
+        _add(result, period, direction * value, row[3], quote)
+    return result
 
-    quotes records the underlying observation date/level and, for a change, its
-    actual reference date/level. The DSR date is the source observation quarter.
-    History is retrospective by observation period, without release-vintage adjustment.
+
+def _market_component(key, raw, cutoff):
+    if key == 'NFCI':
+        label, unit, cap = 'Chicago Fed financial conditions', 'index points', 2
+        note = 'Positive NFCI readings indicate tighter-than-average US financial conditions. Uses the last weekly reading in each month.'
+    elif key == 'TWEXBGSMTH':
+        label, unit, cap = 'Broad US dollar appreciation · 1 year', '% YoY', 15
+        note = 'A stronger US dollar can tighten global dollar funding. The linkage to domestic conditions varies by country.'
+    else:
+        label, unit, cap = 'Currency depreciation against USD · 1 year', '% YoY', 20
+        note = 'Loss of local currency value against the dollar raises the local cost of unhedged USD obligations. Uses monthly average rates.'
+    result = _field(key, label, 'Cross-market stress', cap, unit, note, raw.get('sources', []))
+    for period, value, _, index in raw.get('rows', []):
+        if month_end(period) <= cutoff and math.isfinite(value):
+            _add(result, period, value, index)
+    return result
+
+
+def _history(series, quarters):
+    # A component's display history remains on its actual observation periods.
+    indices = {f['key']: [month_end(r[0]) for r in f['rows']] for f in series}
+    history = {}
+    for q in quarters:
+        inputs = {}
+        groups = {}
+        for f in series:
+            key = f['key']
+            inputs[key] = None
+            i = bisect_right(indices[key], month_end(q))-1
+            if i < 0:
+                continue
+            period, value, heat, src = f['rows'][i]
+            if len(period) == 4:
+                max_age = 15
+            elif f['group'] in ('Private leverage', 'Sovereign financing', 'External financing'):
+                max_age = 3
+            else:
+                max_age = 2  # The same quarter, including monthly observations within it.
+            if age_months(period, q) > max_age:
+                continue
+            inputs[key] = dict(period=period, value=value, heat=heat, sourceIndex=src,
+                               pressurePoints=round(heat * WEIGHT, 2))
+            groups.setdefault(f['group'], []).append(heat)
+        coverage = sum(x is not None for x in inputs.values())
+        complete = coverage == len(series)
+        drivers = [dict(group=name, heat=mean(heats), pressurePoints=round(sum(heats)*WEIGHT, 2))
+                   for name, heats in groups.items()] if complete else []
+        history[q] = dict(score=round(mean(x['heat'] for x in inputs.values())) if complete else None,
+                          coverage=coverage, inputs=inputs, drivers=sorted(drivers, key=lambda v: -v['heat']))
+    return history
+
+
+def build_pressure(dist, country_name, fields, quarters, current, market_fields=()):
+    """Rows are [native period, adverse-oriented value, pressure, source index].
+
+    Fiscal/stock data may lag the scoring quarter; history.inputs gives their actual
+    periods. Quotes expose the native underlying level and date for transformed readings.
+    Period dates are retrospective and do not represent point-in-time release vintages.
     """
     quarters = sorted(q for q in set(quarters) | {current} if q <= current)
+    cutoff = month_end(current)
     yields = _country_feed(dist/'yields.json', country_name)
     policy = _country_feed(dist/'policy.json', country_name)
-    dsr = next((f for f in fields if f['key'] == 'dsr_gap'), {})
-
-    y = _field('yield_change', '10-year government yield change · 3 months', 'Bond market', 1.5,
-               'A rise in the local 10-year government yield raises the benchmark cost of new long-term financing. '
-               'Growth expectations can also lift yields. A 1.5 pp quarterly increase scores 100.',
-               [[yields.get('source'), yields.get('url')]] if yields else [])
-    p = _field('policy_change', 'Policy rate change · 6 months', 'Monetary policy', 3.0,
-               'A rising policy target tightens short-term financing. A 3 pp rise over two quarters scores 100. '
-               'Target ranges use their midpoint.', [[policy.get('source'), policy.get('url')]] if policy else [])
-    d = _field('dsr_gap', 'Private debt-service ratio gap', 'Debt service', 5.0,
-               'Debt service above its domestic baseline puts pressure on borrower cash flows. '
-               'A gap of 5 pp scores 100. The latest observation may lag one quarter.', dsr.get('sources', []))
-
+    y = _field('yield_change', '10-year government yield change · 3 months', 'Rates and funding', 1.5, 'pp',
+               'A rise in the domestic 10-year government yield raises benchmark refinancing costs. Growth expectations can also lift yields.',
+               [[yields.get('source'), yields.get('url')]] if yields else [], '%')
+    p = _field('policy_change', 'Policy rate change · 6 months', 'Rates and funding', 3, 'pp',
+               'A rising policy rate tightens short-term financing. Target ranges use the midpoint.',
+               [[policy.get('source'), policy.get('url')]] if policy else [], '%')
     yield_levels = {date.fromisoformat(r['date']): value for r in yields.get('rows', [])
                     if isinstance(value := r['yields'].get('10'), (float, int)) and math.isfinite(value)}
     policy_levels = {date.fromisoformat(r[0]): mean(r[1:]) for r in [*policy.get('quarterEnds', []), *policy.get('rows', [])]
                      if len(r) == 3 and all(isinstance(x, (float, int)) and math.isfinite(x) for x in r[1:])}
     _changes(y, yield_levels, quarters, 1)
     _changes(p, policy_levels, quarters, 2)
-
-    for row in dsr.get('rows', []):
-        if '-Q' in row[0] and row[0] <= current and math.isfinite(row[1]):
-            _add(d, row[0], row[1], row[3], dict(date=row[0], level=row[1]))
-
-    series = [y, p, d]
-    components = {f['key']: {r[0]: r[2] for r in f['rows']} for f in series}
-    history = {}
-    for quarter in quarters:
-        prior_end = _quarter_end(quarter, 1)
-        prior = f'{prior_end.year}-Q{prior_end.month // 3}'
-        drivers = []
-        for f in series:
-            values = components[f['key']]
-            source_quarter = prior if f is d and quarter not in values else quarter
-            if source_quarter in values:
-                heat = values[source_quarter]
-                drivers.append(dict(group=f['group'], heat=heat,
-                                    pressurePoints=round(heat*f['weight'], 2)))
-        complete = len(drivers) == len(series)
-        history[quarter] = dict(score=round(mean(v['heat'] for v in drivers)) if complete else None,
-                                coverage=len(drivers), drivers=sorted(drivers, key=lambda v: -v['heat']) if complete else [])
+    raw = {f['key']: f for f in [*fields, *market_fields] if f}
+    series = [y, p]
+    for spec in ECONOMIC_INPUTS:
+        series.append(_economic_component(spec, raw.get(spec[1], {}), cutoff))
+    local = LOCAL_MARKET.get(country_name)
+    if local:
+        series.append(_market_component(local, raw.get(local, {}), cutoff))
+    else:
+        placeholder = _field('local_stress', 'Local financial stress', 'Cross-market stress', None,
+                             '—', 'Local market input pending country-specific calibration.', [])
+        placeholder.update(core=True, weight=WEIGHT)
+        series.append(placeholder)
+    series.append(_market_component('TWEXBGSMTH', raw.get('TWEXBGSMTH', {}), cutoff))
+    history = _history(series, quarters)
     if country_name in ('Brazil', 'Mexico'):
         path = dist/'economy'/(country_name.lower()+'.json')
         external = _country_feed(path, 'series').get('short_debt_reserves_wdi', {})
         if external.get('values'):
-            coverage = _field('short_debt_reserves', 'Short-term external debt / reserves',
-                              'External liquidity', None,
-                              'External debt due on an original-maturity basis relative to reserves. '
-                              'A higher ratio means smaller reserve coverage. Annual context only.',
-                              [[external.get('source'), external.get('sourceUrl')]])
-            coverage.update(unit='%', core=False, weight=0)
+            context = _field('short_debt_reserves', 'Short-term external debt / reserves', 'External liquidity',
+                             None, '%', 'Higher short-term external debt relative to reserves indicates smaller reserve coverage. Unweighted annual context.',
+                             [[external.get('source'), external.get('sourceUrl')]])
             for year, value in sorted(external['values'].items()):
-                q = year+'-Q4'
-                if (len(year) == 4 and year.isdigit() and q <= current and
-                        isinstance(value, (int, float)) and math.isfinite(value)):
-                    coverage['rows'].append([year, round(value, 3), None, 0])
-                    coverage['quotes'][year] = dict(date=year, level=value)
-            series.append(coverage)
-    return dict(fields=series, history=history)
+                if len(year) == 4 and year.isdigit() and month_end(year) <= cutoff and isinstance(value, (int, float)) and math.isfinite(value):
+                    context['rows'].append([year, round(value, 3), None, 0])
+                    context['quotes'][year] = dict(date=year, level=value)
+            series.append(context)
+    return dict(version=2, indicatorCount=12, fields=series, history=history)
