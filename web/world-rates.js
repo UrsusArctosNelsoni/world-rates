@@ -65,6 +65,21 @@ export function openWorkspace(ctx,path){
   const navigation=renderRateNavigation(ctx,path,url,countryOption);
   const {economic,country,mode,global}=navigation;
   ctx.navigation=navigation;
+  if(navigation.news){
+    const slug=path.split('/').filter(Boolean)[1];
+    if(!Object.hasOwn(ctx.names,slug)){
+      ctx.app.textContent='Country unavailable.';return;
+    }
+    const name=ctx.names[slug],heading=document.createElement('h1'),panel=document.createElement('section');
+    heading.textContent=name+' · News';panel.className='panel news-panel';
+    document.title=heading.textContent+' | Equity Terminal';
+    panel.textContent='Loading headlines…';ctx.app.replaceChildren(heading,panel);
+    Promise.all([import('./news-headlines.js'),fetch('/news/'+encodeURIComponent(slug)+'.json').then(r=>{
+      if(!r.ok)throw Error(r.status);return r.json();
+    })]).then(([{mountHeadlines},snapshot])=>mountHeadlines(panel,snapshot))
+      .catch(()=>{panel.textContent='Country headlines could not be loaded. Reload to try again.';});
+    return;
+  }
   if(navigation.monitor){
     const slug=path.split('/').filter(Boolean)[1];
     document.title=(ctx.names[slug] || 'Country')+' · Economy health monitor | Equity Terminal';

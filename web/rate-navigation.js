@@ -1,6 +1,6 @@
 const countrySections=[
   ['Summary','summary'],['Rates & credit','rates'],['GDP & inflation','growth'],
-  ['Economy health','monitor'],['FX pressure','fx'],['Economic indicators','economy']
+  ['Economy health','monitor'],['FX pressure','fx'],['Economic indicators','economy'],['News','news']
 ];
 const economicPages=[
   ['Country table','table'],['Indicator charts','charts'],['Current-account breakdown','waterfall'],
@@ -31,7 +31,8 @@ export function renderRateNavigation(ctx,path,url,countryOption){
   const profile=route==='country' && !!slug;
   const ratePage=ratePages.includes(route) && !!slug;
   const monitor=route==='economy-health';
-  const local=monitor || profile || ratePage || (economic && !global);
+  const news=route==='country-news';
+  const local=news || monitor || profile || ratePage || (economic && !global);
   const directory={...Object.fromEntries(Object.entries(ctx.economy?.countries || {}).map(([id,c])=>[id,c.name])),...ctx.names};
   let country=local && Object.hasOwn(directory,slug)?slug:null;
   try{
@@ -51,6 +52,7 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     return next.href;
   }
   function profileURL(section,selected=country){
+    if(section==='news')return new URL(url('/country-news/'+selected+'/'),location.origin).href;
     if(section==='monitor'){
       const next=new URL(url('/economy-health/'+selected+'/'),location.origin);
       if(new URLSearchParams(location.search).get('lens')==='macro')next.searchParams.set('lens','macro');
@@ -76,13 +78,13 @@ export function renderRateNavigation(ctx,path,url,countryOption){
     topics.replaceChildren(...links);
     topics.hidden=!links.length;
   }
-  let section=monitor?'monitor':economic?'economy':ratePage?'rates':requested.get('countrySection');
+  let section=news?'news':monitor?'monitor':economic?'economy':ratePage?'rates':requested.get('countrySection');
   if((profile && section==='economy') || !countrySections.some(([,id])=>id===section))section='summary';
   function countryMenu(group,links){
     section=group;
     sections.replaceChildren(...countrySections.map(([label,id])=>{
       const a=navLink(label,profileURL(id),id===group);
-      if(profile && id!=='economy' && id!=='monitor')a.dataset.profileSection=id;
+      if(profile && !['economy','monitor','news'].includes(id))a.dataset.profileSection=id;
       return a;
     }));
     sections.setAttribute('aria-label',ctx.names[country]+' sections');
@@ -137,5 +139,5 @@ export function renderRateNavigation(ctx,path,url,countryOption){
       location.href=next.href;
     }
   };
-  return {monitor,economic,country,mode,global,countryMenu,rateLinks};
+  return {news,monitor,economic,country,mode,global,countryMenu,rateLinks};
 }

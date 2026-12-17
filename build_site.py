@@ -16,6 +16,7 @@ from macro_comparisons import build as build_macro_comparisons
 from quarterly_macro import build as build_quarterly_macro
 from peer_markets import build_peer_markets
 from mexico_fx import build_mexico_fx
+from country_news import build_country_news
 from news_feeds import build_news
 from public_ratings import refresh_public
 from refresh_audit import build_refresh_audit
@@ -28,7 +29,7 @@ if __name__ == '__main__':
     refresh()
     dist = ROOT/'dist'
     shutil.copytree(ROOT/'web', dist, dirs_exist_ok=True, ignore=shutil.ignore_patterns('review'))
-    build_news(dist / 'news.json')
+    news = build_news(dist / 'news.json')
     build_fitted_curves(dist/'sovereign-fits.json')
     shutil.copy(dist/'index.html', dist/'world-rates.html')
     (dist/'explorer.html').unlink(missing_ok=True)
@@ -70,5 +71,6 @@ if __name__ == '__main__':
     fx_dir.mkdir(exist_ok=True)
     (fx_dir / 'broad-dollar.json').write_text(json.dumps(market['series']['dollar'], allow_nan=False, separators=(',', ':')))
     build_global_fx(dist)
+    build_country_news(dist, news)
     build_health(dist)
     build_refresh_audit(dist)

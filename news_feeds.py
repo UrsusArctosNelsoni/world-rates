@@ -60,7 +60,7 @@ def timestamp(text):
     return dt.astimezone(timezone.utc)
 
 
-def headlines(raw, url, now):
+def headlines(raw, url, now, *, syndicated=False):
     """Retain the newest dated headline per article link across the last 30 days."""
     root = ET.fromstring(raw)
     entries = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] in {"entry", "item"}]
@@ -94,9 +94,12 @@ def headlines(raw, url, now):
         stamp = published.isoformat(timespec="seconds")
         if link not in articles or stamp > articles[link]["published"]:
             articles[link] = {"title": title, "url": link, "published": stamp}
-    if not validated:
+            if syndicated and fields.get("source"):
+                publisher = fields["source"]
+                articles[link].update(publisher=publisher, title=title.removesuffix(" - " + publisher))
+    if not validated and not (syndicated and root.tag == "rss" and root.find("channel") is not None and not entries):
         raise ValueError("No dated article links in publisher response")
-    return sorted(articles.values(), key=lambda item: item["published"], reverse=True)[:30]
+    return sorted(articles.values(), key=lambda item: item["published"], reverse=True)[:100 if syndicated else 30]
 
 
 def build_news(path, fetch=download, now=None):
@@ -126,3 +129,4 @@ def build_news(path, fetch=download, now=None):
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as out:
         json.dump(snapshot, out, ensure_ascii=False, separators=(",", ":"))
     Path(out.name).replace(path)
+    return snapshot

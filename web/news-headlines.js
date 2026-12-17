@@ -17,7 +17,7 @@ export function mountHeadlines(panel, snapshot) {
   const status = panel.querySelector('.news-status');
   const format = new Intl.DateTimeFormat('en-GB', {dateStyle:'medium', timeStyle:'short', timeZone:'UTC'});
   const checked = format.format(new Date(snapshot.checkedAt));
-  panel.querySelector('.news-meta').textContent = 'Past 30 days · Up to 30 headlines per source · Checked ' + checked + ' UTC';
+  panel.querySelector('.news-meta').textContent = 'Past 30 days · ' + (snapshot.country ? '' : 'Up to 30 headlines per source · ') + 'Checked ' + checked + ' UTC';
   topic.add(new Option('All topics', ''));
   for (const label of [...new Set(sources.map(([, feed]) => feed.topic))].sort()) {
     topic.add(new Option(label, label));
