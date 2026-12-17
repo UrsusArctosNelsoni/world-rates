@@ -231,17 +231,27 @@ def ecb_credit(_, directory):
     areas = {code: iso for iso, (code, _) in directory.items() if iso != 'EMU'}
     if 'EMU' in directory:
         areas['U2'] = 'EMU'
+    headers = {'User-Agent': 'Mozilla/5.0 (World Rates economic data)', 'Accept': 'text/csv'}
+
+    def fetch(url):
+        with urlopen(Request(url, headers=headers), timeout=40) as response:
+            return response.read().decode('utf-8-sig')
+
+    try:
+        payload = fetch(ECB_GAP)
+    except (OSError, HTTPException):
+        # The ECB also serves the same series as a bounded historical extract.
+        payload = fetch(ECB_GAP + '&startPeriod=1980-Q1')
     result = {}
-    with urlopen(ECB_GAP, timeout=60) as response:
-        for row in csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig')):
-            area, period = row['REF_AREA'], row['TIME_PERIOD']
-            if (area not in areas or row['KEY'] != f'RDF.Q.{area}.EUR.4F.CR.DCGDPG.RO'
-                    or row['OBS_STATUS'] != 'A' or row['UNIT'] != 'PC' or row['UNIT_MULT'] != '0'
-                    or not observed_quarter(period) or not row['OBS_VALUE']):
-                continue
-            value = float(row['OBS_VALUE'])
-            if math.isfinite(value):
-                result.setdefault(areas[area], {})[period] = value
+    for row in csv.DictReader(io.StringIO(payload)):
+        area, period = row['REF_AREA'], row['TIME_PERIOD']
+        if (area not in areas or row['KEY'] != f'RDF.Q.{area}.EUR.4F.CR.DCGDPG.RO'
+                or row['OBS_STATUS'] != 'A' or row['UNIT'] != 'PC' or row['UNIT_MULT'] != '0'
+                or not observed_quarter(period) or not row['OBS_VALUE']):
+            continue
+        value = float(row['OBS_VALUE'])
+        if math.isfinite(value):
+            result.setdefault(areas[area], {})[period] = value
     return result
 
 
