@@ -221,6 +221,13 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
         primary_end = max((month_end(p) for _, _, periods in layers[key] for p in periods), default='')
         if max(map(month_end, alternate[2]), default='') > primary_end:
             layers[key].append(alternate)
+    for key, feed in (('budget_balance','naag_balance'), ('government_debt','naag_debt'), ('budget_balance','korea_balance')):
+        fiscal = source_layer(inputs, iso, feed)
+        end = max(map(month_end, fiscal[2]), default='')
+        current_end = max((month_end(p) for _, _, values in layers[key] for p in values), default='')
+        if end > current_end and sum('2004' <= p <= '2019' for p in fiscal[2]) >= 8:
+            # Keep the baseline and year-on-year comparison on this fiscal definition.
+            layers[key] = [fiscal]
     fields = [field(k, slug, layers[k]) for k in FIELDS]
     if iso == 'IDN':
         # BPS table 2561 and the national Sakernas bulletin publish the same monthly survey.

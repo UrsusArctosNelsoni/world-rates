@@ -15,3 +15,14 @@ class EurostatAccountsTests(unittest.TestCase):
             ratios = external_accounts('eurostat_niip', {})
         self.assertEqual(ratios['IRL']['2025-Q3'], 1.5)
         self.assertAlmostEqual(ratios['IRL']['2026-Q1'], 500/410)
+
+
+class FiscalSourceTests(unittest.TestCase):
+    def test_exclude_estimates_and_other_debt_definitions(self):
+        from national_health import reported_fiscal
+        valid = dict(REF_AREA='KOR', TIME_PERIOD='2024', MEASURE='LES13_FD4', TRANSACTION='LE',
+                     FREQ='A', SECTOR='S13', UNIT_MEASURE='PT_B1GQ', UNIT_MULT='0', OBS_STATUS='A', OBS_VALUE='56.428')
+        rows = [valid, dict(valid, TIME_PERIOD='2025', OBS_STATUS='E'),
+                dict(valid, TIME_PERIOD='2023', MEASURE='LES13_FD3')]
+        with patch('national_health.oecd_rows', return_value=rows):
+            self.assertEqual(reported_fiscal('debt', {'KOR'}), {'KOR': {'2024': 56.428}})

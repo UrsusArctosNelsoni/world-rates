@@ -304,6 +304,9 @@ def refresh_inputs(dist, directory):
     if 'NZL' in directory:
         jobs.append(('statsnz_growth', national_health.nz_growth, None))
     jobs.append(('ecb_credit', ecb_credit, None))
+    jobs += [('naag_'+k, national_health.reported_fiscal, k) for k in ('debt','balance')]
+    if 'KOR' in directory:
+        jobs.append(('korea_balance', national_health.korean_balance, None))
     jobs += [('eu_' + k, eurostat, spec) for k, spec in EUROSTAT.items()]
     jobs += [('fred_'+code+'_'+k, fred_labor, (code,k)) for code in OECD_LABOR for k in ('employment','unemployment')
              if (code,k) != ('ZA','unemployment')]
@@ -335,6 +338,11 @@ def source_layer(inputs, iso, key):
     if key in EU_EXTERNAL:
         name = 'Eurostat · BPM6 and quarterly national accounts'
         url = 'https://ec.europa.eu/eurostat/databrowser/view/'+EU_EXTERNAL[key][0]+'/default/table?lang=en'
+    elif publisher == 'naag':
+        name = 'OECD National Accounts · general government '+('gross debt (D4)' if metric == 'debt' else 'net lending/borrowing')
+        url = national_health.NAAG
+    elif key == 'korea_balance':
+        name, url = 'OECD general government B9 / IMF quarterly nominal GDP', national_health.KOR_B9
     elif key == 'ecb_credit':
         name, url = 'ECB · domestic credit-to-GDP gap', 'https://data.ecb.europa.eu/data/datasets/RDF'
     elif key == 'statsnz_growth':
