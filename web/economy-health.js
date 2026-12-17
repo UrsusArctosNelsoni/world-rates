@@ -33,14 +33,43 @@ function change(c,q,n){
   const a=c.history[q]?.score,b=c.history[lag(q,n)]?.score;
   return Number.isFinite(a)&&Number.isFinite(b)?a-b:null;
 }
-function table(headers){
-  const t=el('table'),h=t.createTHead().insertRow();
-  for(const name of headers){const cell=el('th',name);cell.scope='col';h.append(cell);}
-  t.createTBody();return t;
-}
-function row(t,cells){
-  const r=t.tBodies[0].insertRow();
-  for(const value of cells)r.insertCell().append(value);
+function comparisonTable(points,plot,q){
+  const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+  const plotted=new Set(plot);
+  const rows=points.map(p=>{
+    const rated=Number.isFinite(p.score);
+    const quarter=rated?change(p.c,q,1):null,year=rated?p.dy:null;
+    const gdpYear=p.c.gdpYear?Number(p.c.gdpYear):null;
+    const name=link(p.c.name,p.href);prependCountryFlag(name,p.c.name);
+    const tr=body.insertRow();
+    for(const value of [name,rated?fmt(p.score):'Insufficient current data',
+      el('span',signed(quarter),tone(quarter)),el('span',signed(year),tone(year)),p.c.gdpYear||'—']){
+      tr.insertCell().append(value);
+    }
+    return {tr,group:plotted.has(p)?0:rated?1:2,values:[p.c.name,rated?p.score:null,quarter,year,gdpYear]};
+  });
+  const names=new Intl.Collator('en',{sensitivity:'base'});
+  function sort(column,ascending){
+    for(const th of head.cells)th.removeAttribute('aria-sort');
+    head.cells[column].setAttribute('aria-sort',ascending?'ascending':'descending');
+    rows.sort((a,b)=>{
+      if(a.group!==b.group)return a.group-b.group;
+      const x=a.values[column],y=b.values[column];
+      if((x==null)!==(y==null))return x==null?1:-1;
+      const order=column===0?names.compare(x,y):x-y;
+      return (ascending?order:-order)||names.compare(a.values[0],b.values[0]);
+    });
+    body.append(...rows.map(r=>r.tr));
+  }
+  for(const [column,title] of ['Economy','Health / 100','Quarterly change','One-year change','GDP year'].entries()){
+    const th=el('th'),button=el('button',title);
+    th.scope='col';button.type='button';
+    button.title='Sort by '+title;
+    button.onclick=()=>sort(column,th.getAttribute('aria-sort')!=='ascending');
+    th.append(button);head.append(th);
+  }
+  sort(0,true);
+  return table;
 }
 let pending;
 async function draw(host,render,slug){
@@ -157,12 +186,6 @@ export function mountHealthComparison(host,ctx){
     }else{
       host.append(el('p','No economies have a current score, a score one year earlier and a GDP reading for this comparison.','us-muted'));
     }
-    const t=table(['Economy','Health / 100','Quarterly change','One-year change','GDP year']);
-    for(const p of points){
-      const a=link(p.c.name,p.href);prependCountryFlag(a,p.c.name);
-      const qo=Number.isFinite(p.score)?change(p.c,q,1):null,yo=Number.isFinite(p.score)?p.dy:null;
-      row(t,[a,Number.isFinite(p.score)?fmt(p.score):'Insufficient current data',el('span',signed(qo),tone(qo)),el('span',signed(yo),tone(yo)),p.c.gdpYear||'—']);
-    }
-    host.append(t);
+    host.append(el('p','Select a column heading to sort. Charted economies appear first, followed by other scored economies and then those with insufficient data.','us-muted'),comparisonTable(points,plot,q));
   });
 }
