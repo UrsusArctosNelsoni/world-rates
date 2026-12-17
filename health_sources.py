@@ -4,6 +4,7 @@ import io
 import gzip
 import json
 import math
+import national_health
 import indonesia_labor
 from xml.etree.ElementTree import ParseError
 import zipfile
@@ -223,10 +224,63 @@ def nordic_observations(key, directory):
     return {iso: values} if iso in directory else {}
 
 
+ECB_GAP = 'https://data-api.ecb.europa.eu/service/data/RDF/Q..EUR.4F.CR.DCGDPG.RO?format=csvdata'
+
+
+def ecb_credit(_, directory):
+    areas = {code: iso for iso, (code, _) in directory.items() if iso != 'EMU'}
+    if 'EMU' in directory:
+        areas['U2'] = 'EMU'
+    result = {}
+    with urlopen(ECB_GAP, timeout=60) as response:
+        for row in csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig')):
+            area, period = row['REF_AREA'], row['TIME_PERIOD']
+            if (area not in areas or row['KEY'] != f'RDF.Q.{area}.EUR.4F.CR.DCGDPG.RO'
+                    or row['OBS_STATUS'] != 'A' or row['UNIT'] != 'PC' or row['UNIT_MULT'] != '0'
+                    or not observed_quarter(period) or not row['OBS_VALUE']):
+                continue
+            value = float(row['OBS_VALUE'])
+            if math.isfinite(value):
+                result.setdefault(areas[area], {})[period] = value
+    return result
+
+
+EU_EXTERNAL = {
+    'eurostat_ca': ('bop_c6_q', 'CA', 'BAL'),
+    'eurostat_niip': ('bop_iip6_q', 'FA', 'N_LE'),
+}
+
+
+def external_accounts(key, directory):
+    dataset, item, stock_flow = EU_EXTERNAL[key]
+    query = ('freq=Q&currency=MIO_EUR&partner=WRL_REST&sector10=S1&sectpart=S1'
+             f'&bop_item={item}&stk_flow={stock_flow}&sinceTimePeriod=2003-Q1')
+    amounts = eurostat((dataset, query), directory)
+    gdp = eurostat(('namq_10_gdp', 'freq=Q&unit=CP_MEUR&na_item=B1GQ&s_adj=NSA&sinceTimePeriod=2003-Q1'), directory)
+    result = {}
+    for iso, periods in amounts.items():
+        for p in periods:
+            if not observed_quarter(p):
+                continue
+            end = int(p[:4])*4 + int(p[-1])-1
+            window = [f'{i//4}-Q{i%4+1}' for i in range(end-3, end+1)]
+            output = gdp.get(iso, {})
+            if not all(output.get(q, 0) > 0 for q in window):
+                continue
+            if key == 'eurostat_ca' and not all(q in periods for q in window):
+                continue
+            amount = sum(periods[q] for q in window) if key == 'eurostat_ca' else periods[p]
+            result.setdefault(iso, {})[p] = 100*amount/sum(output[q] for q in window)
+    return result
+
+
 def refresh_inputs(dist, directory):
     path = dist / 'health-inputs.json'
     seed = Path(__file__).parent / 'data/health-international.json.gz'
     old = json.loads(gzip.decompress(seed.read_bytes())) if seed.exists() else {}
+    supplemental = seed.with_name('health-supplemental.json.gz')
+    if supplemental.exists():
+        old.update(json.loads(gzip.decompress(supplemental.read_bytes())))
     if path.exists():
         old.update(json.loads(path.read_text()))
     sakernas_keys = ('sakernas_annual', 'sakernas_quarterly')
@@ -246,6 +300,10 @@ def refresh_inputs(dist, directory):
     jobs += [('ilo_'+k, ilo_labor, code) for k, code in ILO.items()]
     jobs += [('oecd_'+k, oecd_observations, k) for k in ('growth', *OECD_LFS)]
     jobs += [(k, nordic_observations, k) for k in NORDIC]
+    jobs += [(k, external_accounts, k) for k in EU_EXTERNAL]
+    if 'NZL' in directory:
+        jobs.append(('statsnz_growth', national_health.nz_growth, None))
+    jobs.append(('ecb_credit', ecb_credit, None))
     jobs += [('eu_' + k, eurostat, spec) for k, spec in EUROSTAT.items()]
     jobs += [('fred_'+code+'_'+k, fred_labor, (code,k)) for code in OECD_LABOR for k in ('employment','unemployment')
              if (code,k) != ('ZA','unemployment')]
@@ -274,7 +332,14 @@ def refresh_inputs(dist, directory):
 def source_layer(inputs, iso, key):
     publisher, metric = key.split('_', 1)
     series = inputs.get(key, {})
-    if publisher == 'wdi':
+    if key in EU_EXTERNAL:
+        name = 'Eurostat · BPM6 and quarterly national accounts'
+        url = 'https://ec.europa.eu/eurostat/databrowser/view/'+EU_EXTERNAL[key][0]+'/default/table?lang=en'
+    elif key == 'ecb_credit':
+        name, url = 'ECB · domestic credit-to-GDP gap', 'https://data.ecb.europa.eu/data/datasets/RDF'
+    elif key == 'statsnz_growth':
+        name, url = 'Stats NZ · seasonally adjusted production GDP', national_health.NZ_INDEX
+    elif publisher == 'wdi':
         name = 'World Bank WDI' + (' · ILO modelled estimate, age 15+' if metric in ('employment','unemployment') else '')
         url = 'https://data.worldbank.org/indicator/' + WDI[metric]
     elif publisher == 'ilo':

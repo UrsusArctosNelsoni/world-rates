@@ -1,0 +1,17 @@
+import unittest
+from unittest.mock import patch
+
+from health_sources import external_accounts
+
+
+class EurostatAccountsTests(unittest.TestCase):
+    def test_rolling_gdp_and_missing_quarter(self):
+        amounts = {'IRL': {'2024-Q4': 8, '2025-Q1': -4, '2025-Q2': 2, '2025-Q3': 6, '2026-Q1': 5}}
+        gdp = {'IRL': {'2024-Q4': 90, '2025-Q1': 100, '2025-Q2': 110, '2025-Q3': 100,
+                       '2025-Q4': 95, '2026-Q1': 105}}
+        with patch('health_sources.eurostat', side_effect=[amounts, gdp]):
+            self.assertEqual(external_accounts('eurostat_ca', {}), {'IRL': {'2025-Q3': 3}})
+        with patch('health_sources.eurostat', side_effect=[amounts, gdp]):
+            ratios = external_accounts('eurostat_niip', {})
+        self.assertEqual(ratios['IRL']['2025-Q3'], 1.5)
+        self.assertAlmostEqual(ratios['IRL']['2026-Q1'], 500/410)

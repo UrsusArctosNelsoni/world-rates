@@ -149,6 +149,8 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
         # Türkiye's latest OECD release includes both GDP growth readings needed
         # for the year-over-year comparison. Use that vintage for its full history.
         layers['growth'] = annual + ([*domestic, oecd] if slug == 'turkey' else [oecd, *domestic])
+    if iso == 'NZL':
+        layers['growth'].append(source_layer(inputs, iso, 'statsnz_growth'))
     if slug == 'norway':
         layers['growth'].append(source_layer(inputs, iso, 'ssb_growth'))
     if slug == 'sweden':
@@ -214,6 +216,11 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
             layers[key].append((source, meta.get('sourceUrl'), values))
     if slug not in PILOTS:
         layers['budget_balance'].insert(0, source_layer(inputs, iso, 'eu_budget'))
+    for key, feed in (('ca_gdp', 'eurostat_ca'), ('niip_gdp', 'eurostat_niip'), ('credit_gap', 'ecb_credit')):
+        alternate = source_layer(inputs, iso, feed)
+        primary_end = max((month_end(p) for _, _, periods in layers[key] for p in periods), default='')
+        if max(map(month_end, alternate[2]), default='') > primary_end:
+            layers[key].append(alternate)
     fields = [field(k, slug, layers[k]) for k in FIELDS]
     if iso == 'IDN':
         # BPS table 2561 and the national Sakernas bulletin publish the same monthly survey.
