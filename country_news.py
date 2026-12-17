@@ -15,6 +15,7 @@ ALIASES = {
     'United States': ('U.S.', 'US', 'American economy', 'Federal Reserve'),
     'United Kingdom': ('UK', 'Britain', 'British', 'Bank of England'),
     'Mexico': ('Mexican', 'Banxico'), 'Brazil': ('Brazilian', 'Brasil'),
+    'Chad': ('Chadian', 'Tchad', "N'Djamena"),
     'China': ('Chinese',), 'Japan': ('Japanese',), 'South Korea': ('South Korean',),
     'Russia': ('Russian',), 'Turkey': ('Türkiye', 'Turkish'), 'India': ('Indian',),
     'Germany': ('German',), 'France': ('French',), 'Greece': ('Greek',),
@@ -27,7 +28,7 @@ ALIASES = {
 }
 DISAMBIGUATE = {
     'Georgia': ('Tbilisi', 'Georgian lari', 'National Bank of Georgia', 'Geostat', 'Sakartvelo'),
-    'Chad': ('N’Djamena', "N'Djamena", 'Chadian', 'Republic of Chad', "Chad’s economy", "Chad's economy"),
+    'Chad': ('Tchad', 'N’Djamena', "N'Djamena", 'Chadian', 'Republic of Chad', "Chad’s economy", "Chad's economy"),
 }
 TOPICS = '(economy OR inflation OR "central bank" OR GDP OR debt OR tariffs OR exports OR investment)'
 FAILURES = (OSError, ValueError, HTTPException, ParseError, LookupError)
@@ -38,13 +39,22 @@ def normalized(text):
 
 
 def search_terms(name):
-    return (name, *ALIASES.get(name, ()), *DISAMBIGUATE.get(name, ()))
+    return (name, *ALIASES.get(name, DISAMBIGUATE.get(name, ())))
 
 
 def relevant(title, name):
     text = normalized(title)
     if name == 'Republic of the Congo' and re.search(r'democratic republic', text, re.I):
         return False
+    if name == 'Chad' and re.search(r'\bChad\b', text):
+        # A first name also matches “Chad”. Look for a neighboring economy,
+        # a domestic institution, or an economic action identifying the country.
+        context = (r'\b(?:Cameroon|Libya|Niger|Sudan|Nigerian|Trans-Saharan|Sahel|CEMAC|BEAC)\b'
+                   r'|\b(?:Government|Republic|economy|oil sector|exports|imports) of Chad\b'
+                   r"|\bChad(?:[’']s)? (?:nationali[sz]ation|petroleum|central bank|economy)\b"
+                   r'|\bChad to (?:adopt|export|import|ratify|repay|issue|negotiate)\b')
+        if re.search(context, text, re.I):
+            return True
     if name == 'Guinea':
         text = re.sub(r'Papua New Guinea|Equatorial Guinea|Guinea[- ]Bissau', '', text, flags=re.I)
     if name == 'Niger':
