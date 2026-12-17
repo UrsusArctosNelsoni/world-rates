@@ -49,11 +49,11 @@ function comparisonTable(points,plot,q){
     return {tr,group:plotted.has(p)?0:rated?1:2,values:[p.c.name,rated?p.score:null,quarter,year,gdpYear]};
   });
   const names=new Intl.Collator('en',{sensitivity:'base'});
-  function sort(column,ascending){
+  function sort(column,ascending,initial=false){
     for(const th of head.cells)th.removeAttribute('aria-sort');
-    head.cells[column].setAttribute('aria-sort',ascending?'ascending':'descending');
+    if(!initial)head.cells[column].setAttribute('aria-sort',ascending?'ascending':'descending');
     rows.sort((a,b)=>{
-      if(a.group!==b.group)return a.group-b.group;
+      if((initial||column!==0)&&a.group!==b.group)return a.group-b.group;
       const x=a.values[column],y=b.values[column];
       if((x==null)!==(y==null))return x==null?1:-1;
       const order=column===0?names.compare(x,y):x-y;
@@ -68,7 +68,7 @@ function comparisonTable(points,plot,q){
     button.onclick=()=>sort(column,th.getAttribute('aria-sort')!=='ascending');
     th.append(button);head.append(th);
   }
-  sort(0,true);
+  sort(0,true,true);
   return table;
 }
 let pending;
@@ -186,6 +186,6 @@ export function mountHealthComparison(host,ctx){
     }else{
       host.append(el('p','No economies have a current score, a score one year earlier and a GDP reading for this comparison.','us-muted'));
     }
-    host.append(el('p','Select a column heading to sort. Charted economies appear first, followed by other scored economies and then those with insufficient data.','us-muted'),comparisonTable(points,plot,q));
+    host.append(el('p','Charted economies appear first by default. Select Economy to sort all countries alphabetically.','us-muted'),comparisonTable(points,plot,q));
   });
 }
