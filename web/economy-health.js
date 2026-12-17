@@ -1,7 +1,7 @@
 import {countryCode,prependCountryFlag} from './country-flags.js';
 import {bindMark,chartTooltip} from './chart-tooltip.js';
 import {currentMonitorScore} from './economic-period.js';
-import {healthDialColor,pressureBand} from './health-dial.js';
+import {healthDial,healthDialColor,pressureBand} from './health-dial.js';
 
 const labels=['Weak','Soft','Mixed','Firm','Strong'];
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
@@ -126,8 +126,16 @@ export function mountCountryHealth(host,ctx,slug){
         value.setAttribute('aria-label',fmt(score)+' out of 100');
         const label=el('b',rating);
         value.style.color=label.style.color=healthDialColor(score,100,investor);
-        reading.append(value,label);
+        reading.append(healthDial(score,title,rating,100,investor),value,label);
         meaning=investor?pressureMeaning[rating]:healthMeaning[rating];
+        const driver=record.mainDriver;
+        if(driver?.pressurePoints===0){
+          meaning+=' No group added pressure this quarter.';
+        }else if(driver?.pressurePoints>0){
+          const impact=investor?'source of pressure':'drag on health';
+          const lead=driver.tied?'a joint leading':'the largest';
+          meaning+=' '+driver.group+' was '+lead+' '+impact+' ('+fmt(driver.pressurePoints)+' points).';
+        }
       }else{
         reading.append(el('b',record?'Insufficient current data':'Unavailable'));
         const missing=record?.missing?.length;

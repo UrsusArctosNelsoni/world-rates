@@ -298,7 +298,14 @@ def monitor_coverage(monitor):
     inputs = quarter['inputs']
     missing = [field['label'] for field in monitor['fields']
                if field['core'] and (inputs.get(field['key']) or {}).get('heat') is None]
-    return dict(period=period, score=quarter['score'], missing=missing)
+    record = dict(period=period, score=quarter['score'], missing=missing)
+    drivers = quarter.get('drivers', [])
+    if record['score'] is not None and drivers:
+        leader = max(drivers, key=lambda d: d['pressurePoints'])
+        points = leader['pressurePoints']
+        record['mainDriver'] = dict(group=leader['group'], pressurePoints=points,
+                                    tied=sum(d['pressurePoints'] == points for d in drivers) > 1)
+    return record
 
 
 def write_health(dist, catalog, inputs, fx, surveys, today):
