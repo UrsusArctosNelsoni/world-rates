@@ -43,7 +43,35 @@ DEPENDENCIES = {
     'cpi_3y_avg': (INFLATION,),
 }
 
+def bulk_observations(code, countries):
+    url = f'https://api.worldbank.org/v2/en/indicator/{code}?downloadformat=csv'
+    request = Request(url, headers={'User-Agent': 'Mozilla/5.0 (World Rates economic data)'})
+    with urlopen(request, timeout=50) as response, zipfile.ZipFile(io.BytesIO(response.read())) as archive:
+        file = next(name for name in archive.namelist() if name.startswith('API_') and name.endswith('.csv'))
+        with archive.open(file) as raw:
+            lines = io.TextIOWrapper(raw, encoding='utf-8-sig')
+            header = next(line for line in lines if '"Country Code"' in line)
+            result = {}
+            for row in csv.DictReader(lines, fieldnames=next(csv.reader([header]))):
+                iso = row['Country Code']
+                if iso in countries and row['Indicator Code'] == code:
+                    result[iso] = {year: float(value) for year, value in row.items()
+                                   if year and year.isdigit() and int(year) < date.today().year
+                                   and value and math.isfinite(float(value))}
+            return result
+
+
 def _fetch(code, countries):
+    try:
+        return api_observations(code, countries)
+    except (OSError, ValueError, HTTPException):
+        try:
+            return bulk_observations(code, countries)
+        except (zipfile.BadZipFile, StopIteration) as exc:
+            raise ValueError(f'No WDI observations in the bulk archive for {code}') from exc
+
+
+def api_observations(code, countries):
     # A single cross-country series request avoids thousands of per-country requests.
     url = f'https://api.worldbank.org/v2/country/all/indicator/{code}?source=2&format=json&per_page=20000'
     page, result = 1, {}

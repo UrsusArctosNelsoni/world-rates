@@ -1,4 +1,5 @@
 """Build per-economy files so opening a country only downloads its own history."""
+import gzip
 import json
 import re
 import unicodedata
@@ -131,6 +132,13 @@ def build_economy(output, adapters=ADAPTERS, directory=None):
             detail = "Showing an earlier IMF Fiscal Monitor edition. " + error
         feeds[feed] = {"status": status, "checkedAt": checked, "detail": detail,
                        "countries": 0, "label": labels.get(feed, feed)}
+    # Clean deployments have no previous country files. Retain the observed WDI
+    # calibration history on an outage, with its original years and cached status.
+    archive = {}
+    archived_keys = {'ca_gdp': economy_wdi.CURRENT_ACCOUNT, 'nominal_gdp_usd_bn': economy_wdi.GDP}
+    if any(results.get('wdi_' + key, ({}, None))[1] for key in archived_keys):
+        with gzip.open(ROOT / 'data/wdi-external-baseline.json.gz', 'rt') as raw:
+            archive = json.load(raw)
     catalog = {}
     for iso, (iso2, name) in directory.items():
         slug = slugify(name)
@@ -148,6 +156,9 @@ def build_economy(output, adapters=ADAPTERS, directory=None):
             incoming = payload.get(iso, {}).get(key, {})
             if error and not (meta["feed"] == economy_structural.FEED and payload):
                 cached = previous.get("series", {}).get(key, {}).get("values", {})
+                if key in archived_keys:
+                    raw = archive.get(archived_keys[key], {}).get(iso, {})
+                    cached = {**economy_wdi._transform(key, raw), **cached}
                 if cached.keys() - incoming.keys():
                     country["feeds"][meta["feed"]]["cached"] = True
                 incoming = {**cached, **incoming}

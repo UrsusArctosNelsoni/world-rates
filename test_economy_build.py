@@ -51,3 +51,25 @@ class EconomicSnapshotTests(unittest.TestCase):
             for feed in ("iip", "NIIP and nominal GDP"):
                 self.assertEqual(country["feeds"][feed]["status"], "down")
                 self.assertTrue(country["feeds"][feed]["cached"])
+
+    def test_clean_build_keeps_verified_external_baseline_during_wdi_outage(self):
+        fields = {"niip": "iip", "ca_gdp": "wdi_ca_gdp", "nominal_gdp_usd_bn": "wdi_nominal_gdp_usd_bn"}
+        schema = {key: {"label": key, "source": "https://data.worldbank.org", "feed": feed}
+                  for key, feed in fields.items()}
+
+        def offline(countries, emit):
+            emit("iip", {"KOR": {"niip": {"2019": 50}}})
+            for key in ("ca_gdp", "nominal_gdp_usd_bn"):
+                emit(fields[key], {}, "Source unavailable")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            build_economy(output, (SimpleNamespace(SERIES=schema, collect=offline),),
+                          {"KOR": ("KR", "South Korea")})
+            country = json.loads((output / "south-korea.json").read_text())
+            self.assertIn("2019", country["series"]["ca_gdp"]["values"])
+            self.assertGreater(country["series"]["nominal_gdp_usd_bn"]["values"]["2019"], 1000)
+            self.assertIn("2019", country["series"]["niip_gdp"]["values"])
+            self.assertTrue(country["feeds"]["wdi_ca_gdp"]["cached"])
+            self.assertEqual(country["feeds"]["wdi_ca_gdp"]["status"], "down")
+            self.assertIsNone(country["feeds"]["wdi_ca_gdp"]["successAt"])
