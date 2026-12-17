@@ -58,16 +58,36 @@
       ]
     },
     "Colombia": {
-      "url": "https://www.banrep.gov.co/es/noticias/calendario-actividades-junta-directiva/reunion-diciembre-2026",
+      "url": "https://www.banrep.gov.co/es/noticias/calendario-actividades-junta-directiva/reunion-enero-2027",
       "dates": [
-        "2026-12-18"
-      ]
+        "2026-12-18",
+        "2027-01-29"
+      ],
+      "sourcesByYear": {
+        "2026": "https://www.banrep.gov.co/es/noticias/calendario-actividades-junta-directiva/reunion-diciembre-2026"
+      },
+      "asOf": "2026-12-17",
+      "timeZone": "America/Bogota"
     },
     "Czech Republic": {
-      "url": "https://www.cnb.cz/cs/cnb-news/aktuality/Terminy-zasedani-bankovni-rady-CNB-vnbsproce-2026-00001/",
+      "url": "https://www.cnb.cz/cs/cnb-news/aktuality/Terminy-jednani-bankovni-rady-CNB-vnbsproce-2027/",
       "dates": [
-        "2026-12-17"
-      ]
+        "2026-12-17",
+        "2027-02-04",
+        "2027-03-25",
+        "2027-05-06",
+        "2027-06-23",
+        "2027-08-05",
+        "2027-09-23",
+        "2027-11-04",
+        "2027-12-16"
+      ],
+      "sourcesByYear": {
+        "2026": "https://www.cnb.cz/cs/cnb-news/aktuality/Terminy-zasedani-bankovni-rady-CNB-vnbsproce-2026-00001/"
+      },
+      "asOf": "2026-12-17",
+      "timeZone": "Europe/Prague",
+      "releaseTime": "14:30"
     },
     "Euro area": {
       "url": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
@@ -150,10 +170,24 @@
       ]
     },
     "Mexico": {
-      "url": "https://www.banxico.org.mx/politica-monetaria/d/%7B3B4BDA5B-E7E8-E414-2066-DA0CB3F7C36F%7D.pdf",
+      "url": "https://www.banxico.org.mx/publicaciones-y-prensa/informes-trimestrales/%7B1C6D1A06-5589-9F27-16E7-8B8303213E5C%7D.pdf#page=122",
       "dates": [
-        "2026-12-17"
-      ]
+        "2026-12-17",
+        "2027-02-11",
+        "2027-03-18",
+        "2027-05-06",
+        "2027-06-24",
+        "2027-08-12",
+        "2027-09-23",
+        "2027-11-04",
+        "2027-12-16"
+      ],
+      "sourcesByYear": {
+        "2026": "https://www.banxico.org.mx/politica-monetaria/d/%7B3B4BDA5B-E7E8-E414-2066-DA0CB3F7C36F%7D.pdf"
+      },
+      "asOf": "2026-12-17",
+      "timeZone": "America/Mexico_City",
+      "releaseTime": "13:00"
     },
     "Morocco": {
       "url": "https://www.bkam.ma/en/Forthcoming-events/Bank-al-maghrib-board-meeting-december-15-2026",
@@ -211,10 +245,24 @@
       ]
     },
     "Russia": {
-      "url": "https://cbr.ru/DKP/cal_mp/",
+      "url": "https://cbr.ru/eng/DKP/cal_mp/",
       "dates": [
-        "2026-12-18"
-      ]
+        "2026-12-18",
+        "2027-02-12",
+        "2027-03-19",
+        "2027-04-30",
+        "2027-06-11",
+        "2027-07-30",
+        "2027-09-10",
+        "2027-10-22",
+        "2027-12-17"
+      ],
+      "sourcesByYear": {
+        "2026": "https://cbr.ru/DKP/cal_mp/"
+      },
+      "asOf": "2026-12-17",
+      "timeZone": "Europe/Moscow",
+      "releaseTime": "13:30"
     },
     "Serbia": {
       "url": "https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/sednica-izvrsnog-odbora/",
@@ -247,10 +295,17 @@
       ]
     },
     "Sweden": {
-      "url": "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-2026/2026-12-16/",
+      "url": "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-2027/2027-02-03/",
       "dates": [
-        "2026-12-16"
-      ]
+        "2026-12-16",
+        "2027-02-03"
+      ],
+      "sourcesByYear": {
+        "2026": "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-2026/2026-12-16/"
+      },
+      "asOf": "2026-12-17",
+      "timeZone": "Europe/Stockholm",
+      "releaseTime": "09:30"
     },
     "Switzerland": {
       "url": "https://www.snb.ch/en/services-events/digital-services/event-schedule",

@@ -1,3 +1,4 @@
+import {nextDecision,watchDecisionClock} from './decision-clock.js';
 import {countryCode, flag, prependCountryFlag} from './country-flags.js';
 export {countryCode, prependCountryFlag};
 import {mountPeerEditor} from './peer-editor.js';
@@ -241,26 +242,23 @@ function inversions(markets){
     '<thead><tr><th scope="col">Inversion category</th><th scope="col">Countries</th></tr></thead><tbody>'+summaryRows+'</tbody></table></div>';
   return info('A yield curve is <b>inverted</b> when a longer maturity yields less than a shorter maturity. Each country appears in its strongest observed inversion category.')+top+resources('In-Depth Analysis of Domestic Spreads','The table compares the 10-year and 2-year, 5-year and 2-year, and 2-year and 1-year yields. A negative value is highlighted; a dash indicates insufficient observations.')+table(['Country','10Y vs 2Y Spread','5Y vs 2Y Spread','2Y vs 1Y Spread'],list.map(m=>[countryCell(m.name,m.countryUrl),...pairs.map(([a,b])=>spreadCell(m,a,m,b,true))]),{groups:[['',1],['Long vs Short Term',1],['Mid vs Short Term',1],['Short Term',1]],order:1});
 }
-function localDay(now=new Date()){
-  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
-}
-function nextDecisionCell(policy,today){
+function nextDecisionCell(policy,now){
   const calendar=policy.decisionCalendar;
   if(policy.discontinued)return cell('Historical series',null,'blank');
-  const day=calendar?.dates.find(date=>date>=today);
-  if(!day)return cell('Date unavailable',null,'blank');
-  const days=Math.round((Date.parse(day+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+  const decision=nextDecision(policy,now);
+  if(!decision)return cell('Date unavailable',null,'blank');
+  const {day,days,timeLabel}=decision;
   const countdown=days===0?'Today':days===1?'1 day to go':days+' days to go';
   const title='Official decision calendar · schedule checked '+asDate(calendar.asOf);
-  return cell('<a href="'+escape(calendar.url)+'" title="'+escape(title)+'">'+escape(asDate(day))+'</a> · '+countdown,day);
+  return cell('<a href="'+escape(decision.url)+'" title="'+escape(title)+'">'+escape(asDate(day))+'</a>'+ (timeLabel?' · '+escape(timeLabel):'')+' · '+countdown,day);
 }
-function policyPage(markets,today=localDay()){
+function policyPage(markets,now=new Date()){
   const records=markets.filter(m=>m.policyLast).map(m=>{
     const r=m.policyLast,ch=policyChange(m),signed=n=>n>0?'+'+n:String(n);
     const change=ch?(ch.lowerBp===ch.upperBp?signed(ch.lowerBp):signed(ch.lowerBp)+' / '+signed(ch.upperBp))+' bp':'—';
-    return [countryCell(m.name,m.countryUrl),cell(m.policy.discontinued?'Historical · '+target(r):target(r)+(m.policy.stale?' <small class="warn">stale</small>':'')+(m.policy.available===false?' <small class="warn">cached</small>':''),(r[1]+r[2])/2),cell(escape(change),ch?.upperBp??null,ch?.upperBp>0?'pos':ch?.upperBp<0?'neg':''),cell(ch?escape(asDate(ch.date)):'—',ch?.date??null),nextDecisionCell(m.policy,today)];
+    return [countryCell(m.name,m.countryUrl),cell(m.policy.discontinued?'Historical · '+target(r):target(r)+(m.policy.stale?' <small class="warn">stale</small>':'')+(m.policy.available===false?' <small class="warn">cached</small>':''),(r[1]+r[2])/2),cell(escape(change),ch?.upperBp??null,ch?.upperBp>0?'pos':ch?.upperBp<0?'neg':''),cell(ch?escape(asDate(ch.date)):'—',ch?.date??null),nextDecisionCell(m.policy,now)];
   });
-  return info('The <b>Central Bank Rate</b> is the monetary policy target set by the central bank. Last change is the date the rate moved in the published series. Next decision is the scheduled announcement date.')+table(['Country','Central Bank Rate','Variation','Last change','Next decision'],records)+footnote('Days to go uses your local calendar date. Select a decision date to open the central bank’s schedule. A bank can hold, raise or cut its rate at the meeting.')+resources('Implementation','Central banks set a policy target or target range. Different countries may use different instruments, and European monetary union members share a monetary authority.');
+  return info('The <b>Central Bank Rate</b> is the monetary policy target set by the central bank. Last change is the date the rate moved in the published series. Next decision is the scheduled announcement date.')+table(['Country','Central Bank Rate','Variation','Last change','Next decision'],records)+footnote('Days to go uses the central bank’s calendar date when its time zone is available, and your local date otherwise. Timed decisions roll forward at the scheduled announcement. Select a decision date to open the central bank’s schedule. A bank can hold, raise or cut its rate at the meeting.')+resources('Implementation','Central banks set a policy target or target range. Different countries may use different instruments, and European monetary union members share a monetary authority.');
 }
 function ratingsPage(ctx,markets,agency){
   const legend={title:agency+' Ratings',bands:[['AAA','#159b87'],['AA–A','#d3f5cd'],['BBB','#fff4a7'],['BB–B','#ffb54d'],['CCC to D','#ef7777']]};
@@ -336,11 +334,15 @@ export function renderGlobal(ctx,route=''){
   }
   draw();
   if(route==='central-bank-rates'){
-    let renderedDay=localDay();
-    const update=()=>{const day=localDay();if(day!==renderedDay){renderedDay=day;draw();}};
-    const timer=setInterval(update,60000);
-    document.addEventListener('visibilitychange',update);
-    window.addEventListener('pagehide',event=>{if(!event.persisted){clearInterval(timer);document.removeEventListener('visibilitychange',update);}});
+    const clockState=()=>{
+      const now=new Date();
+      return markets.filter(m=>m.policyLast).map(m=>{
+        const next=nextDecision(m.policy,now);
+        return next ? next.day+'/'+next.days : '';
+      }).join('|');
+    };
+    let displayed=clockState();
+    watchDecisionClock(ctx.app,()=>{const state=clockState();if(state!==displayed){displayed=state;draw();}});
   }
   return true;
 }

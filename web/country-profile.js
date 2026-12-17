@@ -1,3 +1,4 @@
+import {nextDecision,watchDecisionClock} from './decision-clock.js';
 import {latestPeriod,periodSource,olderObservation} from './economic-period.js';
 import {bindAxis} from './chart-tooltip.js';
 import {countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
@@ -254,11 +255,23 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
       node('span',signed(bp || 0)+' bp',bp<0?'pos':bp>0?'neg':''),
       (range?' at the upper bound':'')+' on '+move.date+'.');
   }
-  const today=new Date().toISOString().slice(0,10);
-  const next=!policy?.discontinued && policy?.decisionCalendar?.dates?.find(d=>d>=today);
-  if(next){
-    const p=node('p',isUS?'Next Fed decision · ':'Next policy decision · ');
-    p.append(policy.decisionCalendar.url?link(next,policy.decisionCalendar.url):next);rateNotes.append(p);
+  if(policy?.decisionCalendar && !policy.discontinued){
+    const p=node('p');
+    let displayed;
+    const update=()=>{
+      const next=nextDecision(policy);
+      const day=next?.day || null;
+      if(day===displayed)return;
+      displayed=day;
+      p.hidden=!next;
+      if(next){
+        p.replaceChildren(isUS?'Next Fed decision · ':'Next policy decision · ',link(next.day,next.url));
+        if(next.timeLabel)p.append(' · '+next.timeLabel);
+      }
+    };
+    update();
+    rateNotes.append(p);
+    watchDecisionClock(p,update);
   }
   const feeds=node('small',undefined,'us-muted');
   const yieldSource=isUS?'Treasury':yieldFeed?.source || 'Government yields';

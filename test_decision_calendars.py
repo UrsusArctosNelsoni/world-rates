@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from decision_calendars import PARSERS, attach_calendars, fed
+from decision_calendars import PARSERS, attach_calendars, fed, update_banxico
 
 
 class DecisionCalendarTests(unittest.TestCase):
@@ -29,3 +29,13 @@ class DecisionCalendarTests(unittest.TestCase):
         self.assertIn('2026-12-09', rows['United States']['decisionCalendar']['dates'])
         self.assertNotIn('decisionCalendar', rows['Japan'])
         self.assertNotIn('decisionCalendar', rows['Unknown'])
+
+    def test_mexico_keeps_annex_when_compact_calendar_lags(self):
+        calendar = {'url':'annex', 'dates':['2026-12-17','2027-02-11'], 'sourcesByYear':{'2026':'old'}}
+        update_banxico(calendar, ('old', ['2026-12-17']), date(2026,12,18))
+        self.assertEqual(calendar['dates'], ['2026-12-17','2027-02-11'])
+        self.assertEqual(calendar['url'], 'annex')
+        update_banxico(calendar, ('new', ['2027-02-11','2027-03-18']), date(2026,12,19))
+        self.assertEqual(calendar['dates'], ['2026-12-17','2027-02-11','2027-03-18'])
+        self.assertEqual(calendar['sourcesByYear'], {'2026':'old'})
+        self.assertEqual(calendar['url'], 'new')
