@@ -36,6 +36,9 @@ SERIES = {
     'oecd_budget_balance': dict(feed='OECD quarterly government sector accounts', source='OECD sector accounts / IMF QNEA',
                                 sourceUrl='https://data-explorer.oecd.org/vis?df%5Bag%5D=OECD.SDD.NAD&df%5Bid%5D=DSD_NASEC1_IDC%40DF_TABLE801_IDC',
                                 note='Reported unadjusted general government net lending or borrowing in national currency divided by nominal GDP for the same quarter.'),
+    'esri_budget_balance': dict(feed='Japan Cabinet Office government operations', source='Japan Cabinet Office / IMF QNEA',
+                                sourceUrl='https://www.esri.cao.go.jp/en/sna/sddsplus/sddsplus_top.html',
+                                note='General government net lending or borrowing in billion yen divided by unadjusted nominal GDP for the same quarter.'),
     'inegi_budget_balance': dict(feed='INEGI quarterly sector accounts', source='INEGI · CSIT',
                                 sourceUrl='https://www.inegi.org.mx/programas/sit/2018/',
                                 note='General government net lending or borrowing as a share of quarterly GDP, reported in the sector investment financing table.'),
@@ -119,6 +122,7 @@ def collect(countries, emit):
         jobs={pool.submit(fn,countries,str(today.year-10)):key for key,fn in
               [('q_nominal_gdp_usd_bn',gdp),('q_government_debt',debt),('q_budget_balance',eurostat),
                ('bea_budget_balance',quarterly_fiscal.bea),('imf_budget_balance',quarterly_fiscal.imf_budget),
+               ('esri_budget_balance',quarterly_fiscal.japan_budget),
                ('oecd_budget_balance',quarterly_fiscal.oecd_budget),('inegi_budget_balance',quarterly_fiscal.inegi)]}
         jobs[pool.submit(eurostat,countries,str(today.year-10),True)]='eu_government_debt'
         for job in as_completed(jobs):

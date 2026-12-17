@@ -28,6 +28,22 @@ function monitorCell(row,record,state,url){
   }
 }
 
+function refreshCell(row,refresh,baseline){
+  const cell=row.insertCell();
+  if(!refresh){cell.textContent='Unavailable';return;}
+  const events=refresh.changes || [];
+  const status=!refresh.compared ? (baseline==='Previous build unavailable'?baseline:'Baseline recorded')
+    : events.length ? events.length+' changed' : 'No observed change';
+  const details=el('details');
+  details.append(el('summary',status),el('small',refresh.series+' series with observations'));
+  for(const [name,kind,before,after] of events){
+    const period=before && after && before!==after ? before+' → '+after : after || before;
+    details.append(el('div',name+' · '+kind+(period?' · '+period:'')));
+  }
+  if(refresh.sourceIssues.length)details.append(el('small','Cached or unavailable inputs: '+refresh.sourceIssues.join(', ')));
+  cell.append(details);
+}
+
 export function mountMonitorCoverage(host,ctx){
   const coverage=ctx.monitorCoverage, now=Date.now();
   const catalog={...coverage?.countries,...ctx.economy?.countries};
@@ -44,7 +60,7 @@ export function mountMonitorCoverage(host,ctx){
   table.className='sec-table';
   table.setAttribute('aria-label','Country monitor coverage');
   const header=table.createTHead().insertRow();
-  for(const title of ['Country','Economist · Economic health','Investor · Global macro pressure']){
+  for(const title of ['Country','Economist · Economic health','Investor · Global macro pressure','Latest refresh']){
     const th=el('th',title);th.scope='col';header.append(th);
   }
   const body=table.createTBody();
@@ -61,6 +77,7 @@ export function mountMonitorCoverage(host,ctx){
       if(lens==='investor')url.searchParams.set('lens','macro');
       monitorCell(row,record,state,url.href);
     }
+    refreshCell(row,entry?.refresh,coverage?.refresh?.baseline);
     const ok=statuses.filter(s=>s==='OK').length;
     const group=statuses.includes('Unavailable')?'Unavailable':['Neither OK','One OK','Both OK'][ok];
     counts[group]++;
@@ -95,5 +112,16 @@ export function mountMonitorCoverage(host,ctx){
   scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Monitor coverage by country');
   scroll.append(table);
   if(coverage?.asOf)summary.append(el('small','Build '+coverage.asOf));
-  host.append(summary,controls,scroll);
+  host.append(summary);
+  const audit=coverage?.refresh;
+  if(audit){
+    const previous=audit.previousAt?' · Compared with '+audit.previousAt:' · '+audit.baseline;
+    host.append(el('p','Refresh '+audit.checkedAt+previous));
+    if(audit.sourceIssues.length){
+      const details=el('details');
+      details.append(el('summary',audit.sourceIssues.length+' source checks need attention'),el('p',audit.sourceIssues.join(', ')));
+      host.append(details);
+    }
+  }
+  host.append(controls,scroll);
 }

@@ -17,6 +17,7 @@ from peer_markets import build_peer_markets
 from mexico_fx import build_mexico_fx
 from news_feeds import build_news
 from public_ratings import refresh_public
+from refresh_audit import build_refresh_audit
 from sources import MARKETS
 from policy_sources import policy_snapshot
 from refresh import main as refresh
@@ -68,3 +69,4 @@ if __name__ == '__main__':
     (fx_dir / 'broad-dollar.json').write_text(json.dumps(market['series']['dollar'], allow_nan=False, separators=(',', ':')))
     build_global_fx(dist)
     build_health(dist)
+    build_refresh_audit(dist)

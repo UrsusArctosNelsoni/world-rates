@@ -45,6 +45,36 @@ def nominal_gdp(start):
                 r['FREQUENCY']) == ('B1GQ', 'V', 'NSA', 'XDC', 'Q')}
 
 
+JAPAN_GGO = 'https://www.esri.cao.go.jp/en/sna/sddsplus/tables/ggo.xlsx'
+
+
+def japan_budget(countries, start):
+    if 'JPN' not in countries:
+        return {}
+    from openpyxl import load_workbook
+    raw = read_feed(JAPAN_GGO, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        rows = list(book['GGO'].values)
+    finally:
+        book.close()
+    if ('General Government Operations' not in str(rows[0][0]) or
+            rows[1][0] != '(Billion Yen)'):
+        raise ValueError('Unexpected Cabinet Office sector or monetary units')
+    header = next(r for r in rows if any(re.fullmatch(r'\d{4}Q[1-4]', str(c)) for c in r))
+    balance, = [r for r in rows if str(r[0]).strip().lower() == 'net lending/borrowing']
+    gdp = nominal_gdp(start)
+    result = {}
+    for label, amount in zip(header, balance):
+        if not re.fullmatch(r'\d{4}Q[1-4]', str(label)) or label[:4] < start or number(amount) is None:
+            continue
+        period = label.replace('Q', '-Q')
+        ratio = percent(float(amount) * 1e9, gdp.get(('JPN', period)))
+        if ratio is not None:
+            result[period] = ratio
+    return verified_balances({'JPN': result})
+
+
 def oecd_budget(countries, start):
     # The IDC exchange uses ISO2 areas. Monetary observations use the declared power of ten.
     directory = json.loads((Path(__file__).parent/'data/economies.json').read_text())
