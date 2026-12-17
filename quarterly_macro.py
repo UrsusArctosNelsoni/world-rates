@@ -249,6 +249,27 @@ def national_cpi(iso, today):
                                levels, today, 'Index, December 1993 = 100')
 
 
+def danish_cpi(today):
+    url = 'https://api.statbank.dk/v1/data/PRIS01/BULK?lang=en&VAREGR=000000&ENHED=100%2C200%2C300&Tid=*'
+    raw = fetch(url, 'text/csv')
+    levels, monthly, annual = {}, {}, {}
+    columns = {'Index': levels, 'Percentage change compared to previous month (per cent)': monthly,
+               'Percentage change compared to same month the year before (per cent)': annual}
+    for row in csv.DictReader(io.StringIO(raw), delimiter=';'):
+        if row['VAREGR'] != '00 Consumer price index, total' or row['ENHED'] not in columns:
+            raise ValueError('Unexpected Danish CPI selection')
+        period = row['TID'].replace('M', '-')
+        value = number(row['INDHOLD'])
+        if value is not None:
+            columns[row['ENHED']][period] = value
+    for entry in cpi_records('DNK', 'Statistics Denmark · PRIS01', 'https://www.statbank.dk/PRIS01', levels, today):
+        if entry[2] == 'monthly':
+            # Statbank publishes the two changes directly with the headline release.
+            entry[3]['values'] = {p: [monthly.get(p), annual.get(p)] for p in entry[3]['values']
+                                  if p in monthly or p in annual}
+        yield entry
+
+
 def bis_cpi(directory, today):
     codes = {iso2: iso for iso, (iso2, _) in directory.items()}
     with download('https://data.bis.org/static/bulk/WS_LONG_CPI_csv_col.zip') as archive:
@@ -317,8 +338,9 @@ def build(output, today=None):
         sources['wdi_'+metric] = partial(annual,metric,today)
     sources['mx_cpi'] = partial(national_cpi, 'MEX', today)
     sources['br_cpi'] = partial(national_cpi, 'BRA', today)
+    sources['dk_cpi'] = partial(danish_cpi, today)
     sources['bis_cpi'] = partial(bis_cpi, directory, today)
-    priority = ['mx_cpi', 'br_cpi', *[feed for feed in sources if feed not in ('mx_cpi', 'br_cpi')]]
+    priority = ['mx_cpi', 'br_cpi', 'dk_cpi', *[feed for feed in sources if feed not in ('mx_cpi', 'br_cpi', 'dk_cpi')]]
     def collect(pair):
         key,fn = pair
         try:
