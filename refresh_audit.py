@@ -104,6 +104,10 @@ def country_series(dist, slug, entry, yields, policies, credit, fx, markets):
         if label == 'Bond yields':
             add(label, {r['date']:r['yields'] for r in rows if r.get('yields')})
             add('10-year quarter closes', feed.get('quarterCloses', {}))
+            benchmark = feed.get('monthlyBenchmark', {})
+            add('ECB monthly 10-year benchmark', benchmark.get('values', {}))
+            if benchmark and not benchmark['available']:
+                checks.add('ECB monthly 10-year benchmark')
         else:
             add(label, {r[0]:r[1:] for r in rows})
     for rating in credit.get('ratings',{}).get(name, []):

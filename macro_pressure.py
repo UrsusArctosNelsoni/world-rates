@@ -104,6 +104,20 @@ def _changes(series, levels, quarters, lag, archived=()):
                       referenceLevel=levels[ref]))
 
 
+def _benchmark_history(series, benchmark, quarters, current):
+    if not benchmark or any(r[0] == current for r in series['rows']):
+        return
+    # Compare two observations from the same published series. A daily spot quote
+    # cannot be spliced into a monthly-average series at either end of the change.
+    levels = {date.fromisoformat(day): value for day,value in benchmark['values'].items()
+              if isinstance(value, (int,float)) and math.isfinite(value)}
+    label = benchmark['source']+(' · cached' if not benchmark['available'] else '')
+    alternative = dict(rows=[], quotes={}, threshold=series['threshold'])
+    _changes(alternative, levels, quarters, 1)
+    if any(r[0] == current for r in alternative['rows']):
+        series.update(alternative, sources=[[label, benchmark['url']]], sourceGroups=[0])
+
+
 def _economic_component(spec, raw, cutoff):
     key, _, label, group, cap, unit, direction, delta, note = spec
     result = _field(key, label, group, cap, unit, note, raw.get('sources', []), raw.get('unit'))
@@ -202,6 +216,7 @@ def build_pressure(dist, country_name, fields, quarters, current, market_fields=
     archive = Path(__file__).resolve().parent / 'data' / 'macro-quarter-yields.csv'
     older = _archived_yields(country_name, yields, y, yield_levels, archive)
     _changes(y, older | yield_levels, quarters, 1, older)
+    _benchmark_history(y, yields.get('monthlyBenchmark'), quarters, current)
     _changes(p, policy_levels, quarters, 2)
     raw = {f['key']: f for f in [*fields, *market_fields] if f}
     series = [y, p]

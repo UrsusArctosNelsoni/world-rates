@@ -1,5 +1,6 @@
 import unittest
 from refresh_audit import change, record
+from macro_pressure import _benchmark_history
 from indonesia_labor import national_table, api_table
 from quarterly_fiscal import japan_budget
 from unittest.mock import patch
@@ -31,6 +32,19 @@ class RefreshAuditTests(unittest.TestCase):
         with patch('quarterly_fiscal.read_feed',return_value=binary.getvalue()), patch('quarterly_fiscal.nominal_gdp',
                 return_value={('JPN','2025-Q3'):20e9,('JPN','2025-Q4'):20e9}):
             self.assertEqual(japan_budget({'JPN'},'2025'),{'JPN':{'2025-Q3':5}})
+
+    def test_current_curve_without_quarter_history_uses_one_ecb_series(self):
+        current = '2026-Q3'
+        history = {'threshold':1.5, 'rows':[], 'sources':[['Daily curve','daily']], 'quotes':{}}
+        benchmark = dict(source='ECB',url='monthly',available=False,values={'2026-06-30':2.807,'2026-09-30':3.287})
+        _benchmark_history(history, benchmark, [current], current)
+        self.assertEqual(history['rows'], [[current,0.48,32,0]])
+        self.assertEqual(history['quotes'][current]['referenceLevel'],2.807)
+        self.assertEqual(history['quotes'][current]['level'],3.287)
+        self.assertEqual(history['sources'],[['ECB · cached','monthly']])
+        primary = {'rows':[[current,1,67,0]],'sources':[['Daily curve','daily']], 'quotes':{}}
+        _benchmark_history(primary, benchmark, [current], current)
+        self.assertEqual(primary['sources'],[['Daily curve','daily']])
 
     def test_bps_matched_observed_months(self):
         table='<table><tr><th>Quarterly Population aged 15 years and over according to type of activity 2026</th></tr>'

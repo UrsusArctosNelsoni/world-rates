@@ -7,6 +7,7 @@ import bond_market_snapshot
 from credit_sources import build_credit
 from decision_calendars import attach_calendars
 from economy_build import build_economy
+from ecb_benchmarks import attach_benchmarks
 from economy_health import build_health
 from economy_dashboards import build_dashboards
 from fitted_curves import build as build_fitted_curves
@@ -55,6 +56,7 @@ if __name__ == '__main__':
                 continue
             credit[kind] = previous_credit[kind]
     bond_market_snapshot.fill_missing(snapshot, yields, rates, credit)
+    attach_benchmarks(dist, yields)
     (dist/'yields.json').write_text(json.dumps(yields, separators=(',', ':'), allow_nan=False))
     policy_file.write_text(json.dumps(rates, separators=(',', ':'), allow_nan=False))
     credit_file.write_text(json.dumps(credit, allow_nan=False, separators=(',', ':')))
