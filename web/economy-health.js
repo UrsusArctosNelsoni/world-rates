@@ -1,5 +1,7 @@
 import {countryCode,prependCountryFlag} from './country-flags.js';
 import {bindMark,chartTooltip} from './chart-tooltip.js';
+import {currentMonitorScore} from './economic-period.js';
+import {healthDialColor,pressureBand} from './health-dial.js';
 
 const labels=['Weak','Soft','Mixed','Firm','Strong'];
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
@@ -71,14 +73,14 @@ function comparisonTable(points,plot,q){
   sort(0,true,true);
   return table;
 }
-let pending;
-async function draw(host,render,slug){
+const snapshots=new Map();
+async function draw(host,render,{slug,file='economy-health'}={}){
   host.setAttribute('aria-busy','true');
   try{
-    pending??=fetch('/economy-health.json').then(r=>{
+    if(!snapshots.has(file))snapshots.set(file,fetch('/'+file+'.json').then(r=>{
       if(!r.ok)throw Error(r.status);return r.json();
-    }).catch(e=>{pending=null;throw e;});
-    const index=await pending;
+    }).catch(e=>{snapshots.delete(file);throw e;}));
+    const index=await snapshots.get(file);
     let data=index;
     if(slug && Object.hasOwn(index.countries,slug) && !index.countries[slug].fields){
       const response=await fetch('/economy-health/'+encodeURIComponent(slug)+'.json');
@@ -87,19 +89,59 @@ async function draw(host,render,slug){
     }
     host.replaceChildren();render(data);
   }catch{
-    const retry=el('button','Retry');retry.type='button';retry.onclick=()=>draw(host,render,slug);
+    const retry=el('button','Retry');retry.type='button';retry.onclick=()=>draw(host,render,{slug,file});
     host.replaceChildren('Economy health data unavailable. ',retry);
   }finally{host.removeAttribute('aria-busy');}
 }
+const healthMeaning={
+  Weak:'The six economic groups show high pressure overall.',
+  Soft:'The six economic groups show elevated pressure overall.',
+  Mixed:'The six economic groups show moderate pressure overall.',
+  Firm:'The six economic groups show relatively low pressure overall.',
+  Strong:'The six economic groups show very little pressure overall.'
+};
+const pressureMeaning={
+  Cool:'Financing conditions, cash flows and market stress show low pressure overall.',
+  Warm:'Financing conditions, cash flows and market stress show moderate pressure overall.',
+  Hot:'Financing conditions, cash flows and market stress show high pressure overall.'
+};
+
 export function mountCountryHealth(host,ctx,slug){
   return draw(host,data=>{
-    const c=data.countries[slug];
-    const score=usable(c.current,data.maxAgeDays)?c.history[c.current]?.score:null;
-    const h=el('div',undefined,'snapshot-heading');
-    h.append(el('h2','Economy health'),link('Open health monitor ↗',ctx.routeURL('/economy-health/'+slug+'/')));
-    host.append(h,el('strong',Number.isFinite(score)?score+' / 100 · '+labels[Math.round(score/25)]:'Insufficient current data'),
-      el('small','  '+c.current+' · Six economic groups','us-muted'));
-  });
+    const country=data.countries[slug];
+    const grid=el('div',undefined,'country-monitor-pair');
+    host.append(el('h2','Economy health'),grid);
+    for(const [lens,title] of [['economist','Economic health'],['investor','Global macro pressure']]){
+      const investor=lens==='investor', record=country?.[lens];
+      const score=currentMonitorScore(record?.score,record?.period,data.maxAgeDays);
+      const url=new URL(ctx.routeURL('/economy-health/'+slug+'/'),location.origin);
+      if(investor)url.searchParams.set('lens','macro');
+      const card=el('section'),heading=el('h3');
+      heading.append(link((investor?'Investor':'Economist')+' · '+title+' ↗',url.href));
+      const reading=el('div',undefined,'country-monitor-reading');
+      let meaning;
+      if(Number.isFinite(score)){
+        const rating=investor?pressureBand(score):labels[Math.round(score/25)];
+        const value=el('strong',fmt(score));
+        value.setAttribute('aria-label',fmt(score)+' out of 100');
+        const label=el('b',rating);
+        value.style.color=label.style.color=healthDialColor(score,100,investor);
+        reading.append(value,label);
+        meaning=investor?pressureMeaning[rating]:healthMeaning[rating];
+      }else{
+        reading.append(el('b',record?'Insufficient current data':'Unavailable'));
+        const missing=record?.missing?.length;
+        meaning=missing?missing+' required '+(missing===1?'input is':'inputs are')+' missing for this quarter.':
+          record?'There is no complete score within the current reporting window.':'Monitor coverage is unavailable for this economy.';
+      }
+      if(record?.period){
+        const scale=Number.isFinite(score)?(investor?' · Higher means more pressure':' · Higher is healthier'):'';
+        reading.append(el('small',record.period+scale,'us-muted'));
+      }
+      card.append(heading,reading,el('p',meaning,'us-muted'));
+      grid.append(card);
+    }
+  },{file:'monitor-coverage'});
 }
 export async function mountMonitorPage(host,ctx,slug){
   const {renderMonitor}=await import('./health-monitor.js');
@@ -109,7 +151,7 @@ export async function mountMonitorPage(host,ctx,slug){
       host.append(el('h1','Economy health monitors'));
       for(const [id,c] of Object.entries(data.countries))host.append(link(c.name+' ',ctx.routeURL('/economy-health/'+id+'/')));
     }
-  },slug);
+  },{slug});
 }
 function comparisonGuide(plot,q){
   const guide=el('section',undefined,'health-comparison-guide');

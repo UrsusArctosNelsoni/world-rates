@@ -1,12 +1,11 @@
 import {currentMonitorScore} from './economic-period.js';
-import {healthDial,healthDialColor} from './health-dial.js';
+import {healthDial,healthDialColor,pressureBand as band} from './health-dial.js';
 import {countryEvents} from './health-events.js';
 import {prependCountryFlag} from './country-flags.js';
 import {bindAxis,bindMark,chartTooltip} from './chart-tooltip.js';
 
 const nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const fmt=v=>Number.isFinite(v)?nf.format(v):'—';
-const band=h=>!Number.isFinite(h)?'Unrated':h>=67?'Hot':h>=34?'Warm':'Cool';
 const month=p=>p.length===4?p+'-12':p.includes('-Q')?p.slice(0,4)+'-'+String(3*Number(p.at(-1))).padStart(2,'0'):p;
 const ordinal=p=>{const [y,m]=month(p).split('-').map(Number);return 12*y+m-1;};
 function node(tag,text,cls){

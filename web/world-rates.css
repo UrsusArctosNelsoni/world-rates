@@ -294,6 +294,17 @@ body[data-workspace="rates"] select:focus-visible {
 .news-panel [data-more]{margin-top:8px}
 @media(max-width:620px){.headline-list li{grid-template-columns:1fr;gap:2px}}
 
+.country-monitor-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.country-monitor-pair>section+section{border-left:1px solid var(--line);padding-left:16px}
+.country-monitor-pair>section:first-child{padding-right:16px}
+.country-monitor-reading{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:5px}
+.country-monitor-reading strong{font-size:clamp(22px,2vw,28px);line-height:1.1;font-variant-numeric:tabular-nums}
+.country-monitor-pair p{margin:5px 0 0}
+@media(max-width:640px){
+  .country-monitor-pair{grid-template-columns:1fr;gap:12px}
+  .country-monitor-pair>section:first-child{padding-right:0}
+  .country-monitor-pair>section+section{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}
+}
 .economy-health .health-grid{display:grid;grid-template-columns:minmax(135px,210px) minmax(0,1fr);align-items:center;gap:1.25rem}
 .economy-health .health-reading{text-align:center;display:grid;justify-items:center;gap:.25rem}
 .economy-health .health-reading strong{font-size:1.2rem}

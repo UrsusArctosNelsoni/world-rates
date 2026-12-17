@@ -3,6 +3,10 @@ import {chartTooltip,bindMark} from './chart-tooltip.js';
 const healthColors=['#e9616e','#dd975b','#c6ae67','#74be94','#35cb91'];
 const pressureColors=[...healthColors].reverse();
 
+export function pressureBand(score){
+  return !Number.isFinite(score)?'Unrated':score>=67?'Hot':score>=34?'Warm':'Cool';
+}
+
 export function healthDialColor(value,max=5,higherIsPressure=false){
   if(!Number.isFinite(value))return null;
   const sector=Math.round(max===5?value-1:4*value/max);
