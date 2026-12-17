@@ -1,6 +1,6 @@
 """Dated World Government Bonds overview and country snapshots, in display units."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from html import unescape
 from http.client import HTTPException
 from pathlib import Path
@@ -155,6 +155,7 @@ def refresh(previous):
     except FAILURES as exc:
         print('Market overview:',exc,file=sys.stderr)
         return dict(previous, cached=True)
+    result['checkedAt'] = datetime.now(timezone.utc).isoformat()
     archive = json.loads(BENCHMARK_ARCHIVE.read_text())
     def collect(item):
         slug, market = item
@@ -171,6 +172,7 @@ def refresh(previous):
             latest = fetch_curve(slug)
             if old and latest['date'] < old['date']:
                 raise ValueError('Older curve received')
+            latest['checkedAt'] = datetime.now(timezone.utc).isoformat()
             market['curve'] = latest
         except FAILURES as exc:
             print(slug, 'market curve:',exc,file=sys.stderr)
@@ -214,8 +216,9 @@ def fill_missing(snapshot, yields, rates, credit):
         url = BASE+'/country/'+slug+'/'
         curve_data = market.get('curve', {})
         source = 'World Government Bonds'
-        if curve_data and not yields.get(name, {}).get('rows'):
-            grouped = {}
+        existing_yield = yields.get(name, {})
+        if curve_data and (not existing_yield.get('rows') or existing_yield.get('source') == source):
+            grouped = {r['date']:dict(r['yields']) for r in existing_yield.get('rows', [])}
             for quote in curve_data['terms']:
                 if quote['value'] is not None:
                     years = quote['months']/12
@@ -223,6 +226,7 @@ def fill_missing(snapshot, yields, rates, credit):
             if grouped:
                 yields[name] = dict(source=source, url=url, frequency='daily', freshnessDays=7,
                                     available=not (snapshot.get('cached') or curve_data.get('cached')),
+                                    fetched=curve_data.get('checkedAt'),
                                     methodology='Published market yields by residual maturity and quote date.',
                                     tenors=sorted({float(t) for row in grouped.values() for t in row}),
                                     rows=[dict(date=d, yields=grouped[d]) for d in sorted(grouped)])
@@ -233,7 +237,7 @@ def fill_missing(snapshot, yields, rates, credit):
         existing = rates.get(name, {})
         if market['policy'] is not None and (not existing.get('rows') or existing.get('source') == source):
             rate = market['policy']
-            rates[name] = dict(source=source, url=url, available=not snapshot.get('cached'),
+            rates[name] = dict(source=source, url=url, available=not snapshot.get('cached'), fetched=snapshot.get('checkedAt'),
                                rows=[[snapshot['asOf'][:10], rate, rate]], lastChange=None)
         history = credit['ratings'].setdefault(name, [])
         # Replace older secondary snapshots only when a fresh agency reading exists.

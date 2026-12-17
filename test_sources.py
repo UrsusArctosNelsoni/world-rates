@@ -42,6 +42,22 @@ class OfficialSourceTests(unittest.TestCase):
         parsed = read_europe('REF_AREA,TIME_PERIOD,OBS_VALUE\nFR,2024-02,2.8\nU2,2024-02,3\n')
         self.assertEqual(parsed,{'FR':[(date(2024,2,29),{10:'2.8'})]})
 
+    def test_eurostat_fallback_preserves_country_period_and_units(self):
+        import json
+        from sources import ecb_snapshot
+        fixture = dict(id=['freq', 'int_rt', 'geo', 'time'], size=[1, 1, 3, 2],
+                       dimension={name: {'category': {'index': dict(zip(keys, range(len(keys))))}}
+                                  for name, keys in [('freq', ['M']), ('int_rt', ['MCBY']),
+                                                     ('geo', ['EL', 'EU27_2020', 'LV']),
+                                                     ('time', ['2024-01','2024-02'])]},
+                       value={'0': 2.1, '2': 4, '5': 0})
+        with patch('sources.urlopen', side_effect=TimeoutError('offline')), \
+                patch('sources.download', return_value=json.dumps(fixture)):
+            rows, error = ecb_snapshot.__wrapped__()
+        self.assertIsNone(error)
+        self.assertEqual(rows, {'GR': [(date(2024,1,31), {10:2.1})],
+                                'LV': [(date(2024,2,29), {10:0})]})
+
     def test_rba_excludes_inflation_indexed_tenor(self):
         raw = 'Table F2\nSeries ID,FCMYGBAGID,FCMYGBAG10D,FCMYGBAG5D,FCMYGBAG2D,FCMYGBAG3D\n01-Jan-2024,8,4,3,2,2.1\n'
         day, values = next(read_australia(raw))

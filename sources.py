@@ -10,7 +10,8 @@ from collections import defaultdict
 from datetime import date, datetime
 from functools import lru_cache
 from threading import Lock
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
+from http.client import HTTPException
 
 import oecd_yields
 import uk_gilts
@@ -73,12 +74,13 @@ METHODS = {
     'United Kingdom': 'Nominal par gilt curve estimates, Bank of England Database',
     'Germany': 'Par yields derived from the federal securities term structure, annual coupons',
 }
-ECB_METHOD = 'Long-term government bond yield for convergence purposes; monthly average of the representative approximately ten-year instrument'
+ECB_METHOD = 'Long-term government bond yield for convergence purposes; monthly average of the representative approximately ten-year instrument. The same harmonised series is also published by Eurostat (irt_lt_mcby_m).'
 _ECB_LOCK = Lock()
 
 def metadata(market):
     monthly = market in ECB_AREAS or market in oecd_yields.MARKETS
-    return {'frequency': 'monthly' if monthly else 'daily',
+    return {**({'freshnessDays': 9} if market == 'Australia' else {}),
+            'frequency': 'monthly' if monthly else 'daily',
             'methodology': oecd_yields.METHOD if market in oecd_yields.MARKETS else ECB_METHOD if monthly else METHODS[market],
             'periodConvention': 'calendar month, stored at month end' if monthly else 'observation date'}
 
@@ -193,13 +195,44 @@ def read_europe(raw):
             grouped[row['REF_AREA']].append((end, {10:row['OBS_VALUE']}))
     return grouped
 
+def eurostat_benchmarks():
+    url = ('https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/irt_lt_mcby_m'
+           '?freq=M&int_rt=MCBY&sinceTimePeriod=' + START.strftime('%Y-%m'))
+    data = json.loads(download(url))
+    dims = data['dimension']
+    if (data['id'] != ['freq', 'int_rt', 'geo', 'time'] or data['size'][:2] != [1, 1]
+            or set(dims['int_rt']['category']['index']) != {'MCBY'}):
+        raise ValueError('Unexpected Eurostat convergence series')
+    grouped = defaultdict(list)
+    for area, i in dims['geo']['category']['index'].items():
+        code = 'GR' if area == 'EL' else area
+        if code not in ECB_AREAS.values() and code != 'SE':
+            continue
+        for month, j in dims['time']['category']['index'].items():
+            value = data['value'].get(str(i * data['size'][-1] + j))
+            if isinstance(value, (int, float)) and math.isfinite(value):
+                year, m = map(int, month.split('-'))
+                grouped[code].append((date(year, m, calendar.monthrange(year,m)[1]), {10:value}))
+    if not grouped:
+        raise ValueError('No Eurostat convergence observations')
+    return grouped
+
+
 @lru_cache(maxsize=1)
 def ecb_snapshot():
-    # Each application build requests the multi-country file once. Cache failures too.
+    # Eurostat republishes the same monthly EMU convergence criterion series.
     try:
-        return read_europe(download(ECB_BASE + ECB_TAIL)), None
-    except (OSError, ValueError, KeyError) as error:
-        return {}, str(error)
+        request = Request(ECB_BASE + ECB_TAIL, headers={'Accept': 'text/csv', 'User-Agent': 'WorldRates/1.0'})
+        with urlopen(request, timeout=40) as response:
+            data = read_europe(response.read().decode('utf-8-sig'))
+        if not data:
+            raise ValueError('Empty ECB convergence release')
+        return data, None
+    except (OSError, HTTPException, ValueError, KeyError) as error:
+        try:
+            return eurostat_benchmarks(), None
+        except (OSError, HTTPException, ValueError, KeyError) as alternate:
+            return {}, f'{error}; Eurostat: {alternate}'
 
 READERS = {'United States': read_us, 'Canada': read_canada, 'Japan': read_japan,
            'Australia': read_australia, 'Germany': read_germany, 'Norway': read_norway}

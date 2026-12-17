@@ -37,14 +37,19 @@ class BondMarketSnapshotTest(unittest.TestCase):
                 patch('bond_market_snapshot.fetch_curve', side_effect=load):
             markets = refresh(old)['markets']
         self.assertEqual(markets['a']['curve'], dict(curve, cached=True))
-        self.assertEqual(markets['b']['curve'], {'date': '2026-12-16'})
+        self.assertEqual(markets['b']['curve']['date'], '2026-12-16')
+        self.assertTrue(markets['b']['curve']['checkedAt'])
 
     def test_yields_retain_term_dates_and_do_not_replace_national_history(self):
         curve = {'terms': [{'date':'2026-12-15','months':4,'value':0},
                            {'date':'2026-12-16','months':24,'value':4.855}]}
         snapshot = {'asOf':'2026-12-16', 'markets':{'mauritius':{'name':'Mauritius','curve':curve,'policy':5}}}
+        snapshot['checkedAt'] = '2026-12-17T06:05:00+00:00'
+        curve['checkedAt'] = '2026-12-17T06:05:35+00:00'
         yields, rates, credit = {}, {}, {'ratings':{}}
         fill_missing(snapshot, yields, rates, credit)
+        self.assertEqual(yields['Mauritius']['fetched'], curve['checkedAt'])
+        self.assertEqual(rates['Mauritius']['fetched'], snapshot['checkedAt'])
         out = yields['Mauritius']['rows']
         self.assertEqual([r['date'] for r in out], ['2026-12-15','2026-12-16'])
         self.assertEqual(out[-1]['yields'], {'2':4.855})
