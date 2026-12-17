@@ -8,6 +8,7 @@ import gzip
 import re
 import urllib.request
 import zipfile
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
@@ -15,7 +16,6 @@ IMF = "https://api.imf.org/external/sdmx/2.1/data/"
 WEO = "https://data.imf.org/en/datasets/IMF.RES:WEO"
 QPSD = "https://api.worldbank.org/v2/country/all/indicator/"
 BULK = "https://data.bis.org/static/bulk/WS_{}_csv_col.zip"
-ISO = dict(pair.split(":") for pair in """AR:ARG AT:AUT AU:AUS BE:BEL BR:BRA CA:CAN CH:CHE CL:CHL CN:CHN CO:COL CZ:CZE DE:DEU DK:DNK ES:ESP FI:FIN FR:FRA GB:GBR GR:GRC HK:HKG HU:HUN ID:IDN IE:IRL IL:ISR IN:IND IT:ITA JP:JPN KR:KOR LU:LUX MX:MEX MY:MYS NL:NLD NO:NOR NZ:NZL PL:POL PT:PRT RU:RUS SA:SAU SE:SWE SG:SGP TH:THA TR:TUR US:USA ZA:ZAF""".split())
 WEO_CODES = {"GGXCNL_NGDP":"budget_balance", "GGXWDG_NGDP":"government_debt"}
 SERIES = {}
 
@@ -30,6 +30,8 @@ for key, label in [("budget_balance", "Government budget balance / GDP"), ("gove
              "Latest WEO release. General government. Ends at the IMF's latest actual year for each country and series.")
 register("credit_gap", "Credit-to-GDP gap", "pp", "BIS credit gaps", "https://data.bis.org/topics/CREDIT_GAPS",
          "BIS private nonfinancial credit-to-GDP ratio minus its one-sided HP-filter trend.")
+register("dsr", "Private nonfinancial debt service ratio", "% of income", "BIS debt service ratios", "https://data.bis.org/topics/DSR",
+         "Quarterly interest and principal repayments relative to income for the total private nonfinancial sector.")
 register("dsr_gap", "Debt service ratio gap", "pp", "BIS debt service ratios", "https://data.bis.org/topics/DSR",
          "Private nonfinancial debt service ratio minus its trailing 20-year mean, including the current quarter. Requires 80 consecutive quarterly observations.")
 
@@ -110,11 +112,13 @@ def foreign_debt(countries):
 
 def bis(countries, dataset):
     result = {}
+    directory = json.loads((Path(__file__).parent/'data/economies.json').read_text())
+    areas = {code: iso for iso, (code, _) in directory.items()}
     is_gap = dataset == "CREDIT_GAP"
     with download(BULK.format(dataset)) as archive:
         with archive.open(next(p for p in archive.namelist() if p.lower().endswith(".csv"))) as stream:
             for row in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig")):
-                iso = ISO.get(row["BORROWERS_CTY"])
+                iso = areas.get(row["BORROWERS_CTY"])
                 if iso not in countries or row["FREQ"] != "Q":
                     continue
                 if is_gap and (row["Credit gap data type"] != "Credit-to-GDP gaps (actual-trend)" or row["TC_BORROWERS"] != "P" or row["TC_LENDERS"] != "A"):
@@ -122,7 +126,8 @@ def bis(countries, dataset):
                 if not is_gap and row["DSR_BORROWERS"] != "P":
                     continue
                 values = {p:n for p,v in row.items() if re.fullmatch(r"\d{4}-Q[1-4]",p) and (n:=number(v)) is not None}
-                if not is_gap:
+                if not is_gap and values:
+                    result.setdefault(iso, {})['dsr'] = values
                     gaps = {}
                     indexed = {int(p[:4])*4+int(p[-1]):v for p,v in values.items()}
                     for p,v in values.items():
@@ -132,7 +137,7 @@ def bis(countries, dataset):
                             gaps[p] = round(v - sum(window)/80, 6)
                     values = gaps
                 if values:
-                    result[iso] = {"credit_gap" if is_gap else "dsr_gap":values}
+                    result.setdefault(iso, {})['credit_gap' if is_gap else 'dsr_gap'] = values
     return result
 
 

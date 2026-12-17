@@ -28,12 +28,12 @@ function monitorCell(row,record,state,url){
   }
 }
 
-function refreshCell(row,refresh,baseline){
+function refreshCell(row,refresh,baseline,notes){
   const cell=row.insertCell();
   if(!refresh){cell.textContent='Unavailable';return;}
   const events=refresh.changes || [];
   const status=!refresh.compared ? (baseline==='Previous build unavailable'?baseline:'Baseline recorded')
-    : events.length ? events.length+' changed' : 'No observed change';
+    : events.length ? events.length+' changed' : refresh.sourceIssues.length?'Source check incomplete':'No observed change';
   const details=el('details');
   details.append(el('summary',status),el('small',refresh.series+' series with observations'));
   for(const [name,kind,before,after] of events){
@@ -42,6 +42,12 @@ function refreshCell(row,refresh,baseline){
   }
   if(refresh.sourceIssues.length)details.append(el('small','Cached or unavailable inputs: '+refresh.sourceIssues.join(', ')));
   cell.append(details);
+  for(const [message,url] of notes || []){
+    const note=el('small'),source=el('a','Source');
+    source.href=url;
+    note.append(document.createTextNode(message+' '),source);
+    details.append(note);
+  }
 }
 
 export function mountMonitorCoverage(host,ctx){
@@ -77,7 +83,7 @@ export function mountMonitorCoverage(host,ctx){
       if(lens==='investor')url.searchParams.set('lens','macro');
       monitorCell(row,record,state,url.href);
     }
-    refreshCell(row,entry?.refresh,coverage?.refresh?.baseline);
+    refreshCell(row,entry?.refresh,coverage?.refresh?.baseline,entry?.sourceNotes);
     const ok=statuses.filter(s=>s==='OK').length;
     const group=statuses.includes('Unavailable')?'Unavailable':['Neither OK','One OK','Both OK'][ok];
     counts[group]++;

@@ -191,8 +191,8 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
             layer, age = max([(layer, age), (national, '15–64'), (ilo, '15+')], key=lambda pair: coverage(pair[0][2]))
             layers[key] = [layer]
             if iso == 'IDN':
-                national_layers = sakernas_layers(key)
-                national_values = national_layers[0][2] | national_layers[1][2]
+                national_layers = sakernas_layers(key, inputs)
+                national_values = {p: v for _, _, values in national_layers for p, v in values.items()}
                 # Keep the dated survey history between releases, including quarters
                 # where the current score legitimately expires under the age rule.
                 selected_coverage = coverage(layer[2])
@@ -215,6 +215,13 @@ def build_country(slug, dist, surveys, today, *, entry=None, inputs=None, feeds=
     if slug not in PILOTS:
         layers['budget_balance'].insert(0, source_layer(inputs, iso, 'eu_budget'))
     fields = [field(k, slug, layers[k]) for k in FIELDS]
+    if iso == 'IDN':
+        # BPS table 2561 and the national Sakernas bulletin publish the same monthly survey.
+        for f in fields:
+            monthly = [i for i,(name, _) in enumerate(f['sources']) if (name or '').startswith(('BPS · August', 'BPS · national quarterly'))]
+            if monthly:
+                for i in monthly:
+                    f['sourceGroups'][i] = f['sourceGroups'][monthly[0]]
     price_field = next(f for f in fields if f['key']=='prices')
     price_field['label'] = 'Headline PCE inflation' if slug=='united-states' else 'Headline CPI inflation'
     if slug == 'sweden':

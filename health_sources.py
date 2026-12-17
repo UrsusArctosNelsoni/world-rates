@@ -4,6 +4,8 @@ import io
 import gzip
 import json
 import math
+import indonesia_labor
+from xml.etree.ElementTree import ParseError
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -227,7 +229,20 @@ def refresh_inputs(dist, directory):
     old = json.loads(gzip.decompress(seed.read_bytes())) if seed.exists() else {}
     if path.exists():
         old.update(json.loads(path.read_text()))
+    sakernas_keys = ('sakernas_annual', 'sakernas_quarterly')
+    if 'IDN' in directory and not all(k in old for k in sakernas_keys):
+        # A clean deploy can recover previously released survey months after the publisher rolls its table forward.
+        try:
+            with urlopen('https://world-rates-nu.vercel.app/sakernas-releases.json', timeout=12) as response:
+                previous = json.load(response)
+            for key in sakernas_keys:
+                if key in previous:
+                    old.setdefault(key, previous[key])
+        except (OSError, HTTPException, ValueError):
+            pass
     jobs = [('wdi_' + k, world_bank, code) for k, code in WDI.items()]
+    if 'IDN' in directory:
+        jobs.extend([('sakernas_annual', indonesia_labor.annual, None), ('sakernas_quarterly', indonesia_labor.quarterly, None)])
     jobs += [('ilo_'+k, ilo_labor, code) for k, code in ILO.items()]
     jobs += [('oecd_'+k, oecd_observations, k) for k in ('growth', *OECD_LFS)]
     jobs += [(k, nordic_observations, k) for k in NORDIC]
@@ -241,12 +256,17 @@ def refresh_inputs(dist, directory):
             values = loader(spec, directory)
             if not any(values.values()):
                 raise ValueError('Empty release')
+            if key in sakernas_keys:
+                older = old.get(key, {}).get('values', {}).get('IDN', {})
+                values['IDN'] = {**older, **values['IDN']}
             return key, dict(values=values, cached=False)
-        except (OSError, HTTPException, ValueError, KeyError, StopIteration, EOFError, zipfile.BadZipFile) as exc:
+        except (OSError, HTTPException, ValueError, KeyError, StopIteration, ParseError, EOFError, zipfile.BadZipFile) as exc:
             print(f'Health monitor {key}: {exc}', flush=True)
             return key, {**old.get(key, {}), 'cached': True}
     with ThreadPoolExecutor(max_workers=5) as pool:
         result = dict(pool.map(collect, jobs))
+    if 'IDN' in directory:
+        save(dist/'sakernas-releases.json', {k:result[k] for k in sakernas_keys})
     save(path, result)
     return result
 
@@ -275,10 +295,10 @@ def source_layer(inputs, iso, key):
     return name + (' · cached' if series.get('cached') else ''), url, series.get('values', {}).get(iso, {})
 
 
-def sakernas_layers(metric):
+def sakernas_layers(metric, inputs=None):
     """National BPS survey, both sexes, ages 15+. Preserve each source's reference frequency."""
     sources = [
-        ('BPS · national labour force survey via ADB', 'https://kidb.adb.org/api/v5/sdmx/data/ADB,DF_LFE/A.LUR_PT+LPR_RATE.INO', {}),
+        ('BPS · national labour force survey via ADB', indonesia_labor.ADB, {}),
         ('BPS · August 2026 national labour force survey', 'https://www.bps.go.id/en/pressrelease/2026/11/05/169961/unemployment-rate-was-4-75-percent---the-average-wage-of-employees-was-3-42-million-rupiah-.html', {}),
     ]
     archive_values, bulletin_values = (source[2] for source in sources)
@@ -290,6 +310,16 @@ def sakernas_layers(metric):
             value = unemployment if metric == 'unemployment' else participation * (1 - unemployment / 100)
             values = archive_values if len(period) == 4 else bulletin_values
             values[period] = value
+    inputs = inputs or {}
+    monthly = {'2026-02':[4.68,70.56], '2026-05':[4.65,70.57]}
+    annual = inputs.get('sakernas_annual', {})
+    quarterly = inputs.get('sakernas_quarterly', {})
+    def observations(rows):
+        return {p: u if metric == 'unemployment' else part*(1-u/100) for p,(u,part) in rows.items()}
+    archive_values.update(observations(annual.get('values', {}).get('IDN', {})))
+    monthly.update(quarterly.get('values', {}).get('IDN', {}))
+    sources.append(('BPS · national quarterly labour survey table 2561'+(' · cached' if quarterly.get('cached') else ''),
+                    indonesia_labor.BPS, observations(monthly)))
     return sources
 
 

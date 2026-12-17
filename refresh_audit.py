@@ -1,4 +1,5 @@
 """Compare country observations between published builds. Check times are never observations."""
+import calendar
 import hashlib
 import json
 import re
@@ -33,7 +34,13 @@ def prior_snapshot(dist):
 
 
 def end_date(period):
-    return period if len(period) == 10 else month_end(period)
+    if len(period) == 10:
+        return period
+    month = month_end(period)
+    if not re.fullmatch(r'\d{4}-\d{2}', month):
+        return period
+    year, m = map(int, month.split('-'))
+    return month+'-'+str(calendar.monthrange(year, m)[1])
 
 
 def record(values):
@@ -58,7 +65,7 @@ def change(old, new):
     return 'Backfill' if new[1] > old[1] else 'Revised observations'
 
 
-def country_series(dist, slug, entry, yields, policies, credit, fx):
+def country_series(dist, slug, entry, yields, policies, credit, fx, markets):
     name = entry['name']
     series, checks = {}, set()
 
@@ -70,6 +77,18 @@ def country_series(dist, slug, entry, yields, policies, credit, fx):
     economy = read(dist/'economy'/f'{slug}.json')
     for key, field in economy.get('series', {}).items():
         add('Economy · '+field['label'], field['values'])
+    for key, releases in read(dist/'quarterly-macro'/f'{slug}.json').items():
+        for frequency, release in releases.items():
+            if isinstance(release, dict) and release.get('values'):
+                add('National accounts · '+key.upper()+' · '+frequency, release['values'])
+    market = markets.get('markets', {}).get(slug, {})
+    curve = market.get('curve', {})
+    if market and (markets.get('cached') or curve.get('cached')):
+        checks.add('World Government Bonds')
+    for term in curve.get('terms', []):
+        day = term.get('date') or curve.get('date')
+        if day:
+            add('Bond quotation · '+str(term['months'])+' months', {day:term})
     monitor = read(dist/'economy-health'/f'{slug}.json')
     for label, lens in [('Economist', monitor), ('Investor', monitor.get('pressure', {}))]:
         for field in lens.get('fields', []):
@@ -95,7 +114,30 @@ def country_series(dist, slug, entry, yields, policies, credit, fx):
     if code:
         fx_data = read(dist/'fx'/f'{code}.json')
         add('Exchange rate', {r[0]:r[1] for r in fx_data.get('rows', [])})
-    return series, sorted(checks)
+    evidence = []
+    if 'Private debt-service ratio gap' in entry['investor']['missing']:
+        dsr = economy.get('series', {}).get('dsr', {}).get('values', {})
+        feed = economy.get('feeds', {}).get('BIS debt service ratios', {})
+        if feed.get('status') != 'ok':
+            detail = 'BIS debt-service source could not be verified on this refresh.'
+        elif dsr:
+            detail = f'BIS has {len(dsr)} quarterly readings through {max(dsr)}. The score requires 80 consecutive quarters and a current reading.'
+        else:
+            detail = 'BIS published no total private nonfinancial debt-service series for this economy.'
+        evidence.append([detail, 'https://data.bis.org/topics/DSR'])
+    if slug == 'japan' and 'Government budget balance' in entry['economist']['missing']:
+        periods = [p for p in economy.get('series', {}).get('budget_balance', {}).get('values', {}) if '-Q' in p]
+        detail = 'Latest quarterly general-government budget balance: '+max(periods) if periods else 'No quarterly general-government budget balance available'
+        evidence.append([detail+'.', 'https://www.esri.cao.go.jp/en/sna/sddsplus/sddsplus_top.html'])
+    if slug in ('denmark','switzerland') and 'Headline CPI inflation' in entry['economist']['missing']:
+        detail, url = (
+            ('The krone targets the euro exchange rate. The Economist inflation input requires a domestic point target.',
+             'https://www.nationalbanken.dk/en/frequently-asked-questions/questions-regarding-inflation')
+            if slug == 'denmark' else
+            ('The SNB defines a price-stability range with no preferred point inside it. The Economist inflation input requires a point target.',
+             'https://www.snb.ch/public/asset/en/www-snb-ch/publications/communication/speeches/2024/ref_20240426_tjn/publications0_en/ref_20240426_tjn.en.pdf'))
+        evidence.append([detail, url])
+    return series, sorted(checks), evidence
 
 
 def build_refresh_audit(dist):
@@ -105,14 +147,22 @@ def build_refresh_audit(dist):
     coverage = read(dist/'monitor-coverage.json')
     index = read(dist/'economy/index.json')
     yields, policies, credit = (read(dist/(k+'.json')) for k in ('yields','policy','credit'))
+    markets = read(dist/'bond-market-snapshot.json')
     fx = read(dist/'fx/index.json').get('countries', {})
     failures = [feed for feed, status in index.get('feeds', {}).items() if status.get('status') != 'ok']
+    indonesia_checks = []
     for filename in ('health-inputs','health-surveys'):
-        failures.extend(k for k,v in read(dist/(filename+'.json')).items() if v.get('cached'))
+        failed = [k for k,v in read(dist/(filename+'.json')).items() if v.get('cached')]
+        labels = {'sakernas_quarterly':'BPS quarterly labour survey', 'sakernas_annual':'ADB annual labour survey'}
+        failures.extend(labels.get(k,k) for k in failed)
+        indonesia_checks.extend(labels[k] for k in failed if k in labels)
     coverage['refresh'] = dict(checkedAt=checked, previousAt=previous.get('checkedAt'), baseline=origin,
                                sourceIssues=sorted(set(failures)))
     for slug, entry in coverage['countries'].items():
-        series, issues = country_series(dist, slug, entry, yields, policies, credit, fx)
+        series, issues, evidence = country_series(dist, slug, entry, yields, policies, credit, fx, markets)
+        entry['sourceNotes'] = evidence
+        if slug == 'indonesia':
+            issues.extend(indonesia_checks)
         ledger['countries'][slug] = series
         old = previous.get('countries', {}).get(slug)
         changes = []
