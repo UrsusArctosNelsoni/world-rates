@@ -85,7 +85,11 @@ def build_country_news(dist, news, fetch=download):
         query = urlencode({'q': '('+terms+') '+TOPICS+' when:30d', 'hl':'en-US', 'gl':'US', 'ceid':'US:en'})
         url = 'https://news.google.com/rss/search?' + query
         try:
-            candidates = headlines(fetch(url), url, now, syndicated=True)
+            try:
+                raw = fetch(url)
+            except (OSError, HTTPException):
+                raw = fetch(url)
+            candidates = headlines(raw, url, now, syndicated=True)
             for item in candidates:
                 publisher = item.get('publisher')
                 title = normalized(item['title']).casefold()
@@ -100,8 +104,12 @@ def build_country_news(dist, news, fetch=download):
         except FAILURES as exc:
             print(f'Country news · {name}: {exc}', flush=True)
             try:
-                previous = json.loads(path.read_text())['sources']
-            except (OSError, ValueError, KeyError):
+                # Production builds start in a fresh directory. The previous
+                # deployment remains available until the new build publishes.
+                saved = json.loads(path.read_bytes() if path.exists() else
+                                   fetch('https://world-rates-nu.vercel.app/news/' + slug + '.json'))
+                previous = saved['sources'] if saved['country'] == name else {}
+            except FAILURES:
                 previous = {}
             for publisher, feed in previous.items():
                 if publisher not in sources and feed['topic'] == 'Economic news':
