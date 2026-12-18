@@ -1,4 +1,4 @@
-import {currentMonitorScore} from './economic-period.js';
+import {currentMonitorScore,displayMonitorScore} from './economic-period.js';
 import {healthDial,healthDialColor,pressureBand as band} from './health-dial.js';
 import {countryEvents} from './health-events.js';
 import {prependCountryFlag} from './country-flags.js';
@@ -203,7 +203,7 @@ export function renderMonitor(host,ctx,slug,data){
   const country=data.countries[slug],params=new URL(location.href).searchParams;
   const investor=params.get('lens')==='macro' && Boolean(country.pressure);
   const c=investor?country.pressure:country,fields=c.fields,events=[...countryEvents(slug),...(country.events || [])].sort((a,b)=>a.start.localeCompare(b.start));
-  const title=investor?'Global macro pressure':'Economic health';
+  const title=investor?'Global macro conditions':'Economic health';
   const groups=[...new Set(fields.map(f=>f.group))];
   const scored=fields.filter(f=>f.core);
   const channelCount=new Set(scored.map(f=>f.group)).size;
@@ -219,9 +219,12 @@ export function renderMonitor(host,ctx,slug,data){
   function references(f){
     return benchmarks().map((event,i)=>({event,color:markerColors[i],row:historical(f,event)}));
   }
-  const compositeField={key:'composite',rule:investor?'higher':'lower',label:'Composite '+title.toLowerCase(),group:investor?scored.length+' macro pressure indicators':'Six economic groups',unit:'/ 100',normal:null,sources:[],
-    rationale:investor?'Higher pressure reflects tighter financing conditions, weaker cash flows or rising market stress. The marker shows the highest complete score in the event.':'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
-    rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>[p,r.score,investor?r.score:100-r.score,0])};
+  const compositeField={key:'composite',rule:'lower',label:'Composite '+title.toLowerCase(),group:investor?scored.length+' macro pressure indicators':'Six economic groups',unit:'/ 100',normal:null,sources:[],
+    rationale:investor?'Higher scores mean less pressure from financing conditions, cash flows and market stress. Each event marker shows the lowest complete conditions score in that window.':'Higher health means lower average pressure across the six groups. The historical comparison highlights the lowest complete health reading in the event window.',
+    rows:Object.entries(c.history).filter(([,r])=>Number.isFinite(r.score)).map(([p,r])=>{
+      const value=displayMonitorScore(r.score,investor);
+      return [p,value,100-value,0];
+    })};
   let active=[compositeField,...fields].find(f=>f.key===params.get('metric')) || fields[0],range='All';
   function save(){
     const u=new URL(location.href);if(episode)u.searchParams.set('episode',episode.id);else u.searchParams.delete('episode');u.searchParams.set('metric',active.key);
@@ -242,7 +245,7 @@ export function renderMonitor(host,ctx,slug,data){
   header.append(name,link('Compare economic health ↗',compare));board.append(header);
   const lenses=div('hm-ranges hm-lenses');
   lenses.setAttribute('role','group');lenses.setAttribute('aria-label','Monitor perspective');
-  for(const [key,label] of [['economist','Economist · Economic health'],['macro','Investor · Global macro pressure']]){
+  for(const [key,label] of [['economist','Economist · Economic health'],['macro','Investor · Global macro conditions']]){
     const selected=key===(investor?'macro':'economist');
     const button=btn(label,()=>{
       if(selected)return;
@@ -259,17 +262,17 @@ export function renderMonitor(host,ctx,slug,data){
   board.append(lenses);
   const top=div('hm-overview'),scorebox=div('hm-composite');
   const q=c.current;
-  const score=currentMonitorScore(c.history[q]?.score,q,data.maxAgeDays);
+  const score=currentMonitorScore(displayMonitorScore(c.history[q]?.score,investor),q,data.maxAgeDays);
   const quarter=c.history[q]||{};
   const headline=node('strong',Number.isFinite(score)?String(score):'Insufficient current data');
-  const headlineColor=healthDialColor(score,100,investor);
+  const headlineColor=healthDialColor(score,100);
   if(headlineColor)headline.style.color=headlineColor;
-  scorebox.append(node('span',investor?'Composite pressure':'Composite health','hm-kicker'),headline,node('small',q+(investor?' · Higher means more pressure':' · Higher is healthier')));
+  scorebox.append(node('span',investor?'Macro conditions score':'Composite health','hm-kicker'),headline,node('small',q+(investor?' · Higher means less pressure':' · Higher is healthier')));
   scorebox.append(btn('Composite history',()=>select(compositeField)));
   const other=investor?country:country.pressure;
   if(other){
-    const otherScore=currentMonitorScore(other.history[q]?.score,q,data.maxAgeDays);
-    scorebox.append(node('small',(investor?'Economic health':'Global macro pressure')+' · '+fmt(otherScore)+' / 100 · '+q));
+    const otherScore=currentMonitorScore(displayMonitorScore(other.history[other.current]?.score,!investor),other.current,data.maxAgeDays);
+    scorebox.append(node('small',(investor?'Economic health':'Global macro conditions')+' · '+fmt(otherScore)+' / 100 · '+other.current));
   }
   const summary=div('hm-summary');
   const ranked=fields.map(f=>({f,...current(f)})).filter(x=>Number.isFinite(x.heat)).sort((a,b)=>b.heat-a.heat);
@@ -277,9 +280,9 @@ export function renderMonitor(host,ctx,slug,data){
   for(const s of ['Hot','Warm','Cool'])counts.append(node('b',ranked.filter(x=>band(x.heat)===s).length+' '+s,s.toLowerCase()));
   summary.append(counts);
   if(quarter.drivers?.length){
-    summary.append(node('small','Top contributors to pressure · '+q));
+    summary.append(node('small',(investor?'Largest deductions from 100':'Top contributors to pressure')+' · '+q));
     const drivers=div('hm-drivers');
-    for(const d of quarter.drivers.slice(0,3))drivers.append(node('span',d.group+' +'+fmt(d.pressurePoints)+' pts'));
+    for(const d of quarter.drivers.slice(0,3))drivers.append(node('span',d.group+(investor?' −':' +')+fmt(d.pressurePoints)+' pts'));
     summary.append(drivers);
   }
   if(investor)summary.append(node('small',(quarter.coverage??0)+' / '+scored.length+' composite inputs · '+q));
@@ -289,7 +292,7 @@ export function renderMonitor(host,ctx,slug,data){
     const missing=scored.filter(f=>!Number.isFinite(quarter.inputs?.[f.key]?.heat));
     if(missing.length)summary.append(node('small','Missing eligible inputs · '+missing.map(f=>f.label).join(', ')));
   }
-  const dial=healthDial(score??null,'Composite '+title.toLowerCase(),q,100,investor);dial.classList.add('hm-dial');
+  const dial=healthDial(score??null,'Composite '+title.toLowerCase(),q,100);dial.classList.add('hm-dial');
   top.append(dial,scorebox,summary);board.append(top);
   const monitor=panel('Indicator pressure','pressure'),toolbar=div('hm-toolbar'),pick=node('select');
   const pickLabel=node('label','Compare with ');pickLabel.append(pick);
@@ -352,7 +355,7 @@ export function renderMonitor(host,ctx,slug,data){
       const item=div('hm-stat');item.append(node('small',name),node('b',value));if(sub)item.append(node('small',sub));host.append(item);return item;
     }
     stat('Latest reading',figure(r?.[1],f.unit),r?.[0]);
-    stat('Pressure',dated?'Dated':band(heat),fmt(heat)+' / 100');
+    stat(f.key==='composite'?'Underlying pressure':'Pressure',dated?'Dated':band(heat),fmt(heat)+' / 100');
     if(!investor && f.key!=='composite')stat('Historical median',figure(f.normal,f.unit),'Year-end readings · 2004–19');
     if(investor && f.key!=='composite'){
       const weight=f.core?fmt(100*f.weight)+'%':'Supplementary';
@@ -364,7 +367,7 @@ export function renderMonitor(host,ctx,slug,data){
       stat('Composite weight',weight,null,dialog);
       if(f.core && Number.isFinite(f.threshold))stat('100 pressure at',figure(f.threshold,f.unit),null,dialog);
       const input=quarter.inputs?.[f.key];
-      if(input)stat('Contribution · '+q,fmt(input.pressurePoints)+' pts',input.period,dialog);
+      if(input)stat('Points deducted · '+q,fmt(input.pressurePoints)+' pts',input.period,dialog);
       const quote=f.quotes?.[r?.[0]];
       if(Number.isFinite(quote?.referenceLevel) && (f.quoteUnit || ['policy_change','yield_change'].includes(f.key))){
         const unit=f.quoteUnit||'%';
@@ -380,7 +383,7 @@ export function renderMonitor(host,ctx,slug,data){
     if(f.target)stat('Inflation target',pctTarget(f.target), 'At latest observation');
     for(const {event,row:ref} of refs){
       let comparison='No event reading';
-      if(ref)comparison=ref[0]+' · '+band(ref[2])+(ref[2]===null?'':' '+ref[2]+'/100');
+      if(ref)comparison=ref[0]+' · '+band(ref[2])+(f.key==='composite'?' pressure':'')+(ref[2]===null?'':' '+ref[2]+'/100');
       else if(investor && f.key==='composite'){
         const coverage=Object.entries(c.history).filter(([q])=>month(q)>=event.start && month(q)<=event.end)
           .map(([,quarter])=>quarter.coverage).filter(Number.isFinite);
@@ -441,7 +444,7 @@ export function renderMonitor(host,ctx,slug,data){
   pick.onchange=()=>{episode=episodes.find(e=>e.id===pick.value);if(!episode && range==='Episode')range='All';save();paint();};
   const method=panel('Reading the monitor','method');
   method.append(node('p','A dot marks current pressure. The tick marks the highest rated pressure observed in the selected episode. When pressure scores tie, the reference uses the most adverse reading for that indicator. For inflation this is the largest distance from the target in effect at the time. Equally adverse readings use the latest date. An unrated series shows its last observed value in that window. Shading marks event windows on the chart. Annual figures are placed at year end.'),
-    ...(investor?[node('p','Global macro pressure combines '+scored.length+' scored indicators in '+channelCount+' equally weighted channels. Each indicator measures a specific source of stress. Its detail shows the economic rationale, weight and scale. The index ranges from 0 to 100, with higher readings indicating greater pressure. The thresholds are pilot assumptions.'),
+    ...(investor?[node('p','The global macro conditions score combines '+scored.length+' scored indicators in '+channelCount+' equally weighted channels. Each indicator measures a specific source of stress. Its detail shows the economic rationale, weight and scale. The conditions score equals 100 minus the rounded weighted pressure. A score of 100 means the indicators registered no pressure. A score of 0 means maximum pressure. The thresholds are pilot assumptions.'),
     node('p','Rate changes use quotes within 35 days of each quarter end. Monthly readings must fall in the scoring quarter. Quarterly private leverage, sovereign and external financing readings may lag one quarter. Annual readings may lag up to 15 months. Missing or stale required inputs withhold the score. Historical scores use revised data and may differ from what investors knew at the time.')]:[
     node('p','Cool is 0–33, warm is 34–66 and hot is 67–100. Most readings use their percentile among this country’s last observations in each year from 2004 through 2019, requiring eight reference years. The direction reflects the economic rationale shown for each metric. Readings are retrospective and use revised data.'),
     node('p','Inflation heat increases by 5 points per percentage point of deviation within the target band and 15 beyond it. Inflation is rated only for periods with a documented target. Euro-area members use local HICP relative to the common area objective. Positive credit gaps add 10 points per percentage point and positive debt-service gaps add 20, up to 100. These pilot scales measure pressure.'),
@@ -452,7 +455,7 @@ export function renderMonitor(host,ctx,slug,data){
     breakdown.id='score-breakdown';
     breakdown.append(node('summary','How the '+q+' score adds up'));
     const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-    for(const label of [investor?'Channel':'Group','Indicator','Observation','Reading','Pressure','Weight',investor?'Points':'Points deducted']){
+    for(const label of [investor?'Channel':'Group','Indicator','Observation','Reading','Pressure','Weight','Points deducted']){
       const th=node('th',label);th.scope='col';head.append(th);
     }
     for(const f of scored){
@@ -465,8 +468,12 @@ export function renderMonitor(host,ctx,slug,data){
       row.insertCell().textContent=fmt((input?.weight??f.weight)*100)+'%';
       row.insertCell().textContent=fmt(input?.pressurePoints);
     }
-    let note='Points are pressure multiplied by weight. The composite rounds the sum to a whole number.';
-    if(!investor){
+    let note;
+    if(investor){
+      note=Number.isFinite(quarter.score)
+        ?'100 minus '+fmt(quarter.score)+' rounded pressure points gives a macro conditions score of '+fmt(displayMonitorScore(quarter.score,true))+' / 100.'
+        :'A conditions score requires an eligible reading for every core indicator.';
+    }else{
       if(Number.isFinite(quarter.score)){
         const deduction=Object.values(quarter.inputs).reduce((total,input)=>total+input.pressurePoints,0);
         note='Starting from 100, deduct '+fmt(deduction)+' weighted pressure points. Rounded economic health score: '+quarter.score+' / 100.';

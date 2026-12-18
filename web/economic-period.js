@@ -25,3 +25,9 @@ export function currentMonitorScore(score,quarter,maxAgeDays,now=Date.now()){
   const end=Date.UTC(Number(quarter.slice(0,4)),3*Number(quarter.at(-1)),0);
   return now-end<=(maxAgeDays+1)*86400000?score:null;
 }
+
+// Investor snapshots store pressure for the indicator and contribution breakdowns.
+export function displayMonitorScore(storedScore, investor){
+  if(!Number.isFinite(storedScore))return null;
+  return investor?100-storedScore:storedScore;
+}

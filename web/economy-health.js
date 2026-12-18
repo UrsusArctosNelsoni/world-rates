@@ -1,6 +1,6 @@
 import {countryCode,prependCountryFlag} from './country-flags.js';
 import {bindMark,chartTooltip} from './chart-tooltip.js';
-import {currentMonitorScore} from './economic-period.js';
+import {currentMonitorScore,displayMonitorScore} from './economic-period.js';
 import {healthDial,healthDialColor,pressureBand} from './health-dial.js';
 
 const labels=['Weak','Soft','Mixed','Firm','Strong'];
@@ -111,9 +111,9 @@ export function mountCountryHealth(host,ctx,slug){
     const country=data.countries[slug];
     const grid=el('div',undefined,'country-monitor-pair');
     host.append(el('h2','Economy health'),grid);
-    for(const [lens,title] of [['economist','Economic health'],['investor','Global macro pressure']]){
+    for(const [lens,title] of [['economist','Economic health'],['investor','Global macro conditions']]){
       const investor=lens==='investor', record=country?.[lens];
-      const score=currentMonitorScore(record?.score,record?.period,data.maxAgeDays);
+      const score=currentMonitorScore(displayMonitorScore(record?.score,investor),record?.period,data.maxAgeDays);
       const url=new URL(ctx.routeURL('/economy-health/'+slug+'/'),location.origin);
       if(investor)url.searchParams.set('lens','macro');
       const card=el('section'),heading=el('h3');
@@ -121,12 +121,12 @@ export function mountCountryHealth(host,ctx,slug){
       const reading=el('div',undefined,'country-monitor-reading');
       let meaning;
       if(Number.isFinite(score)){
-        const rating=investor?pressureBand(score):labels[Math.round(score/25)];
+        const rating=investor?pressureBand(record.score):labels[Math.round(score/25)];
         const value=el('strong',fmt(score));
         value.setAttribute('aria-label',fmt(score)+' out of 100');
-        const label=el('b',rating);
-        value.style.color=label.style.color=healthDialColor(score,100,investor);
-        reading.append(healthDial(score,title,rating,100,investor),value,label);
+        const label=el('b',investor?{Cool:'Low pressure',Warm:'Moderate pressure',Hot:'High pressure'}[rating]:rating);
+        value.style.color=label.style.color=healthDialColor(score,100);
+        reading.append(healthDial(score,title,label.textContent,100),value,label);
         meaning=investor?pressureMeaning[rating]:healthMeaning[rating];
         const driver=record.mainDriver;
         if(driver?.pressurePoints===0){
@@ -143,7 +143,7 @@ export function mountCountryHealth(host,ctx,slug){
           record?'There is no complete score within the current reporting window.':'Monitor coverage is unavailable for this economy.';
       }
       if(record?.period){
-        const scale=Number.isFinite(score)?(investor?' · Higher means more pressure':' · Higher is healthier'):'';
+        const scale=Number.isFinite(score)?(investor?' · Higher means less pressure':' · Higher is healthier'):'';
         reading.append(el('small',record.period+scale,'us-muted'));
       }
       card.append(heading,reading,el('p',meaning,'us-muted'));

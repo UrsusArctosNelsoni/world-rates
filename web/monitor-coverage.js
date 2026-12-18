@@ -1,4 +1,4 @@
-import {currentMonitorScore} from './economic-period.js';
+import {currentMonitorScore,displayMonitorScore} from './economic-period.js';
 
 function el(tag,text){
   const element=document.createElement(tag);
@@ -12,13 +12,13 @@ function monitorState(record,maxAgeDays,now){
   return currentMonitorScore(record.score,record.period,maxAgeDays,now)===null?'Insufficient current data':'OK';
 }
 
-function monitorCell(row,record,state,url){
+function monitorCell(row,record,state,url,investor){
   const cell=row.insertCell(), link=el('a',state);
   link.href=url;
   link.dataset.monitorStatus=state;
   cell.append(link);
   if(state==='Unavailable')return;
-  cell.append(el('small',record.period+(state==='OK'?' · '+record.score+'/100':'')));
+  cell.append(el('small',record.period+(state==='OK'?' · '+displayMonitorScore(record.score,investor)+'/100':'')));
   if(record.missing.length){
     const details=el('details'), n=record.missing.length;
     details.append(el('summary',n+' missing '+(n===1?'input':'inputs')),el('small',record.missing.join(', ')));
@@ -66,7 +66,7 @@ export function mountMonitorCoverage(host,ctx){
   table.className='sec-table';
   table.setAttribute('aria-label','Country monitor coverage');
   const header=table.createTHead().insertRow();
-  for(const title of ['Country','Economist · Economic health','Investor · Global macro pressure','Latest refresh']){
+  for(const title of ['Country','Economist · Economic health','Investor · Global macro conditions','Latest refresh']){
     const th=el('th',title);th.scope='col';header.append(th);
   }
   const body=table.createTBody();
@@ -81,7 +81,7 @@ export function mountMonitorCoverage(host,ctx){
       totals[i][state]++;
       const url=new URL(ctx.routeURL('/economy-health/'+slug+'/'),location.origin);
       if(lens==='investor')url.searchParams.set('lens','macro');
-      monitorCell(row,record,state,url.href);
+      monitorCell(row,record,state,url.href,lens==='investor');
     }
     refreshCell(row,entry?.refresh,coverage?.refresh?.baseline,entry?.sourceNotes);
     const ok=statuses.filter(s=>s==='OK').length;
@@ -90,7 +90,7 @@ export function mountMonitorCoverage(host,ctx){
     row.dataset.group=group;
   }
   const summary=el('div');summary.className='monitor-coverage-totals';
-  for(const [i,label] of ['Economic health','Global macro pressure'].entries()){
+  for(const [i,label] of ['Economic health','Global macro conditions'].entries()){
     const t=totals[i], card=el('div');
     card.append(el('strong',label),el('span',t.OK+' OK · '+t['Insufficient current data']+' insufficient'+(t.Unavailable?' · '+t.Unavailable+' unavailable':'')));
     summary.append(card);
