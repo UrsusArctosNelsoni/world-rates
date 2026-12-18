@@ -1,12 +1,11 @@
 import {addFieldHelp} from './field-help.js';
 import {renderRateNavigation} from './rate-navigation.js';
-import {setupCurve, renderDetail, curveSnapshot} from './detail.js';
+import {setupCurve, renderDetail, curveSnapshot, yieldCurveColors} from './detail.js';
 import {countryCode, renderGlobal} from './global.js';
 import {renderSecondary} from './secondary.js';
 
 const viewPrefix='/?view=';
 const url=path=>viewPrefix+encodeURIComponent(path);
-const palette=['#ff9d00','#65b6fb','#a398ef','#57d5af'];
 function link(label,path){
   const a=document.createElement('a');a.textContent=label;a.href=url(path);return a;
 }
@@ -52,7 +51,7 @@ function dashboard(ctx){
     const rows=entry.rows,last=rows.at(-1),bands=[0,30,180,365].map((days,i)=>{
       const cutoff=new Date(Date.parse(last.date)-days*86400000).toISOString().slice(0,10);
       const row=curveSnapshot(rows,cutoff,entry.frequency);
-      return {name:i?days+'D ago':'Latest',date:row?.date,dates:row?.dates,color:palette[i],thick:!i,dashed:!!i,points:Object.entries(row?.yields||{}).filter(([,v])=>Number.isFinite(v)).map(([t,v])=>[Number(t),v]).sort((a,b)=>a[0]-b[0])};
+      return {name:i?days+'D ago':'Latest',date:row?.date,dates:row?.dates,color:yieldCurveColors[i],thick:!i,dashed:!!i,points:Object.entries(row?.yields||{}).filter(([,v])=>Number.isFinite(v)).map(([t,v])=>[Number(t),v]).sort((a,b)=>a[0]-b[0])};
     });
     setupCurve(host,ctx.names[select.value],bands,last.date);
     const source=ctx.app.querySelector('.chart-source');
@@ -61,7 +60,7 @@ function dashboard(ctx){
   select.onchange=draw;draw();
 }
 export function openWorkspace(ctx,path){
-  ctx.routeURL=url;ctx.curveColors=palette;
+  ctx.routeURL=url;
   const navigation=renderRateNavigation(ctx,path,url,countryOption);
   const {economic,country,mode,global}=navigation;
   ctx.navigation=navigation;

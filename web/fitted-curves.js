@@ -1,10 +1,9 @@
 import {formatBondChange} from './bond-change.js';
-import {setupCurve} from './detail.js';
+import {setupCurve,yieldCurveColors} from './detail.js';
 
 let catalogue;
 const history = new Map();
 const periods = [1, 6, 12];
-const colors = ['#ffa400', '#68baff', '#b3a1ff', '#51d6b0'];
 const dayMs = 86400000;
 function element(tag, text, css) {
   const el = document.createElement(tag);
@@ -58,7 +57,7 @@ function renderPanel(host, country, current, data) {
   function draw(older,loading) {
     const rows=[current,...older];
     const bands=rows.map((row,i)=>({name:i?periods[i-1]+'M ago':'Latest',date:row?.date,
-      points:points(row),color:colors[i],thick:i===0,dashed:i!==0}));
+      points:points(row),color:yieldCurveColors[i],thick:i===0,dashed:i!==0}));
     setupCurve(chart,title,bands,data.source+' · '+current.date,data.source);
     chart.querySelector('.dc-heading').hidden=true;
     const table=element('table',undefined,'dt-table fitted-maturities');

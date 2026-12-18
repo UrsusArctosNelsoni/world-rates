@@ -6,7 +6,7 @@ import {mountPeerEditor} from './peer-editor.js';
 import {bondChangeCell, formatBondChange} from './bond-change.js';
 import {peerFit} from './peer-ranking.js';
 const DAY = 86400000;
-const COLORS = ['#135674', '#729e93', '#cf3543', '#64378c'];
+export const yieldCurveColors = ['#ff9d00', '#65b6fb', '#a398ef', '#57d5af'];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const utc = day => Date.parse(day + 'T00:00:00Z');
 const iso = n => new Date(n).toISOString().slice(0, 10);
@@ -515,7 +515,7 @@ function countryPage(ctx,k){
       benchmarkLabel:benchmark===null?'':termSlug(benchmark).replace(/s$/,''),historicalCurve:benchmark!==null && rows.some(row=>curvePoints(row).length>1)});
     const publishedHost=ctx.app.querySelector('#published-curve');
     if(publishedHost){
-      const bands=['Latest','1M ago','6M ago','12M ago'].map((name,i)=>({name,color:COLORS[i],thick:!i,dashed:!!i,
+      const bands=['Latest','1M ago','6M ago','12M ago'].map((name,i)=>({name,color:yieldCurveColors[i],thick:!i,dashed:!!i,
         dates:i?{}:Object.fromEntries(published.terms.map(t=>[t.months/12,t.date])),
         points:(published.bands[name]||[]).map(([m,v])=>[m/12,v])}));
       setupCurve(publishedHost,n+' government bond yields',bands,'World Government Bonds · '+published.date,'World Government Bonds');
@@ -537,7 +537,7 @@ function countryPage(ctx,k){
     if(tableNode && r){tableNode.innerHTML=maturityTables(ctx,k,r.date);sortTables(tableNode);}
     return;
   }
-  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=curveSnapshot(rows,day,ctx.yields[n]?.frequency,d,ctx.yields[n]?.historicalLookbackDays);return {name,date:old?.date,dates:old?.dates,color:ctx.curveColors?.[i]||COLORS[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(bands[0].points.length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+maturityTables(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
+  const draw=()=>{const current=r&&rowOnOrBefore(rows,date.value||r.date),day=current?.date||'';const bands=[['Latest',0],['1M ago',1],['6M ago',6],['12M ago',12]].map(([name,d],i)=>{const old=curveSnapshot(rows,day,ctx.yields[n]?.frequency,d,ctx.yields[n]?.historicalLookbackDays);return {name,date:old?.date,dates:old?.dates,color:yieldCurveColors[i],thick:!i,dashed:!!i,points:curvePoints(old)};});setupCurve(host,n.toUpperCase()+' YIELD CURVE',bands,esc(n)+' Government Bonds · '+esc(humanDate(day)));tableNode.innerHTML=day?(bands[0].points.length===1?'<p class="detail-source">Only one maturity is available for this observation. Each marker represents a single published yield.</p>':'')+maturityTables(ctx,k,day)+'<p class="detail-source">Zero-coupon prices and capital growth use annual compounding. Capital growth is the modeled maturity value of one unit invested today.</p>':'No observed curve.';sortTables(tableNode);};date.onchange=draw;draw();
 }
 function historyPage(ctx,k,t){
   const n=ctx.names[k],rows=ctx.rows(k),series=seriesFor(rows,t),last=series.at(-1),title=n+' '+termName(t).replace(/\b\w/g,c=>c.toUpperCase())+' Bond',all=tenors(rows);
