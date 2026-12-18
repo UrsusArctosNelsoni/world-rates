@@ -1,6 +1,12 @@
 import {chartTooltip,bindMark} from './chart-tooltip.js';
 
-const healthColors=['#e9616e','#dd975b','#c6ae67','#74be94','#35cb91'];
+const healthColors=[
+  'var(--rate-negative)',
+  'color-mix(in srgb, var(--rate-negative) 60%, var(--accent))',
+  'var(--accent)',
+  'var(--rate-positive)',
+  '#13a390'
+];
 const pressureColors=[...healthColors].reverse();
 
 export function pressureBand(score){
@@ -33,7 +39,7 @@ export function healthDial(value,title,label,max=5,higherIsPressure=false){
     const start=180-i*36;
     const path='M '+point(start-1,88).join(' ')+' A 88 88 0 0 1 '+point(start-35,88).join(' ');
     const active=color===activeColor;
-    svg.append(shape('path',{d:path,fill:'none',stroke:color,'stroke-width':14,opacity:active?1:0.42}));
+    svg.append(shape('path',{d:path,fill:'none',stroke:color,'stroke-width':14,opacity:active?1:activeColor?0.68:0.42}));
     const [x,y]=point(start-18,67);
     const tick=shape('text',{x,y,'text-anchor':'middle','dominant-baseline':'middle'});
     tick.textContent=max===5?i+1:i*25;svg.append(tick);
