@@ -40,7 +40,7 @@ export async function mountRecentHeadlines(panel,slug) {
       if(seenTitles.has(key) || seenUrls.has(url))continue;
       seenTitles.add(key);seenUrls.add(url);
       list.append(headlineRow(entry));
-      if(list.childElementCount===5)break;
+      if(list.childElementCount===3)break;
     }
     if(list.childElementCount)panel.replaceChildren(list);
     else panel.textContent=sources.some(([,feed])=>feed.status==='ok')
