@@ -15,6 +15,7 @@ ALIASES = {
     'United States': ('U.S.', 'US', 'American economy', 'Federal Reserve'),
     'United Kingdom': ('UK', 'Britain', 'British', 'Bank of England'),
     'Mexico': ('Mexican', 'Banxico'), 'Brazil': ('Brazilian', 'Brasil'),
+    'Niger': ('Nigerien', 'Niamey'),
     'Chad': ('Chadian', 'Tchad', "N'Djamena"),
     'China': ('Chinese',), 'Japan': ('Japanese',), 'South Korea': ('South Korean',),
     'Russia': ('Russian',), 'Turkey': ('Türkiye', 'Turkish'), 'India': ('Indian',),
@@ -58,7 +59,13 @@ def relevant(title, name):
     if name == 'Guinea':
         text = re.sub(r'Papua New Guinea|Equatorial Guinea|Guinea[- ]Bissau', '', text, flags=re.I)
     if name == 'Niger':
-        text = re.sub(r'Niger (?:Delta|State|River)', '', text, flags=re.I)
+        text = re.sub(r'\bNiger (?:Delta|States?|River)\b|\bNiger(?:,| and) [A-Za-z]+ States\b', '', text, flags=re.I)
+        if re.search(r'\b(?:Bago|Minna|NASENI)\b', text, re.I):
+            # These local identifiers refer to Nigeria's Niger State. Keep
+            # cross-border stories that separately identify the country.
+            text = re.sub(r'\bNiger\b(?! Republic)', '', text, flags=re.I)
+            if re.search(r'\b(?:Republic of Niger|Niger Republic)\b', title, re.I):
+                return True
     if name == 'Sudan':
         text = re.sub(r'South Sudan', '', text, flags=re.I)
     for term in DISAMBIGUATE.get(name, search_terms(name)):
@@ -66,6 +73,13 @@ def relevant(title, name):
         if re.search(pattern, text, 0 if term.isupper() else re.I):
             return True
     return False
+
+
+def country_article(item, name):
+    publisher = item.get('publisher')
+    if publisher == 'Britannica' and (item['title'].startswith(name + ' - ') or item['title'].endswith('?')):
+        return False
+    return bool(publisher and relevant(item['title'], name))
 
 
 def build_country_news(dist, news, fetch=download):
@@ -93,7 +107,7 @@ def build_country_news(dist, news, fetch=download):
             for item in candidates:
                 publisher = item.get('publisher')
                 title = normalized(item['title']).casefold()
-                if not publisher or title in seen or not relevant(item['title'], name):
+                if title in seen or not country_article(item, name):
                     continue
                 seen.add(title)
                 if publisher not in sources:
@@ -113,7 +127,7 @@ def build_country_news(dist, news, fetch=download):
                 previous = {}
             for publisher, feed in previous.items():
                 if publisher not in sources and feed['topic'] == 'Economic news':
-                    items = [i for i in feed['items'] if i['published'] >= cutoff]
+                    items = [i for i in feed['items'] if i['published'] >= cutoff and country_article(i, name)]
                     if items:
                         sources[publisher] = dict(feed, items=items, status='unavailable')
             sources['Google News search'] = dict(topic='Economic news', market=name, status='unavailable', items=[])

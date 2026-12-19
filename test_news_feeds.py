@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from country_news import country_article
 from news_feeds import build_news, headlines
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
@@ -17,6 +18,16 @@ ATOM = b'''<feed xmlns="http://www.w3.org/2005/Atom"><entry>
 
 
 class NewsFeedTests(unittest.TestCase):
+    def test_niger_headlines_exclude_state_news_and_reference_pages(self):
+        def news(title, publisher='Publisher'):
+            return country_article(dict(title=title, publisher=publisher), 'Niger')
+        self.assertFalse(news('Investment in Niger, Kano States'))
+        self.assertFalse(news('Bago seeks investment in Niger'))
+        self.assertFalse(news('Niger - Independence, Conflict, Sahel', 'Britannica'))
+        self.assertTrue(news('Niger and Nigeria discuss investment in Niamey'))
+        self.assertTrue(news('Niger expands oil exports'))
+        self.assertTrue(news('Bago meets delegation from the Republic of Niger'))
+
     def test_atom_links_and_publication_dates(self):
         self.assertEqual(headlines(ATOM, URL, NOW), [
             {"title": "GDP growth", "published": "2026-12-14T13:30:00+00:00", "url": "https://example.org/release"}])
