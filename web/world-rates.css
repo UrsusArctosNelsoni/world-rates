@@ -361,3 +361,11 @@ body[data-workspace="rates"] select:focus-visible {
 .hm-breakdown th,.hm-breakdown td{text-align:right}
 .hm-breakdown :is(th,td):nth-child(-n+2){text-align:left}
 #app .hm-breakdown td button{font:inherit;color:#ffbd60;text-align:left;background:transparent;border:none;padding:0}
+
+.country-brief{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+.country-brief>div+div{border-left:1px solid var(--line);padding-left:20px}
+.country-brief .headline-list li{display:block}
+.country-brief dl{margin:0}
+.country-brief dt{color:var(--muted);padding-top:8px;border-top:1px solid var(--line)}
+.country-brief dd{margin:4px 0 12px}
+@media(max-width:800px){.country-brief{grid-template-columns:minmax(0,1fr)}.country-brief>div+div{border-left:0;padding-left:0}}

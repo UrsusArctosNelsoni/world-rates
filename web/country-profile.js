@@ -1,7 +1,8 @@
+import {mountRecentHeadlines} from './news-headlines.js';
 import {nextDecision,watchDecisionClock} from './decision-clock.js';
 import {latestPeriod,periodSource,olderObservation} from './economic-period.js';
 import {bindAxis} from './chart-tooltip.js';
-import {countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
+import {calendarRelease,countryMacroLoader,latestMacroReading,nominalGdpReading,mountQuarterlyMacro} from './quarterly-macro.js';
 import {agencies, latestRatings, gradeBand} from './sovereign-ratings.js';
 import {prependCountryFlag} from './global.js';
 import {reviewReason} from './economy-accounts.js';
@@ -190,6 +191,62 @@ function snapshotMacro(slug,macroData,gdpData){
   return group;
 }
 
+function countryBrief(ctx,slug,policy,macroData){
+  const panel=node('section',undefined,'us-box country-brief');panel.id='news-calendar';
+  const news=node('div'),head=node('div',undefined,'us-head'),items=node('div');
+  head.append(node('h2','Recent news'),link('All news ↗',ctx.routeURL('/country-news/'+slug+'/')));
+  news.append(head,items);
+  mountRecentHeadlines(items,slug);
+  const calendar=node('div'),entries=node('dl');
+  calendar.append(node('h2','Economic calendar'),entries);
+  function entry(label,value){
+    const name=node('dt',label),detail=node('dd',value);
+    entries.append(name,detail);
+    return {name,detail};
+  }
+  const move=policy?.lastChange,change=entry('Last policy rate change','No dated rate change available.');
+  if(move?.date && finite(move.upperBp)){
+    const amount=finite(move.lowerBp) && move.lowerBp!==move.upperBp
+      ?signed(move.lowerBp)+' bp lower bound · '+signed(move.upperBp)+' bp upper bound'
+      :signed(move.upperBp)+' bp';
+    change.detail.replaceChildren(policy.url?link(move.date,policy.url):move.date,' · '+amount);
+  }
+  const meeting=entry('Next central bank decision','No confirmed decision date available.');
+  const other=entry('Economic release','Loading release calendar…');
+  const rating=(ctx.credit.ratings?.[ctx.names[slug]] || [])
+    .filter(r=>r.date && r.url && !r.source?.includes('normalized annual observations'))
+    .sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const ratingEvent=rating && {label:'Latest sovereign rating update',time:rating.date,
+    title:rating.agency+' · '+rating.grade,url:rating.url};
+  let records,decisionKey,releaseKey;
+  function update(){
+    const next=nextDecision(policy);
+    if(next?.day!==decisionKey){
+      decisionKey=next?.day;
+      if(next)meeting.detail.replaceChildren(link(next.day,next.url),next.timeLabel?' · '+next.timeLabel:'');
+      else meeting.detail.textContent='No confirmed decision date available.';
+    }
+    if(!records)return;
+    const macro=calendarRelease(records);
+    const release=macro?.label==='Next economic release' || !ratingEvent || (macro && macro.time.slice(0,10)>=ratingEvent.time)
+      ?macro:ratingEvent;
+    const key=release?release.label+release.time+release.title:'none';
+    if(key===releaseKey)return;
+    releaseKey=key;
+    if(release){
+      other.name.textContent=release.label;
+      other.detail.replaceChildren(link(release.time.slice(0,10),release.url),' · '+release.title);
+    }else other.detail.textContent='No dated economic release available.';
+  }
+  update();watchDecisionClock(panel,update);
+  macroData().then(data=>{records=data;update();}).catch(()=>{
+    records={};update();
+    if(!ratingEvent)other.detail.textContent='Release calendar unavailable.';
+  });
+  panel.append(news,calendar);
+  return panel;
+}
+
 export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield10,yield2,benchmarkLabel,historicalCurve,publishedTable}){
   const country=ctx.names[slug],isUS=slug==='united-states';
   const policy=ctx.rates[country],policyRow=policy?.rows?.at(-1),yieldFeed=ctx.yields[country];
@@ -370,7 +427,8 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
   peers.querySelector('summary').id='peer-spreads';
   if(yieldFeed)details.append(disclosure('Yield source and methodology','us-source',info));
   if(details.querySelector('details'))root.append(details);
-  const panels={summary:[top,...(health?[health]:[]),macro,risk],rates:[details],growth:[growth],fx:[fx]};
+  const brief=countryBrief(ctx,slug,policy,macroData);root.append(brief);
+  const panels={summary:[top,...(health?[health]:[]),macro,risk,brief],rates:[details],growth:[growth],fx:[fx]};
   function updateProfileMenu(scrollToTarget,openFirst=false){
     const id=location.hash.slice(1);
     const target=document.getElementById(id);
@@ -381,7 +439,7 @@ export function renderCountryProfile(ctx,{slug,sections,info,latest,points,yield
     let items=[];
     if(group==='summary'){
       const curvePanel=top.querySelector('.us-curve');
-      items=[[summary,'Rates snapshot'],[curvePanel,'Yield curve'],[health,'Economy health'],[macro,'Economic environment'],[risk,'Signals to watch']];
+      items=[[summary,'Rates snapshot'],[curvePanel,'Yield curve'],[health,'Economy health'],[macro,'Economic environment'],[risk,'Signals to watch'],[brief,'News & calendar']];
     }
     if(group==='rates' || group==='growth'){
       const container=panels[group][0];

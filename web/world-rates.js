@@ -73,9 +73,8 @@ export function openWorkspace(ctx,path){
     heading.textContent=name+' · News';panel.className='panel news-panel';
     document.title=heading.textContent+' | Equity Terminal';
     panel.textContent='Loading headlines…';ctx.app.replaceChildren(heading,panel);
-    Promise.all([import('./news-headlines.js'),fetch('/news/'+encodeURIComponent(slug)+'.json').then(r=>{
-      if(!r.ok)throw Error(r.status);return r.json();
-    })]).then(([{mountHeadlines},snapshot])=>mountHeadlines(panel,snapshot))
+    import('./news-headlines.js').then(async ({loadCountryNews,mountHeadlines})=>
+      mountHeadlines(panel,await loadCountryNews(slug)))
       .catch(()=>{panel.textContent='Country headlines could not be loaded. Reload to try again.';});
     return;
   }

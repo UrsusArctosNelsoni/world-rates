@@ -360,6 +360,23 @@ export function nominalGdpReading(data){
   return latestMacroReading(records);
 }
 
+// Use release timestamps, since a CPI month or GDP quarter is only a reference period.
+export function calendarRelease(records,now=Date.now()){
+  let upcoming=null,published=null;
+  for(const slots of Object.values(records)){
+    for(const {calendar} of Object.values(slots)){
+      if(!calendar?.title || !calendar.url)continue;
+      for(const row of Object.values(calendar.rows || {})){
+        const at=Date.parse(row.time);
+        const event={at,time:row.time,title:calendar.title,url:calendar.url};
+        if(at>now && !finite(row.actual) && (!upcoming || at<upcoming.at))upcoming=event;
+        if(at<=now && finite(row.actual) && (!published || at>published.at))published=event;
+      }
+    }
+  }
+  return upcoming?{...upcoming,label:'Next economic release'}:published?{...published,label:'Latest economic release'}:null;
+}
+
 export function countryMacroLoader(slug,directory='quarterly-macro'){
   let pending;
   return function macroData(){
