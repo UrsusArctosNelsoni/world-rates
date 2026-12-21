@@ -294,7 +294,6 @@ def refresh_inputs(dist, directory):
     if 'NZL' in directory:
         jobs.append(('statsnz_growth', national_health.nz_growth, None))
     jobs.append(('ecb_credit', ecb_credit, None))
-    jobs += [('naag_'+k, national_health.reported_fiscal, k) for k in ('debt','balance')]
     if 'KOR' in directory:
         jobs.append(('korea_balance', national_health.korean_balance, None))
     jobs += [('eu_' + k, eurostat, spec) for k, spec in EUROSTAT.items()]
@@ -315,6 +314,12 @@ def refresh_inputs(dist, directory):
             print(f'Health monitor {key}: {exc}', flush=True)
             return key, {**old.get(key, {}), 'cached': True}
     with ThreadPoolExecutor(max_workers=5) as pool:
+        release = pool.submit(national_health.fiscal_release)
+
+        def fiscal_metric(metric, countries):
+            return national_health.reported_fiscal(metric, countries, release.result())
+
+        jobs.extend(('naag_'+metric, fiscal_metric, metric) for metric in ('debt', 'balance'))
         result = dict(pool.map(collect, jobs))
     if 'IDN' in directory:
         save(dist/'sakernas-releases.json', {k:result[k] for k in sakernas_keys})

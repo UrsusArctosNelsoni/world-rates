@@ -24,5 +24,11 @@ class FiscalSourceTests(unittest.TestCase):
                      FREQ='A', SECTOR='S13', UNIT_MEASURE='PT_B1GQ', UNIT_MULT='0', OBS_STATUS='A', OBS_VALUE='56.428')
         rows = [valid, dict(valid, TIME_PERIOD='2025', OBS_STATUS='E'),
                 dict(valid, TIME_PERIOD='2023', MEASURE='LES13_FD3')]
-        with patch('national_health.oecd_rows', return_value=rows):
-            self.assertEqual(reported_fiscal('debt', {'KOR'}), {'KOR': {'2024': 56.428}})
+        self.assertEqual(reported_fiscal('debt', {'KOR'}, rows), {'KOR': {'2024': 56.428}})
+
+    def test_fiscal_release_rejects_partial_payload(self):
+        from national_health import fiscal_release
+        rows = [{'MEASURE':'B9S13'}, {'MEASURE':'LES13_FD4'}]
+        with patch('national_health.oecd_rows', side_effect=[rows[:1], rows]) as source:
+            self.assertEqual(fiscal_release(), rows)
+            self.assertEqual(source.call_count, 2)

@@ -5,6 +5,7 @@ import io
 import math
 import re
 from datetime import date
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 NZ_INDEX = 'https://www.stats.govt.nz/indicators/gross-domestic-product-gdp/'
@@ -62,10 +63,26 @@ def oecd_rows(url):
         yield from csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig'))
 
 
-def reported_fiscal(metric, directory):
+def fiscal_release():
+    # Both measures come from the same OECD table. Materialize a complete release
+    # before either monitor consumes it, including on a mid-download failure.
+    chapter = (OECD_ACCOUNTS + 'DSD_NAAG_VI@DF_NAAG_VI,1.0/'
+               'A..LES13_FD4+LES13_FD3+B9S13..PT_B1GQ.?dimensionAtObservation=AllDimensions&format=csvfilewithlabels')
+    for url in (NAAG, chapter):
+        try:
+            rows = list(oecd_rows(url))
+            if {'B9S13', 'LES13_FD4'} <= {r.get('MEASURE') for r in rows}:
+                return rows
+        except (OSError, HTTPException, csv.Error):
+            if url == chapter:
+                raise
+    raise ValueError('OECD fiscal release does not contain both requested measures')
+
+
+def reported_fiscal(metric, directory, rows):
     measure, transaction = ('LES13_FD4', 'LE') if metric == 'debt' else ('B9S13', 'B9')
     result = {}
-    for r in oecd_rows(NAAG):
+    for r in rows:
         iso, year = r['REF_AREA'], r['TIME_PERIOD']
         if (iso not in directory or not year.isdigit() or int(year) >= date.today().year
                 or r['MEASURE'] != measure or r['TRANSACTION'] != transaction
