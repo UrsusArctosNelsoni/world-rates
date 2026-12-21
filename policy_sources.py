@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.request import urlopen
 from http.client import HTTPException
 
+from fred_observations import BASE as FRED, numbers, table_pairs
 import policy_daily
 
 BIS_BULK = 'https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip'
@@ -112,10 +113,23 @@ def _direct(country, download):
                   for r in observations if r.get('V39079',{}).get('v') not in ('', '.', None)]
         return _series(values,url=CA_TARGET,source='Bank of Canada',nationalSource='Bank of Canada',
                        authority=country,kind='overnight target',rights='https://www.bankofcanada.ca/terms/')
-    records = csv.DictReader(io.StringIO(download(US_TARGET).decode('utf-8-sig')))
-    values = [(r['observation_date'],float(r['DFEDTARL']),float(r['DFEDTARU']))
-              for r in records if all(r[k] not in ('','.','NA',None) for k in ('DFEDTARL','DFEDTARU'))]
-    return _series(values,url=US_TARGET,source='Federal Reserve via FRED',nationalSource='Federal Reserve',
+    url = US_TARGET
+    try:
+        records = csv.DictReader(io.StringIO(download(US_TARGET).decode('utf-8-sig')))
+        values = [(r['observation_date'],float(r['DFEDTARL']),float(r['DFEDTARU']))
+                  for r in records if all(r[k] not in ('','.','NA',None) for k in ('DFEDTARL','DFEDTARU'))]
+        if not values:
+            raise ValueError('Empty Fed target range')
+    except SOURCE_ERRORS:
+        def bound(code):
+            raw = download(FRED + 'data/' + code + '.txt').decode('utf-8-sig')
+            return numbers(table_pairs(raw, code, 'Daily'))
+        lower, upper = bound('DFEDTARL'), bound('DFEDTARU')
+        if lower.keys() != upper.keys() or any(lower[d] > upper[d] for d in lower):
+            raise ValueError('Mismatched Fed target bounds')
+        values = [(d, lower[d], upper[d]) for d in lower]
+        url = FRED + 'series/DFEDTARU'
+    return _series(values,url=url,source='Federal Reserve via FRED',nationalSource='Federal Reserve',
                    authority=country,kind='target range',rights='https://fred.stlouisfed.org/series/DFEDTARU')
 
 # Dated official decisions that postdate the BIS daily release. Never extend a
@@ -147,6 +161,8 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'India': ('Reserve Bank of India', policy_daily.IN_URL, policy_daily.india),
+    'Turkey': ('Central Bank of the Republic of Türkiye', policy_daily.TR_URL, policy_daily.turkey),
     'Israel': ('Bank of Israel', policy_daily.IL_URL, policy_daily.israel),
     'Serbia': ('National Bank of Serbia', policy_daily.RS_URL, policy_daily.serbia),
     'Colombia': ('Banco de la República', policy_daily.CO_URL, policy_daily.colombia),
@@ -156,6 +172,8 @@ NATIONAL = {
 
 def national_observations(country, download, today):
     _, url, parse = NATIONAL[country]
+    if country == 'India':
+        return policy_daily.india_weekly(download, today)
     if country != 'Serbia':
         return url, parse(download(url), today)
     # The landing page can switch to next year's meeting calendar in December.
@@ -181,7 +199,7 @@ def extend_policy(history, observations, country, source_url=None):
     if not new_rows:
         base = base[:-1]
         new_rows = [observations[-1]]
-    result = _series([*base, *new_rows], source=name, nationalSource=name,
+    result = _series([*(history or {}).get('quarterEnds', []), *base, *new_rows], source=name, nationalSource=name,
                      url=source_url or url, authority=country, kind='policy rate')
     change = result['lastChange']
     if change and change['date'] == new_rows[0][0] and base:

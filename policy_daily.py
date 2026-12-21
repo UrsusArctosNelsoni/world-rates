@@ -3,7 +3,7 @@ import csv
 import io
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
@@ -103,3 +103,57 @@ def serbia(raw, today):
         if values:
             return sorted(values)
     raise ValueError('No published National Bank of Serbia decisions')
+
+
+TR_URL = 'https://www.tcmb.gov.tr/wps/wcm/connect/EN/TCMB%20EN/MPC/MPC%20Meeting%20Decisions'
+IN_URL = 'https://www.rbi.org.in/scripts/'
+
+
+def turkey(raw, today):
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    release = re.search(r'No:\s*\d{4}-\d+\s+([A-Z][a-z]+ \d{1,2}, \d{4})\s+Press Release on Interest Rates', text)
+    rate = re.search(r'policy rate\s*\(the one-week repo auction rate\)\s+'
+                     r'(?:from \d+(?:\.\d+)? (?:percent )?)?(?:at|to) (\d+(?:\.\d+)?) percent\b', text, re.I)
+    if not release or not rate:
+        raise ValueError('Unrecognised TCMB one-week repo decision')
+    day = datetime.strptime(release[1], '%B %d, %Y').date()
+    if day > today:
+        raise ValueError('Future TCMB decision')
+    return [(day.isoformat(), float(rate[1]), float(rate[1]))]
+
+
+def india(raw, today):
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    dates = re.search(r'Item/Week Ended\s+((?:20\d{2}\s+)+)((?:[A-Z][a-z]+\.?\s+\d{1,2}\s+)+)1\s+2\b', text)
+    rates = re.search(r'Policy Repo Rate\s+((?:\d+(?:\.\d+)?\s+)+)Fixed Reverse Repo Rate', text)
+    if not dates or not rates:
+        raise ValueError('Unrecognised RBI weekly repo table')
+    labels = re.findall(r'([A-Z][a-z]+)\.?\s+(\d{1,2})', dates[2])
+    values = rates[1].split()
+    if len(labels) != len(values):
+        raise ValueError('RBI dates and rates do not align')
+    month, day = labels[-1]
+    end = datetime.strptime(f'{month[:3]} {day} {dates[1].split()[-1]}', '%b %d %Y').date()
+    if end > today:
+        raise ValueError('Future RBI observation')
+    value = float(values[-1])
+    return [(end.isoformat(), value, value)]
+
+
+def india_weekly(download, today):
+    friday = today - timedelta(days=(today.weekday()-4) % 7)
+    for week in (friday, friday-timedelta(weeks=1)):
+        index = IN_URL + f'WSSViewDetail.aspx?TYPE=Basic&PARAM1={week.month}/{week.day}/{week.year}'
+        try:
+            html = download(index).decode('utf-8-sig')
+            report = re.search(r'''href\s*=\s*["']?(WSSView\.aspx\?Id=\d+)["']?\s*>\s*Ratios and Rates\s*</a>''', html, re.I)
+            if report:
+                url = IN_URL + report[1]
+                return url, india(download(url), today)
+        except (OSError, ValueError):
+            continue
+    raise ValueError('No dated RBI weekly policy repo observation')

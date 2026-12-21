@@ -11,7 +11,7 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
-from oecd_yields import FredTable
+from fred_observations import table_pairs
 
 FRED = "https://fred.stlouisfed.org/"
 BANXICO = "https://www.banxico.org.mx/SieInternet/"
@@ -47,26 +47,6 @@ def observations(pairs, today, positive=False):
     return sorted(values.items())
 
 
-class DailyFredTable(FredTable):
-    """FRED publishes the long tail of the HTML table in an extra-rows div."""
-    extra = False
-
-    def handle_starttag(self, tag, attrs):
-        super().handle_starttag(tag, attrs)
-        if tag == "div" and dict(attrs).get("id") == "extra-rows":
-            self.extra = True
-
-    def handle_endtag(self, tag):
-        super().handle_endtag(tag)
-        if tag == "div":
-            self.extra = False
-
-    def handle_data(self, data):
-        super().handle_data(data)
-        if self.extra:
-            self.observations.extend(line.strip().split("|") for line in data.split("#") if line.strip())
-
-
 def fetch_rows(key, today):
     if key == "mx_bill":
         data = json.loads(download(CETES))
@@ -82,14 +62,8 @@ def fetch_rows(key, today):
             raise ValueError("Unexpected FRED CSV columns")
         return observations(((r["observation_date"], r[series]) for r in reader), today, positive)
     except ERRORS:
-        table = DailyFredTable()
-        table.feed(download(FRED + "data/" + series + ".txt"))
-        table.close()
-        end = table.metadata.get("Date Range", "").split(" to ")[-1]
-        if (table.metadata.get("Series ID") != series or table.metadata.get("Frequency") != "Daily"
-                or not table.observations or table.observations[-1][0] != end):
-            raise ValueError("Incomplete or unexpected FRED table")
-        return observations(table.observations, today, positive)
+        pairs = table_pairs(download(FRED + "data/" + series + ".txt"), series, "Daily")
+        return observations(pairs, today, positive)
 
 
 def refresh_series(key, previous, checked):

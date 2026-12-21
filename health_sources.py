@@ -4,6 +4,7 @@ import io
 import gzip
 import json
 import math
+from fred_observations import series_values
 import national_health
 import indonesia_labor
 from xml.etree.ElementTree import ParseError
@@ -81,17 +82,12 @@ def fred_labor(spec, directory):
     iso2, key = spec
     iso = next(i for i,(code,_) in directory.items() if code == iso2)
     code = labor_code(iso2,key)
-    url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+code
-    with urlopen(url, timeout=25) as response:
-        values = {}
-        for row in csv.DictReader(io.TextIOWrapper(response, encoding='utf-8-sig')):
-            if row[code] in ('','.'):
-                continue
-            day = date.fromisoformat(row['observation_date'])
-            period = quarter_from_month(day.year, day.month) if key == 'employment' or iso2 == 'NZ' else day.isoformat()[:7]
-            value = float(row[code])
-            if 0 <= value <= 100 and day <= date.today():
-                values[period] = value
+    values = {}
+    for stamp, value in series_values(code).items():
+        day = date.fromisoformat(stamp)
+        period = quarter_from_month(day.year, day.month) if key == 'employment' or iso2 == 'NZ' else stamp[:7]
+        if 0 <= value <= 100:
+            values[period] = value
     return {iso: values}
 
 

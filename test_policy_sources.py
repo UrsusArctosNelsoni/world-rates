@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
+from unittest.mock import patch
 import policy_daily
-from policy_sources import apply_published_decisions, _parse_bis_rows, _series, policy_snapshot
+from policy_sources import _direct, apply_published_decisions, _parse_bis_rows, _series, policy_snapshot
 
 class PolicySourcesTests(unittest.TestCase):
     def test_bounds_and_changes(self):
@@ -10,6 +11,31 @@ class PolicySourcesTests(unittest.TestCase):
                           ('2025-01-04',1,0)])
         self.assertEqual(result['rows'][-1],['2025-01-02',0.25,0.50])
         self.assertEqual(result['lastChange'],{'date':'2025-01-02','lowerBp':25,'upperBp':25})
+
+    def test_rbi_uses_week_ended_and_primary_rate(self):
+        page = b"Item/Week Ended 2025 2026 Dec. 12 Dec. 4 Dec. 11 1 2 3 Policy Repo Rate 5.5 5.75 6.0 Fixed Reverse Repo Rate 3.35"
+        self.assertEqual(policy_daily.india(page, date(2026, 12, 18)), [('2026-12-11', 6., 6.)])
+        with self.assertRaises(ValueError):
+            policy_daily.india(page.replace(b'5.75 ', b''), date(2026, 12, 18))
+
+    def test_turkey_uses_decision_date_and_new_repo_rate(self):
+        page = (b"No: 2026-45 December 10, 2026 Press Release on Interest Rates "
+                b"reduce the policy rate (the one-week repo auction rate) from 37 percent to 36 percent.")
+        self.assertEqual(policy_daily.turkey(page, date(2026, 12, 18)), [('2026-12-10', 36., 36.)])
+        with self.assertRaises(ValueError):
+            policy_daily.turkey(page, date(2026, 12, 9))
+
+    @patch('policy_sources.table_pairs')
+    def test_target_range_fallback_requires_matching_days(self, pairs):
+        def download(url):
+            if 'fredgraph' in url:
+                raise OSError('CSV unavailable')
+            return b'published table'
+        pairs.side_effect = [[('2025-01-02', '4')], [('2025-01-02', '4.25')]]
+        self.assertEqual(_direct('United States', download)['rows'], [['2025-01-02', 4., 4.25]])
+        pairs.side_effect = [[('2025-01-02', '4')], [('2025-01-03', '4.25')]]
+        with self.assertRaises(ValueError):
+            _direct('United States', download)
 
     def test_israel_requires_daily_percent_observations(self):
         data = (b'SERIES_CODE,FREQ,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE\n'

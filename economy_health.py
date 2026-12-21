@@ -1,7 +1,6 @@
 """Quarter-aligned country health monitors. Inputs and displayed history use reported observations."""
 import calendar
-import csv
-import io
+from fred_observations import series_values
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -45,9 +44,7 @@ def fetch_series(code):
         rows = json.loads(fetch(IBGE.format(code), 'application/json'))[1:]
         return {row['D3C'][:4] + '-Q' + row['D3C'][-1]: float(row['V'])
                 for row in rows if row['V'] not in ('...', '..', '-', 'X') and row['D2C'] == code}
-    raw = fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + code, 'text/csv')
-    values = {r['observation_date'][:7]: float(r[code]) for r in csv.DictReader(io.StringIO(raw))
-              if r[code] not in ('', '.') and r['observation_date'] >= '1980'}
+    values = {day[:7]: value for day, value in series_values(code).items() if day >= '1980'}
     if code == 'LREM64TTMXQ156N' or code in GDP_CODES.values():
         return {quarter_from_month(int(p[:4]), int(p[5:])): v for p, v in values.items()}
     return values
