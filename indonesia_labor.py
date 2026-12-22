@@ -1,9 +1,12 @@
 """National labour-force survey. Both rates use the same survey and reference period."""
+import csv
 import json
 import os
 import re
 from datetime import date
 from html.parser import HTMLParser
+from http.client import HTTPException
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
 from xml.etree import ElementTree
@@ -120,16 +123,96 @@ def api_table(data):
     return pairs
 
 
-def quarterly(_, directory):
+def bps_quarterly():
     key = os.environ.get('BPS_API_KEY')
     if key:
         url = 'https://webapi.bps.go.id/v1/api/list/model/data/domain/0000/var/2561/lang/ind/key/'+quote(key, safe='')
         try:
             with urlopen(url, timeout=25) as response:
-                return {'IDN': api_table(json.load(response))}
+                return api_table(json.load(response))
         except (OSError, ValueError, KeyError) as exc:
             # The issuer includes the credential in its URL. Keep that URL out of logs.
             print('BPS national data API unavailable ('+type(exc).__name__+'); checking the public table.', flush=True)
     with urlopen(BPS, timeout=20) as response:
         rows = national_table(response.read().decode('utf-8'))
-    return {'IDN':rows}
+    return rows
+
+
+ARCHIVE = 'https://researchlab.koranperdjoeangan.com'
+SEARCH = ARCHIVE + '/wp-json/wp/v2/search?search=Sakernas&subtype=dataset&per_page=100'
+MONTHS = {'februari':'02', 'mei':'05', 'agustus':'08', 'november':'11'}
+SOURCE_ERRORS = (OSError, HTTPException, ValueError, KeyError)
+
+
+def archive_release():
+    with urlopen(SEARCH, timeout=20) as response:
+        index = json.load(response)
+    candidates = {}
+    for item in index:
+        url = item['url']
+        match = re.fullmatch(re.escape(ARCHIVE) + r'/dataset/dataset-ketenagakerjaan-indonesia-sakernas-([a-z]+)-(20\d{2})/', url)
+        if match and match[1] in MONTHS and item.get('subtype') == 'dataset':
+            period = match[2] + '-' + MONTHS[match[1]]
+            if period <= date.today().isoformat()[:7]:
+                candidates[period] = (url, match[1]+' '+match[2])
+    if not candidates:
+        raise ValueError('No dated national Sakernas dataset in the research archive')
+    period = max(candidates)
+    url, survey = candidates[period]
+    with urlopen(url, timeout=20) as response:
+        page = response.read().decode('utf-8')
+    return period, archive_pair(page, survey), url
+
+
+def archive_pair(page, survey):
+    # Check the national scope, survey month and link to the original BPS release.
+    title = re.search(r'<h1[^>]*>(.*?)</h1>', page, re.I | re.S)
+    if (not title or not re.fullmatch(r'Dataset Ketenagakerjaan Indonesia\s*[—–-]\s*Sakernas\s+' + re.escape(survey),
+                                      title[1].strip(), re.I)
+            or not re.search(r'href=["\']https://www\.bps\.go\.id/(?:id|en)/pressrelease/', page)
+            or not re.search(r'Periode data:\s*(?:</strong>)?\s*' + re.escape(survey) + r'\s*\(Sakernas\)', page, re.I)):
+        raise ValueError('Unverified national Sakernas release')
+    summary = re.search(r'Ringkasan indikator\s*</h2>\s*(<table\b.*?</table>)', page, re.I | re.S)
+    if not summary:
+        raise ValueError('National indicator summary missing')
+    parser = TableRows()
+    parser.feed(summary[1])
+    values = {}
+    labels = {'angkatan kerja':r'([\d.,]+)% dari penduduk usia kerja',
+              'pengangguran terbuka':r'TPT ([\d.,]+)%'}
+    for row in parser.rows:
+        if len(row) != 3 or row[0].lower() not in labels:
+            continue
+        label = row[0].lower()
+        match = re.fullmatch(labels[label], row[2], re.I)
+        value = rate(match[1].replace(',', '.')) if match else None
+        if value is None or label in values:
+            raise ValueError('Invalid national survey percentage')
+        values[label] = value
+    if values.keys() != labels.keys():
+        raise ValueError('Incomplete national survey rate pair')
+    return [values['pengangguran terbuka'], values['angkatan kerja']]
+
+
+def quarterly(previous, directory):
+    rows = dict(previous.get('values', {}).get('IDN', {}))
+    mirrors = dict(previous.get('archiveUrls', {}))
+    with Path(__file__).with_name('data').joinpath('indonesia-sakernas.csv').open() as stream:
+        baseline = max(r['period'] for r in csv.DictReader(stream) if '-' in r['period'])
+    required = max(rows.keys() | {baseline})
+    try:
+        fresh = bps_quarterly()
+    except SOURCE_ERRORS:
+        fresh = {}
+    for period in fresh:
+        mirrors.pop(period, None)
+    try:
+        period, pair, url = archive_release()
+        if period not in fresh:
+            fresh[period] = pair
+            mirrors[period] = url
+    except SOURCE_ERRORS:
+        pass
+    if not fresh or max(fresh) < required:
+        raise ValueError('Could not verify the latest saved national survey month')
+    return dict(values={'IDN': {**rows, **fresh}}, archiveUrls=mirrors, cached=False)
