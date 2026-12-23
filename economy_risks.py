@@ -8,6 +8,7 @@ import gzip
 import re
 import urllib.request
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -85,22 +86,57 @@ def fiscal(countries, is_weo):
     return result
 
 
-def foreign_debt(countries):
-    def component(code):
-        url = QPSD + code + "?source=20&format=json&per_page=20000"
-        header, rows = json.loads(read_feed(url, "application/json"))
-        if int(header["pages"]) != 1:
-            raise ValueError("QPSD response exceeded a single page")
-        part = {}
-        for row in rows:
-            iso, date = row["countryiso3code"], row["date"]
-            if iso in countries and re.fullmatch(r"\d{4}Q[1-4]", date) and row["value"] is not None:
-                part[iso,date[:4]+"-"+date[4:]] = float(row["value"])
-        return part
+def qpsd_values(code, countries):
+    """Read one QPSD indicator, using the same source's CSV if JSON fails."""
+    query = QPSD + code + "?source=20&format=json&per_page=20000"
+    values = {}
+    try:
+        page = 1
+        while True:
+            url = query if page == 1 else f"{query}&page={page}"
+            meta, rows = json.loads(read_feed(url, "application/json"))
+            if int(meta["page"]) != page or not isinstance(rows, list):
+                raise ValueError("Invalid QPSD page")
+            for row in rows:
+                iso, period = row["countryiso3code"], row["date"]
+                value = number(row["value"])
+                if (iso in countries and row["indicator"]["id"] == code
+                        and re.fullmatch(r"\d{4}Q[1-4]", period) and value is not None):
+                    values[iso, period[:4] + "-" + period[4:]] = value
+            if page >= int(meta["pages"]):
+                break
+            page += 1
+        if not values:
+            raise ValueError("Empty QPSD indicator")
+        return values
+    except (OSError, HTTPException, ValueError, TypeError, KeyError):
+        pass
 
+    url = f"https://api.worldbank.org/v2/en/indicator/{code}?source=20&downloadformat=csv"
+    values = {}
+    with zipfile.ZipFile(io.BytesIO(read_feed(url, "application/zip"))) as archive:
+        files = [p for p in archive.namelist() if p.startswith(f"API_{code}_DS20_") and p.endswith(".csv")]
+        if len(files) != 1:
+            raise ValueError(f"Missing QPSD observation file for {code}")
+        with archive.open(files[0]) as binary:
+            rows = csv.reader(io.TextIOWrapper(binary, encoding="utf-8-sig"))
+            header = next((r for r in rows if r[:4] == ["Country Name", "Country Code", "Indicator Name", "Indicator Code"]), [])
+            for row in rows:
+                if len(row) < 4 or row[1] not in countries or row[3] != code:
+                    continue
+                for period, raw in zip(header[4:], row[4:]):
+                    value = number(raw)
+                    if re.fullmatch(r"\d{4}Q[1-4]", period) and value is not None:
+                        values[row[1], period[:4] + "-" + period[4:]] = value
+    if not values:
+        raise ValueError(f"Empty QPSD observation file for {code}")
+    return values
+
+
+def foreign_debt(countries):
     codes = ["DP.DOD.DECT.CR.GG", "DP.DOD.DECF.CR.GG", "DP.DOD.DECX.CR.GG"]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        total, foreign_currency, external_creditors = pool.map(component, codes)
+        total, foreign_currency, external_creditors = pool.map(qpsd_values, codes, [countries] * len(codes))
     result = {}
     for key, components in [("fx_debt_share", foreign_currency), ("nonresident_debt_share", external_creditors)]:
         for (iso,date), debt in components.items():

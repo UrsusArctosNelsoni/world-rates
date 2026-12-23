@@ -286,7 +286,7 @@ def refresh_inputs(dist, directory):
             pass
     jobs = [('wdi_' + k, world_bank, code) for k, code in WDI.items()]
     if 'IDN' in directory:
-        jobs.extend([('sakernas_annual', indonesia_labor.annual, None), ('sakernas_quarterly', indonesia_labor.quarterly, None)])
+        jobs.extend([('sakernas_annual', indonesia_labor.annual, None), ('sakernas_quarterly', indonesia_labor.quarterly, old.get('sakernas_quarterly', {}))])
     jobs += [('ilo_'+k, ilo_labor, code) for k, code in ILO.items()]
     jobs += [('oecd_'+k, oecd_observations, k) for k in ('growth', *OECD_LFS)]
     jobs += [(k, nordic_observations, k) for k in NORDIC]
@@ -303,6 +303,8 @@ def refresh_inputs(dist, directory):
     def collect(job):
         key, loader, spec = job
         try:
+            if key == 'sakernas_quarterly':
+                return key, loader(spec, directory)
             values = loader(spec, directory)
             if not any(values.values()):
                 raise ValueError('Empty release')
@@ -386,8 +388,13 @@ def sakernas_layers(metric, inputs=None):
         return {p: u if metric == 'unemployment' else part*(1-u/100) for p,(u,part) in rows.items()}
     archive_values.update(observations(annual.get('values', {}).get('IDN', {})))
     monthly.update(quarterly.get('values', {}).get('IDN', {}))
-    sources.append(('BPS · national quarterly labour survey table 2561'+(' · cached' if quarterly.get('cached') else ''),
-                    indonesia_labor.BPS, observations(monthly)))
+    suffix = ' · cached' if quarterly.get('cached') else ''
+    mirrored = {p: url for p, url in quarterly.get('archiveUrls', {}).items() if p in monthly}
+    sources.append(('BPS · national quarterly labour survey table 2561'+suffix, indonesia_labor.BPS,
+                    observations({p: pair for p, pair in monthly.items() if p not in mirrored})))
+    for period, url in sorted(mirrored.items()):
+        sources.append(('BPS · national quarterly labour survey via MP Research Lab'+suffix,
+                        url, observations({period: monthly[period]})))
     return sources
 
 

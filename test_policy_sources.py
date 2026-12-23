@@ -1,10 +1,21 @@
 import unittest
+import json
 from datetime import date
 from unittest.mock import patch
 import policy_daily
 from policy_sources import _direct, apply_published_decisions, _parse_bis_rows, _series, policy_snapshot
 
 class PolicySourcesTests(unittest.TestCase):
+    def test_ecos_requires_the_dated_percent_base_rate(self):
+        row = dict(STAT_CODE='722Y001', ITEM_CODE1='0101000', ITEM_NAME1='Bank of Korea Base Rate',
+                   UNIT_NAME='Percent Per Annum', TIME='20261221', DATA_VALUE='3.25')
+        def response():
+            return json.dumps({'StatisticSearch': {'row': [row]}}).encode()
+        self.assertEqual(policy_daily.korea(response(), date(2026, 12, 23)), [('2026-12-21', 3.25, 3.25)])
+        row['UNIT_NAME'] = 'Index'
+        with self.assertRaises(ValueError):
+            policy_daily.korea(response(), date(2026, 12, 23))
+
     def test_bounds_and_changes(self):
         result = _series([('2025-01-01',0,0.25),('2025-01-02',0.25,0.50),
                           ('2025-01-03',float('nan'),1),('2099-01-01',2,2),

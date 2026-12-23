@@ -4,6 +4,7 @@ import io
 import json
 import zipfile
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from http.client import HTTPException
@@ -121,6 +122,40 @@ def ids_ratios(stream, countries, current_year):
     return result
 
 
+def ids_api_ratios(countries, current_year):
+    url = (f'https://api.worldbank.org/v2/sources/6/country/all/series/{DEBT_STOCK};{RESERVES}'
+           '/time/all/counterpart-area/WLD/data?format=json&per_page=5000')
+    inputs = {}
+    page = 1
+    while True:
+        request = Request(f'{url}&page={page}', headers={'Accept': 'application/json'})
+        with urlopen(request, timeout=40) as response:
+            data = json.load(response)
+        source = data['source']
+        if source['id'] != '6' or int(data['page']) != page or not isinstance(source['data'], list):
+            raise ValueError('Unexpected World Bank IDS page')
+        for row in source['data']:
+            dims = {v['concept']: v['id'] for v in row['variable']}
+            iso, code, period = dims['Country'], dims['Series'], dims['Time']
+            if (iso not in countries or dims['Counterpart-Area'] != 'WLD'
+                    or code not in (DEBT_STOCK, RESERVES) or not re.fullmatch(r'YR\d{4}', period)
+                    or int(period[2:]) >= current_year or row['value'] is None):
+                continue
+            value = float(row['value'])
+            if math.isfinite(value):
+                inputs.setdefault((iso, period[2:]), {})[code] = value
+        if page >= int(data['pages']):
+            break
+        page += 1
+    result = {}
+    for (iso, year), pair in inputs.items():
+        if pair.get(DEBT_STOCK, -1) >= 0 and pair.get(RESERVES, 0) > 0:
+            result.setdefault(iso, {})[year] = 100 * pair[DEBT_STOCK] / pair[RESERVES]
+    if not result:
+        raise ValueError('No matching observations in the World Bank IDS API')
+    return result
+
+
 def debt_observations(countries):
     errors = []
     data = {}
@@ -129,12 +164,16 @@ def debt_observations(countries):
     except (OSError, ValueError, HTTPException) as exc:
         errors.append(f'WDI: {exc}')
     try:
-        with urlopen(IDS_BULK, timeout=30) as response:
-            binary = response.read(32_000_001)
-        if len(binary) > 32_000_000:
-            raise ValueError('Unexpected IDS archive size')
-        with zipfile.ZipFile(io.BytesIO(binary)) as archive, archive.open('IDS_ALLCountries_Data.csv') as raw:
-            additions = ids_ratios(io.TextIOWrapper(raw, encoding='utf-8-sig'), countries, date.today().year)
+        try:
+            request = Request(IDS_BULK, headers={'User-Agent': 'World Rates economic dashboard'})
+            with urlopen(request, timeout=30) as response:
+                binary = response.read(32_000_001)
+            if len(binary) > 32_000_000:
+                raise ValueError('Unexpected IDS archive size')
+            with zipfile.ZipFile(io.BytesIO(binary)) as archive, archive.open('IDS_ALLCountries_Data.csv') as raw:
+                additions = ids_ratios(io.TextIOWrapper(raw, encoding='utf-8-sig'), countries, date.today().year)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile, HTTPException):
+            additions = ids_api_ratios(countries, date.today().year)
         for iso, values in additions.items():
             observed = data.setdefault(iso, {})
             cutoff = max(observed, default='')

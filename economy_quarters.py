@@ -10,7 +10,7 @@ from pathlib import Path
 
 import quarterly_fiscal
 from economy_external import API
-from economy_risks import read_feed, QPSD
+from economy_risks import read_feed, qpsd_values
 
 GDP = 'IMF quarterly national accounts and exchange rates'
 DEBT = 'World Bank quarterly public sector debt'
@@ -82,17 +82,10 @@ def gdp(countries, start):
 
 
 def debt(countries, start):
-    url = QPSD+'DP.DOD.DECT.CR.GG.Z1?source=20&format=json&per_page=20000'
-    result, page = {}, 1
-    while True:
-        meta,rows = json.loads(read_feed(url if page==1 else url+f'&page={page}', 'application/json'))
-        for r in rows:
-            p,iso,v = r['date'],r['countryiso3code'],r['value']
-            if iso in countries and re.fullmatch(r'\d{4}Q[1-4]',p) and isinstance(v,(int,float)) and math.isfinite(v):
-                result.setdefault(iso,{})[p[:4]+'-'+p[4:]] = v
-        if page>=int(meta['pages']):
-            return result
-        page+=1
+    result = {}
+    for (iso, period), value in qpsd_values('DP.DOD.DECT.CR.GG.Z1', countries).items():
+        result.setdefault(iso, {})[period] = value
+    return result
 
 
 def eurostat(countries, start, debt=False):

@@ -1,14 +1,50 @@
 """Dated observations from national central banks."""
 import csv
 import io
+import json
 import math
 import re
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
+from http.client import HTTPException
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 MA_URL = 'https://www.bkam.ma/en'
 CO_URL = 'https://totoro.banrep.gov.co/estadisticas-economicas/faces/pages/Buscador.xhtml'
+
+
+KR_ECOS = 'https://ecos.bok.or.kr/'
+KR_STAT = '722Y001'
+KR_ITEM = '0101000'
+
+
+def korea(raw, today):
+    data = json.loads(raw)
+    values = {}
+    for row in data.get('StatisticSearch', {}).get('row', []):
+        if (row['STAT_CODE'] != KR_STAT or row['ITEM_CODE1'] != KR_ITEM
+                or row['ITEM_NAME1'] != 'Bank of Korea Base Rate' or row['UNIT_NAME'] != 'Percent Per Annum'):
+            raise ValueError('Unexpected ECOS base rate series or unit')
+        day = datetime.strptime(row['TIME'], '%Y%m%d').date()
+        rate = float(row['DATA_VALUE'])
+        if day > today or not math.isfinite(rate) or values.setdefault(day, rate) != rate:
+            raise ValueError('Invalid ECOS base rate observation')
+    if not values:
+        raise ValueError('No dated ECOS base rate observations')
+    return [(d.isoformat(), rate, rate) for d, rate in sorted(values.items())]
+
+
+def korea_daily(download, today, key):
+    start = today - timedelta(days=39)
+    url = (f'{KR_ECOS}api/StatisticSearch/{quote(key, safe="")}/json/en/1/40/'
+           f'{KR_STAT}/D/{start:%Y%m%d}/{today:%Y%m%d}/{KR_ITEM}')
+    try:
+        rates = korea(download(url), today)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        # The key is part of the private request path. Publish only the ECOS site URL.
+        raise ValueError('Bank of Korea ECOS daily rate request failed') from None
+    return KR_ECOS, rates
 
 
 class VisibleText(HTMLParser):
