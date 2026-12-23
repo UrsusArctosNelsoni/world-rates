@@ -157,3 +157,20 @@ def india_weekly(download, today):
         except (OSError, ValueError):
             continue
     raise ValueError('No dated RBI weekly policy repo observation')
+
+
+KR_URL = 'https://www.bok.or.kr/eng/main/main.do'
+
+
+def korea_current_target(raw):
+    """Read the current policy target, not a dated daily observation."""
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    quotes = set(re.findall(r'\bBOK\s+Base\s+Rate\s+(\d+(?:\.\d+)?)\s*%', text, re.I))
+    if len(quotes) != 1:
+        raise ValueError('Missing or conflicting Bank of Korea target')
+    value = float(quotes.pop())
+    if not math.isfinite(value) or not 0 <= value <= 30:
+        raise ValueError('Invalid Bank of Korea target')
+    return value
