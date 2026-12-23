@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import math
+import os
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -161,6 +162,7 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'South Korea': ('Bank of Korea', policy_daily.KR_ECOS, policy_daily.korea),
     'India': ('Reserve Bank of India', policy_daily.IN_URL, policy_daily.india),
     'Turkey': ('Central Bank of the Republic of Türkiye', policy_daily.TR_URL, policy_daily.turkey),
     'Israel': ('Bank of Israel', policy_daily.IL_URL, policy_daily.israel),
@@ -172,8 +174,16 @@ NATIONAL = {
 
 def national_observations(country, download, today):
     _, url, parse = NATIONAL[country]
+    if country == 'South Korea':
+        return policy_daily.korea_daily(download, today, os.environ['BOK_ECOS_API_KEY'])
     if country == 'India':
         return policy_daily.india_weekly(download, today)
+    if country == 'Morocco':
+        try:
+            return url, parse(download(url), today)
+        except SOURCE_ERRORS:
+            alternate = 'https://www.bkam.ma/'
+            return alternate, parse(download(alternate), today)
     if country != 'Serbia':
         return url, parse(download(url), today)
     # The landing page can switch to next year's meeting calendar in December.
@@ -222,7 +232,8 @@ def policy_snapshot(previous=None, download=_download, checks=None):
     with ThreadPoolExecutor(5) as pool:
         bulk = pool.submit(lambda:parse_bis(download(BIS_BULK)))
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
-        national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL}
+        national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL
+                    if country != 'South Korea' or os.environ.get('BOK_ECOS_API_KEY')}
         try:
             result.update(bulk.result())
             checks["BIS policy rates"] = True
