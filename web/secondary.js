@@ -198,11 +198,13 @@ function connections(ctx) {
       const last=s.rows?.at(-1);
       const day=isPolicy?last?.[0]:last?.date;
       const days=isPolicy?14:s.freshnessDays||(s.frequency==='monthly'?62:7);
-      const health=connectionHealth(s.available,day,days,s.fetched,s.discontinued);
+      const targetVerified=isPolicy&&name==='South Korea'&&s.currentTargetSource==='https://www.bok.or.kr/eng/main/main.do'&&Number.isFinite(Date.parse(s.currentTargetVerifiedAt))&&Date.now()-Date.parse(s.currentTargetVerifiedAt)>=0&&Date.now()-Date.parse(s.currentTargetVerifiedAt)<=4*MS_DAY;
+      const health=connectionHealth(s.available,day,targetVerified?0:days,s.fetched,s.discontinued);
+      if(targetVerified&&health[0]==='OK')health[1]='Current target independently confirmed by Bank of Korea on '+s.currentTargetVerifiedAt.slice(0,10)+'. Latest plotted observation date remains unchanged by this verification.';
       if(s.notice&&s.available)health[1]+=' '+s.notice;
       const source=[s.source,isPolicy&&s.nationalSource!==s.source?s.nationalSource:null].filter(Boolean).join(' · ');
       const extra=isPolicy?[]:[safe(s.frequency||'daily'),String(new Set((s.rows||[]).flatMap(r=>Object.keys(r.yields||{}))).size)];
-      return [safe(name),...status(health),validLink(s.url)?a(s.url,source):safe(source),safe(day||'—'),...extra];
+      return [safe(name),...status(health),(validLink(s.url)?a(s.url,source):safe(source))+(targetVerified?' · '+a(s.currentTargetSource,'Current target') : ''),safe(day||'—'),...extra];
     });
     if(!rows.length)rows.push(['Snapshot',...status(['Down','No market rows loaded. Check the build and snapshot file.']),'—','—',...(isPolicy?[]:['—','—'])]);
     return table(['Market','Status','Details','Provider','Latest observation',...(isPolicy?[]:['Frequency','Tenors'])],rows);
@@ -226,6 +228,7 @@ function connections(ctx) {
     const health=archived ? ['Stale',record.detail||'Dated reference edition.'] :
       connectionHealth(record.status==='ok',record.checkedAt?.slice(0,10),0,record.checkedAt);
     if(!archived && record.detail)health[1]=record.detail;
+    if(archived&&feed==='IMF Fiscal Monitor structural tables'&&/October 2026/i.test(record.detail||''))health[1]+=' October 2026 is a special edition focused on taxation and growth; maintain the April structural-table vintage until a comparable appendix is published.';
     const periods=Object.entries(record.observationPeriods||{});
     if(periods.length && !archived && feed!=='IMF Fiscal Monitor structural tables'){
       const year=new Date().getUTCFullYear();
@@ -242,6 +245,7 @@ function connections(ctx) {
         health[1]='Every reported observation is older than the '+(record.latestQuarter?'applicable quarterly or annual':'annual')+' freshness window.';
       }
       health[1]+=' '+recent+' of '+total+' country series have a '+year+' observation.';
+      if(feed.includes('Japan')&&feed.toLowerCase().includes('government operations'))health[1]+=' Japan Cabinet Office reports the remaining quarterly operations within 12 months of the reference period; the standard freshness warning may precede that release deadline.';
     }
     return [safe(record.label||feed),...status(health),String(record.countries||0),safe(record.latestYear || '—'),safe(record.latestQuarter || '—')];
   });

@@ -224,6 +224,17 @@ def extend_policy(history, observations, country, source_url=None):
     return result
 
 
+def verify_korea_target(entry, target, checked_at=None):
+    """Verify the current target without inserting a fabricated daily observation."""
+    if not entry or not entry.get('available') or not entry.get('rows'):
+        raise ValueError('No published Korean policy history to compare')
+    row = entry['rows'][-1]
+    if row[1:] != [target, target]:
+        raise ValueError('Bank of Korea current target differs from the latest dated policy observation')
+    return dict(entry, currentTargetVerifiedAt=checked_at or datetime.now(timezone.utc).isoformat(),
+                currentTargetSource=policy_daily.KR_URL)
+
+
 def policy_snapshot(previous=None, download=_download, checks=None):
     """Refresh series independently; retain explicitly marked prior data during outages."""
     result = {name:dict(entry,available=False) for name,entry in (previous or {}).items()}
@@ -234,6 +245,7 @@ def policy_snapshot(previous=None, download=_download, checks=None):
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
         national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL
                     if country != 'South Korea' or os.environ.get('BOK_ECOS_API_KEY')}
+        korea = pool.submit(lambda: policy_daily.korea_current_target(download(policy_daily.KR_URL)))
         try:
             result.update(bulk.result())
             checks["BIS policy rates"] = True
@@ -266,4 +278,16 @@ def policy_snapshot(previous=None, download=_download, checks=None):
                 if cached.get('rows') and (not recent or cached['rows'][-1][0] > recent[-1][0]):
                     result[country] = dict(cached, available=False)
                 logging.warning('%s national policy source unavailable: %s', country, error)
+        # Do not reuse a previously cached verification after a failed official check.
+        entry = result.get('South Korea', {})
+        entry.pop('currentTargetVerifiedAt', None)
+        entry.pop('currentTargetSource', None)
+        if entry.get('rows'):
+            entry['stale'] = (date.today() - date.fromisoformat(entry['rows'][-1][0])).days > 14
+        try:
+            result['South Korea'] = verify_korea_target(entry, korea.result())
+            checks['South Korea current target'] = True
+        except SOURCE_ERRORS as error:
+            checks['South Korea current target'] = False
+            logging.warning('South Korea target verification unavailable: %s', error)
     return result

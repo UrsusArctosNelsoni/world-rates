@@ -92,5 +92,46 @@ class PolicySourcesTests(unittest.TestCase):
         self.assertFalse(result['Canada']['available'])
         self.assertEqual(result['Canada']['fetched'],'previous')
 
+from policy_daily import korea_current_target
+from policy_sources import verify_korea_target
+
+class KoreaTargetTests(unittest.TestCase):
+    def test_current_target_parses_visible_text(self):
+        self.assertEqual(korea_current_target(b'<script>BOK Base Rate 8%</script><p>BOK Base Rate <strong>3.25%</strong></p>'),3.25)
+
+    def test_conflicting_missing_or_invalid_target_rejected(self):
+        for body in (b'<p>No target</p>',b'<p>BOK Base Rate 2.50% BOK Base Rate 3.25%</p>',b'<p>BOK Base Rate 300%</p>'):
+            with self.assertRaises(ValueError):
+                korea_current_target(body)
+
+    def test_verification_preserves_observation_and_change_date(self):
+        prior={'available':True,'rows':[['2026-12-07',3.25,3.25]],'lastChange':{'date':'2026-11-26'},'stale':True}
+        after=verify_korea_target(prior,3.25,'2026-12-22T20:00:00+00:00')
+        self.assertEqual(after['rows'],prior['rows'])
+        self.assertEqual(after['lastChange'],prior['lastChange'])
+        self.assertEqual(after['currentTargetVerifiedAt'],'2026-12-22T20:00:00+00:00')
+        self.assertTrue(after['stale'])  # The underlying observation still has its original age.
+        self.assertTrue(prior['stale'])
+
+    def test_lagged_bis_history_keeps_dated_bok_observation(self):
+        entry = dict(available=True, rows=[['2026-11-25', 3.0, 3.0]],
+                     nationalSource='Bank of Korea', url='BIS')
+        apply_published_decisions({'South Korea': entry}, date(2026, 12, 22))
+        self.assertEqual(entry['rows'][-1], ['2026-11-26', 3.25, 3.25])
+        self.assertEqual(entry['historySourceUrl'], 'BIS')
+        self.assertEqual(entry['source'], 'Bank of Korea')
+        checked = verify_korea_target(entry, 3.25, '2026-12-22T20:00:00+00:00')
+        self.assertEqual(checked['rows'], [['2026-11-25', 3.0, 3.0], ['2026-11-26', 3.25, 3.25]])
+        self.assertEqual(checked['lastChange']['date'], '2026-11-26')
+        self.assertEqual(checked['url'], entry['url'])
+        self.assertTrue(checked['stale'])
+
+    def test_different_or_cached_history_rejected(self):
+        for entry in ({'available':True,'rows':[['2026-12-07',3,3]]},{'available':False,'rows':[['2026-12-07',3.25,3.25]]},{}):
+            with self.assertRaises(ValueError):
+                verify_korea_target(entry,3.25)
+
+
+
 if __name__ == '__main__':
     unittest.main()
