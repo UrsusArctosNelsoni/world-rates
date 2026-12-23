@@ -200,7 +200,7 @@ function connections(ctx) {
       const days=isPolicy?14:s.freshnessDays||(s.frequency==='monthly'?62:7);
       const targetVerified=isPolicy&&name==='South Korea'&&s.currentTargetSource==='https://www.bok.or.kr/eng/main/main.do'&&Number.isFinite(Date.parse(s.currentTargetVerifiedAt))&&Date.now()-Date.parse(s.currentTargetVerifiedAt)>=0&&Date.now()-Date.parse(s.currentTargetVerifiedAt)<=4*MS_DAY;
       const health=connectionHealth(s.available,day,targetVerified?0:days,s.fetched,s.discontinued);
-      if(targetVerified&&health[0]==='OK')health[1]='Current target independently confirmed by Bank of Korea on '+s.currentTargetVerifiedAt.slice(0,10)+'. Latest BIS observation date remains unchanged.';
+      if(targetVerified&&health[0]==='OK')health[1]='Current target independently confirmed by Bank of Korea on '+s.currentTargetVerifiedAt.slice(0,10)+'. Latest plotted observation date remains unchanged by this verification.';
       if(s.notice&&s.available)health[1]+=' '+s.notice;
       const source=[s.source,isPolicy&&s.nationalSource!==s.source?s.nationalSource:null].filter(Boolean).join(' · ');
       const extra=isPolicy?[]:[safe(s.frequency||'daily'),String(new Set((s.rows||[]).flatMap(r=>Object.keys(r.yields||{}))).size)];
