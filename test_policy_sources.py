@@ -102,6 +102,19 @@ class KoreaTargetTests(unittest.TestCase):
         self.assertTrue(after['stale'])  # The underlying observation still has its original age.
         self.assertTrue(prior['stale'])
 
+    def test_lagged_bis_history_keeps_dated_bok_observation(self):
+        entry = dict(available=True, rows=[['2026-11-25', 3.0, 3.0]],
+                     nationalSource='Bank of Korea', url='BIS')
+        apply_published_decisions({'South Korea': entry}, date(2026, 12, 22))
+        self.assertEqual(entry['rows'][-1], ['2026-11-26', 3.25, 3.25])
+        self.assertEqual(entry['historySourceUrl'], 'BIS')
+        self.assertEqual(entry['source'], 'Bank of Korea')
+        checked = verify_korea_target(entry, 3.25, '2026-12-22T20:00:00+00:00')
+        self.assertEqual(checked['rows'], [['2026-11-25', 3.0, 3.0], ['2026-11-26', 3.25, 3.25]])
+        self.assertEqual(checked['lastChange']['date'], '2026-11-26')
+        self.assertEqual(checked['url'], entry['url'])
+        self.assertTrue(checked['stale'])
+
     def test_different_or_cached_history_rejected(self):
         for entry in ({'available':True,'rows':[['2026-12-07',3,3]]},{'available':False,'rows':[['2026-12-07',3.25,3.25]]},{}):
             with self.assertRaises(ValueError):
