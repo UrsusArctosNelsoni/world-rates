@@ -6,6 +6,7 @@ import math
 import re
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
+from xml.etree.ElementTree import ParseError, fromstring
 from http.client import HTTPException
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -82,6 +83,36 @@ def colombia(raw, today):
         raise ValueError('Future BanRep observation')
     rate = float(value.replace(',', '.'))
     return [(day.isoformat(), rate, rate)]
+
+
+CO_SDMX = 'https://totoro.banrep.gov.co/sdmx/rest/data/BANREP.CIE,DF_TPM,1.0/all?lastNObservations=45'
+
+
+def colombia_sdmx(raw, today):
+    try:
+        root = fromstring(raw)
+    except ParseError as error:
+        raise ValueError('Invalid BanRep policy-rate XML') from error
+    expected = {'REF_AREA':'COL','FREQ':'D','MEASURE':'IRCBRM01','UNIT_MEASURE':'PA',
+                'ACTIVITY':'_Z','ADJUSTMENT':'_Z','TRANSFORMATION':'_Z','TIME_HORIZ':'_Z','METHODOLOGY':'_Z'}
+    values = {}
+    for series in root.iterfind('.//{*}Series'):
+        key = {v.get('id'):v.get('value') for v in series.findall('{*}SeriesKey/{*}Value')}
+        unit = series.find("{*}Attributes/{*}Value[@id='UNIT_MULT']")
+        if key != expected or unit is None or unit.get('value') != '0':
+            continue
+        for obs in series.findall('{*}Obs'):
+            status = obs.find("{*}Attributes/{*}Value[@id='OBS_STATUS']")
+            period, value = obs.find('{*}ObsDimension'), obs.find('{*}ObsValue')
+            if status is None or status.get('value') != 'A' or period is None or value is None:
+                continue
+            day = date.fromisoformat(period.attrib['value'])
+            rate = float(value.attrib['value'])
+            if day <= today and math.isfinite(rate) and values.setdefault(day, rate) != rate:
+                raise ValueError('Conflicting BanRep daily observations')
+    if not values:
+        raise ValueError('No dated BanRep daily policy rates')
+    return [(day.isoformat(), rate, rate) for day, rate in sorted(values.items())]
 
 
 def morocco(raw, today):
@@ -210,3 +241,16 @@ def korea_current_target(raw):
     if not math.isfinite(value) or not 0 <= value <= 30:
         raise ValueError('Invalid Bank of Korea target')
     return value
+
+
+RS_TARGET = 'https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/kamatne-stope/index.html'
+
+
+def serbia_current_target(raw):
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    rates = set(re.findall(r'Interest rates in the money market\s+Key policy rate\s+(\d+(?:\.\d+)?)\s*%\s+Deposit facilities', text, re.I))
+    if len(rates) != 1:
+        raise ValueError('No unique National Bank of Serbia key policy rate')
+    return float(rates.pop())

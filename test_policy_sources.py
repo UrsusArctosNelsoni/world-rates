@@ -16,6 +16,21 @@ class PolicySourcesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy_daily.korea(response(), date(2026, 12, 23))
 
+    def test_colombia_sdmx_excludes_monthly_and_future_values(self):
+        dims = dict(REF_AREA='COL', FREQ='D',MEASURE='IRCBRM01',UNIT_MEASURE='PA',ACTIVITY='_Z',
+                    ADJUSTMENT='_Z',TRANSFORMATION='_Z',TIME_HORIZ='_Z',METHODOLOGY='_Z')
+        key = ''.join(f'<Value id="{k}" value="{v}"/>' for k,v in dims.items())
+        obs = '<Obs><Attributes><Value id="OBS_STATUS" value="A"/></Attributes><ObsDimension value="2026-12-24"/><ObsValue value="12.5"/></Obs>'
+        series = f'<Series><SeriesKey>{key}</SeriesKey><Attributes><Value id="UNIT_MULT" value="0"/></Attributes>{obs}{obs.replace("12-24","12-30")}</Series>'
+        raw = ('<Data>'+series+series.replace('value="D"','value="M"').replace('12.5','9.5')+'</Data>').encode()
+        self.assertEqual(policy_daily.colombia_sdmx(raw,date(2026,12,26)),[('2026-12-24',12.5,12.5)])
+
+    def test_serbian_current_target_excludes_corridor_rates(self):
+        page = b'Interest rates in the money market Key policy rate 6.00% Deposit facilities interest rate 4.75%'
+        self.assertEqual(policy_daily.serbia_current_target(page),6.0)
+        with self.assertRaises(ValueError):
+            policy_daily.serbia_current_target(page.replace(b'Key policy rate',b'Discount rate'))
+
     def test_bounds_and_changes(self):
         result = _series([('2025-01-01',0,0.25),('2025-01-02',0.25,0.50),
                           ('2025-01-03',float('nan'),1),('2099-01-01',2,2),
@@ -93,7 +108,7 @@ class PolicySourcesTests(unittest.TestCase):
         self.assertEqual(result['Canada']['fetched'],'previous')
 
 from policy_daily import korea_current_target
-from policy_sources import verify_korea_target
+from policy_sources import verify_target
 
 class KoreaTargetTests(unittest.TestCase):
     def test_current_target_parses_visible_text(self):
@@ -106,7 +121,7 @@ class KoreaTargetTests(unittest.TestCase):
 
     def test_verification_preserves_observation_and_change_date(self):
         prior={'available':True,'rows':[['2026-12-07',3.25,3.25]],'lastChange':{'date':'2026-11-26'},'stale':True}
-        after=verify_korea_target(prior,3.25,'2026-12-22T20:00:00+00:00')
+        after=verify_target(prior,3.25,policy_daily.KR_URL,'2026-12-22T20:00:00+00:00')
         self.assertEqual(after['rows'],prior['rows'])
         self.assertEqual(after['lastChange'],prior['lastChange'])
         self.assertEqual(after['currentTargetVerifiedAt'],'2026-12-22T20:00:00+00:00')
@@ -120,7 +135,7 @@ class KoreaTargetTests(unittest.TestCase):
         self.assertEqual(entry['rows'][-1], ['2026-11-26', 3.25, 3.25])
         self.assertEqual(entry['historySourceUrl'], 'BIS')
         self.assertEqual(entry['source'], 'Bank of Korea')
-        checked = verify_korea_target(entry, 3.25, '2026-12-22T20:00:00+00:00')
+        checked = verify_target(entry, 3.25, policy_daily.KR_URL, '2026-12-22T20:00:00+00:00')
         self.assertEqual(checked['rows'], [['2026-11-25', 3.0, 3.0], ['2026-11-26', 3.25, 3.25]])
         self.assertEqual(checked['lastChange']['date'], '2026-11-26')
         self.assertEqual(checked['url'], entry['url'])
@@ -129,7 +144,7 @@ class KoreaTargetTests(unittest.TestCase):
     def test_different_or_cached_history_rejected(self):
         for entry in ({'available':True,'rows':[['2026-12-07',3,3]]},{'available':False,'rows':[['2026-12-07',3.25,3.25]]},{}):
             with self.assertRaises(ValueError):
-                verify_korea_target(entry,3.25)
+                verify_target(entry,3.25,policy_daily.KR_URL)
 
 
 

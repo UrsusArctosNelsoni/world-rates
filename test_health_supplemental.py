@@ -1,3 +1,4 @@
+import io
 import unittest
 from unittest.mock import patch
 
@@ -32,3 +33,14 @@ class FiscalSourceTests(unittest.TestCase):
         with patch('national_health.oecd_rows', side_effect=[rows[:1], rows]) as source:
             self.assertEqual(fiscal_release(), rows)
             self.assertEqual(source.call_count, 2)
+
+class CreditGapExportTests(unittest.TestCase):
+    def test_empty_csv_falls_back_to_equivalent_sdmx_observations(self):
+        from health_sources import ecb_credit
+        xml = b'''<Data><Series FREQ="Q" REF_AREA="SK" CURRENCY="EUR" PROVIDER_FM="4F"
+         INSTRUMENT_FM="CR" PROVIDER_FM_ID="DCGDPG" DATA_TYPE_FM="RO" UNIT="PC" UNIT_MULT="0">
+         <Obs TIME_PERIOD="2025-Q1" OBS_VALUE="-3.1" OBS_STATUS="A"/>
+         <Obs TIME_PERIOD="2025-Q2" OBS_VALUE="10" OBS_STATUS="E"/>
+         </Series></Data>'''
+        with patch('health_sources.urlopen',side_effect=[io.BytesIO(b'no records'),io.BytesIO(xml)]):
+            self.assertEqual(ecb_credit(None,{'SVK':('SK','Slovakia')}),{'SVK':{'2025-Q1':-3.1}})

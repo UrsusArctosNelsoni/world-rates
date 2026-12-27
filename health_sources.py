@@ -7,7 +7,7 @@ import math
 from fred_observations import series_values
 import national_health
 import indonesia_labor
-from xml.etree.ElementTree import ParseError
+from xml.etree.ElementTree import ParseError, fromstring
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -211,28 +211,41 @@ def ecb_credit(_, directory):
     areas = {code: iso for iso, (code, _) in directory.items() if iso != 'EMU'}
     if 'EMU' in directory:
         areas['U2'] = 'EMU'
-    headers = {'User-Agent': 'Mozilla/5.0 (World Rates economic data)', 'Accept': 'text/csv'}
 
-    def fetch(url):
-        with urlopen(Request(url, headers=headers), timeout=40) as response:
-            return response.read().decode('utf-8-sig')
+    def parse(rows):
+        result = {}
+        for row in rows:
+            area, period = row['REF_AREA'], row['TIME_PERIOD']
+            if (area not in areas or row['KEY'] != f'RDF.Q.{area}.EUR.4F.CR.DCGDPG.RO'
+                    or row.get('OBS_STATUS') != 'A' or row.get('UNIT') != 'PC' or row.get('UNIT_MULT') != '0'
+                    or not observed_quarter(period) or not row.get('OBS_VALUE')):
+                continue
+            value = float(row['OBS_VALUE'])
+            if math.isfinite(value):
+                result.setdefault(areas[area], {})[period] = value
+        if not result:
+            raise ValueError('No validated ECB credit-gap observations')
+        return result
 
-    try:
-        payload = fetch(ECB_GAP)
-    except (OSError, HTTPException):
-        # The ECB also serves the same series as a bounded historical extract.
-        payload = fetch(ECB_GAP + '&startPeriod=1980-Q1')
-    result = {}
-    for row in csv.DictReader(io.StringIO(payload)):
-        area, period = row['REF_AREA'], row['TIME_PERIOD']
-        if (area not in areas or row['KEY'] != f'RDF.Q.{area}.EUR.4F.CR.DCGDPG.RO'
-                or row['OBS_STATUS'] != 'A' or row['UNIT'] != 'PC' or row['UNIT_MULT'] != '0'
-                or not observed_quarter(period) or not row['OBS_VALUE']):
-            continue
-        value = float(row['OBS_VALUE'])
-        if math.isfinite(value):
-            result.setdefault(areas[area], {})[period] = value
-    return result
+    def xml_rows(binary):
+        for series in fromstring(binary).iterfind('.//{*}Series'):
+            dimensions = series.attrib
+            key = 'RDF.' + '.'.join(dimensions[name] for name in
+                    ('FREQ','REF_AREA','CURRENCY','PROVIDER_FM','INSTRUMENT_FM','PROVIDER_FM_ID','DATA_TYPE_FM'))
+            for obs in series.iterfind('{*}Obs'):
+                yield {**dimensions, **obs.attrib, 'KEY':key}
+
+    xml = ECB_GAP.replace('format=csvdata', 'format=structurespecificdata')
+    for url, accept in ((ECB_GAP+'&startPeriod=1980-Q1','text/csv'), (xml,'*/*'), (ECB_GAP,'text/csv')):
+        try:
+            headers = {'User-Agent':'World Rates economic dashboard', 'Accept':accept}
+            with urlopen(Request(url, headers=headers), timeout=25) as response:
+                payload = response.read()
+            rows = xml_rows(payload) if url == xml else csv.DictReader(io.StringIO(payload.decode('utf-8-sig')))
+            return parse(rows)
+        except (OSError, HTTPException, ParseError, ValueError, KeyError, csv.Error) as exc:
+            last_error = exc
+    raise ValueError('ECB credit-gap exports unavailable') from last_error
 
 
 EU_EXTERNAL = {

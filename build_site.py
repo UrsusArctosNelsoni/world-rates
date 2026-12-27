@@ -21,7 +21,7 @@ from news_feeds import build_news
 from public_ratings import refresh_public
 from refresh_audit import build_refresh_audit
 from sources import MARKETS
-from policy_sources import policy_snapshot
+from policy_sources import policy_snapshot, previous_policy
 from refresh import main as refresh
 
 ROOT = Path(__file__).resolve().parent
@@ -39,7 +39,7 @@ if __name__ == '__main__':
     yields = json.loads((ROOT/'observations.json').read_text())
     shutil.copy(ROOT/'audit/data-map.md',dist/'connections.md')
     policy_file = dist/'policy.json'
-    previous = json.loads(policy_file.read_text()) if policy_file.exists() else {}
+    previous = previous_policy(policy_file)
     policy_checks = {}
     rates = policy_snapshot(previous, checks=policy_checks)
     attach_calendars(rates)

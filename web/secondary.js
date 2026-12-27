@@ -193,14 +193,18 @@ function connections(ctx) {
     counts[label]=(counts[label]||0)+1;
     return ['<strong data-connection-status="'+safe(label)+'">'+safe(label)+'</strong>',safe(reason)];
   };
+  const currentTargetSources={'South Korea':'https://www.bok.or.kr/eng/main/main.do',
+    'Serbia':'https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/kamatne-stope/index.html'};
   const markets=(data,isPolicy)=>{
     const rows=entries(data).map(([name,s])=>{
       const last=s.rows?.at(-1);
       const day=isPolicy?last?.[0]:last?.date;
       const days=isPolicy?14:s.freshnessDays||(s.frequency==='monthly'?62:7);
-      const targetVerified=isPolicy&&name==='South Korea'&&s.currentTargetSource==='https://www.bok.or.kr/eng/main/main.do'&&Number.isFinite(Date.parse(s.currentTargetVerifiedAt))&&Date.now()-Date.parse(s.currentTargetVerifiedAt)>=0&&Date.now()-Date.parse(s.currentTargetVerifiedAt)<=4*MS_DAY;
+      const targetSource=isPolicy&&currentTargetSources[name];
+      const verifiedAge=Date.now()-Date.parse(s.currentTargetVerifiedAt);
+      const targetVerified=targetSource&&s.currentTargetSource===targetSource&&verifiedAge>=0&&verifiedAge<=4*MS_DAY;
       const health=connectionHealth(s.available,day,targetVerified?0:days,s.fetched,s.discontinued);
-      if(targetVerified&&health[0]==='OK')health[1]='Current target independently confirmed by Bank of Korea on '+s.currentTargetVerifiedAt.slice(0,10)+'. Latest plotted observation date remains unchanged by this verification.';
+      if(targetVerified&&health[0]==='OK')health[1]='The central bank confirmed the current target on '+s.currentTargetVerifiedAt.slice(0,10)+'. The table shows the latest dated observation.';
       if(s.notice&&s.available)health[1]+=' '+s.notice;
       const source=[s.source,isPolicy&&s.nationalSource!==s.source?s.nationalSource:null].filter(Boolean).join(' · ');
       const extra=isPolicy?[]:[safe(s.frequency||'daily'),String(new Set((s.rows||[]).flatMap(r=>Object.keys(r.yields||{}))).size)];

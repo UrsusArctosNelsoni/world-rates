@@ -8,7 +8,7 @@ import os
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from http.client import HTTPException
 
 from fred_observations import BASE as FRED, numbers, table_pairs
@@ -32,7 +32,13 @@ DISPLAY_NAMES = {'Korea':'South Korea','Türkiye':'Turkey','Hong Kong SAR':'Hong
 SOURCE_ERRORS = (OSError, HTTPException, ValueError, KeyError, IndexError, csv.Error, zipfile.BadZipFile)
 
 def _download(url):
-    with urlopen(url, timeout=45) as response:
+    request = url
+    if url.startswith('https://www.bkam.ma/'):
+        request = Request(url, headers={'User-Agent':'World Rates economic dashboard', 'Accept':'*/*'})
+    elif url == policy_daily.CO_SDMX:
+        request = Request(url, headers={'Accept':'application/vnd.sdmx.genericdata+xml;version=2.1',
+                                        'User-Agent':'World Rates economic dashboard'})
+    with urlopen(request, timeout=45) as response:
         return response.read()
 
 def _series(observations, **metadata):
@@ -136,10 +142,12 @@ def _direct(country, download):
 # Dated official decisions that postdate the BIS daily release. Never extend a
 # rate to the build date. A newer or same-day BIS observation takes precedence.
 DECISIONS = {
+    'North Macedonia': ('2026-12-22', 4.25, 4.25,
+                        'https://mia.mk/story/народна-банка-одржана-редовна-седница-на-извршниот-одбор-за-монетарната-политикаmNg'),
     'Saudi Arabia': ('2026-12-09', 4.50, 4.75, 'https://sama.gov.sa/en-US/MediaCenter/News/Pages/news-1180.aspx'),
     'India': ('2026-12-04', 5.50, 6.00, 'https://www.rbi.org.in/scripts/FS_PressRelease.aspx?prid=64116'),
     'South Korea': ('2026-11-26', 3.00, 3.25, 'https://www.bok.or.kr/eng/bbs/E0000627/view.do?menuNo=400022&nttId=11067085'),
-    'Morocco': ('2026-09-22', 2.25, 2.25, 'https://www.bkam.ma/en/content/download/851045/9186654/CdP_ConseilBAM_T3_2026_En.pdf'),
+    'Morocco': ('2026-12-15', 2.25, 2.25, 'https://www.bkam.ma/en/content/download/855615/9217597/EN_CdP_ConseilBAM_Dec2026.pdf'),
 }
 
 def apply_published_decisions(series, today=None):
@@ -159,6 +167,8 @@ def apply_published_decisions(series, today=None):
         entry['url'] = release
         entry['source'] = entry['nationalSource']
         entry['notice'] = 'Latest observation from the dated central bank decision. Earlier observations from BIS.'
+        if country == 'North Macedonia':
+            entry['source'] = entry['nationalSource'] + ' via MIA'
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
@@ -172,12 +182,34 @@ NATIONAL = {
 }
 
 
+def previous_policy(path):
+    """Retain the most recent published national observations across clean builds."""
+    saved = json.loads(path.read_text()) if path.is_file() else {}
+    try:
+        with urlopen('https://world-rates-nu.vercel.app/policy.json', timeout=12) as response:
+            published = json.load(response)
+        for country in NATIONAL:
+            entry = published.get(country, {})
+            rows = entry.get('rows') or []
+            local = saved.get(country, {}).get('rows') or []
+            if entry.get('nationalSource') and rows and (not local or rows[-1][0] > local[-1][0]):
+                saved[country] = entry
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        logging.warning('Previous published policy observations unavailable: %s', error)
+    return saved
+
+
 def national_observations(country, download, today):
     _, url, parse = NATIONAL[country]
     if country == 'South Korea':
         return policy_daily.korea_daily(download, today, os.environ['BOK_ECOS_API_KEY'])
     if country == 'India':
         return policy_daily.india_weekly(download, today)
+    if country == 'Colombia':
+        try:
+            return policy_daily.CO_SDMX, policy_daily.colombia_sdmx(download(policy_daily.CO_SDMX), today)
+        except SOURCE_ERRORS:
+            return url, parse(download(url), today)
     if country == 'Morocco':
         try:
             return url, parse(download(url), today)
@@ -224,15 +256,15 @@ def extend_policy(history, observations, country, source_url=None):
     return result
 
 
-def verify_korea_target(entry, target, checked_at=None):
+def verify_target(entry, target, source, checked_at=None):
     """Verify the current target without inserting a fabricated daily observation."""
     if not entry or not entry.get('available') or not entry.get('rows'):
-        raise ValueError('No published Korean policy history to compare')
+        raise ValueError('No published policy history to compare')
     row = entry['rows'][-1]
     if row[1:] != [target, target]:
-        raise ValueError('Bank of Korea current target differs from the latest dated policy observation')
+        raise ValueError('The published current target differs from the latest dated policy observation')
     return dict(entry, currentTargetVerifiedAt=checked_at or datetime.now(timezone.utc).isoformat(),
-                currentTargetSource=policy_daily.KR_URL)
+                currentTargetSource=source)
 
 
 def policy_snapshot(previous=None, download=_download, checks=None):
@@ -245,7 +277,11 @@ def policy_snapshot(previous=None, download=_download, checks=None):
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
         national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL
                     if country != 'South Korea' or os.environ.get('BOK_ECOS_API_KEY')}
-        korea = pool.submit(lambda: policy_daily.korea_current_target(download(policy_daily.KR_URL)))
+        current_sources = {'South Korea': (policy_daily.KR_URL, policy_daily.korea_current_target),
+                           'Serbia': (policy_daily.RS_TARGET, policy_daily.serbia_current_target)}
+        def current_target(url, parse):
+            return parse(download(url))
+        targets = {country:pool.submit(current_target, *spec) for country, spec in current_sources.items()}
         try:
             result.update(bulk.result())
             checks["BIS policy rates"] = True
@@ -279,15 +315,16 @@ def policy_snapshot(previous=None, download=_download, checks=None):
                     result[country] = dict(cached, available=False)
                 logging.warning('%s national policy source unavailable: %s', country, error)
         # Do not reuse a previously cached verification after a failed official check.
-        entry = result.get('South Korea', {})
-        entry.pop('currentTargetVerifiedAt', None)
-        entry.pop('currentTargetSource', None)
-        if entry.get('rows'):
-            entry['stale'] = (date.today() - date.fromisoformat(entry['rows'][-1][0])).days > 14
-        try:
-            result['South Korea'] = verify_korea_target(entry, korea.result())
-            checks['South Korea current target'] = True
-        except SOURCE_ERRORS as error:
-            checks['South Korea current target'] = False
-            logging.warning('South Korea target verification unavailable: %s', error)
+        for country, future in targets.items():
+            entry = result.get(country, {})
+            entry.pop('currentTargetVerifiedAt', None)
+            entry.pop('currentTargetSource', None)
+            if entry.get('rows'):
+                entry['stale'] = (date.today() - date.fromisoformat(entry['rows'][-1][0])).days > 14
+            try:
+                result[country] = verify_target(entry, future.result(), current_sources[country][0])
+                checks[country+' current target'] = True
+            except SOURCE_ERRORS as error:
+                checks[country+' current target'] = False
+                logging.warning('%s target verification unavailable: %s', country, error)
     return result
