@@ -76,6 +76,22 @@ class PolicySourcesTests(unittest.TestCase):
                 b'<th>10 December</th><td data-title="Key policy rate (p.a., in %)"></td></table>')
         self.assertEqual(policy_daily.serbia(page, date(2026, 12, 15)), [('2026-11-10', 6., 6.)])
 
+    def test_saudi_table_uses_only_effective_official_repo_decisions(self):
+        def table(name, rows):
+            fields = ['SAMAPublishDate', 'SAMAOfficialRepoRate', 'SAMARateChangePoint']
+            header = ''.join(f'<th><div name="{f}" CTXNum="18"></div></th>' for f in fields)
+            body = ''.join(f'<tr><td></td><td>{day}</td><td>{rate}</td><td>25</td></tr>'
+                           for day, rate in rows)
+            return f'<table summary="{name} "><thead><tr>{header}</tr></thead>{body}</table>'.encode()
+        cutoff = date(2026, 12, 28)
+        reverse = table('Reverse Repo Rate', [('09/12/2026', 4.25)])
+        repo = table('Official Repo Rate', [('01/01/2027', 5), ('09/12/2026', 4.75)])
+        self.assertEqual(policy_daily.saudi_repo(reverse + repo, cutoff), [('2026-12-09', 4.75, 4.75)])
+        for bad in (reverse, repo.replace(b'SAMAOfficialRepoRate', b'Other'),
+                    table('Official Repo Rate', [('09/12/2026', 4), ('09/12/2026', 5)])):
+            with self.assertRaises(ValueError):
+                policy_daily.saudi_repo(bad, cutoff)
+
     def test_saudi_published_change_and_newer_bis_precedence(self):
         record = dict(available=True, rows=[['2026-11-30', 4.5, 4.5]], nationalSource='SAMA', url='BIS')
         apply_published_decisions({'Saudi Arabia': record}, date(2026, 12, 15))

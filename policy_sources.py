@@ -33,8 +33,8 @@ SOURCE_ERRORS = (OSError, HTTPException, ValueError, KeyError, IndexError, csv.E
 
 def _download(url):
     request = url
-    if url.startswith('https://www.bkam.ma/'):
-        request = Request(url, headers={'User-Agent':'World Rates economic dashboard', 'Accept':'*/*'})
+    if url.startswith('https://www.bkam.ma/') or url == policy_daily.SA_REPO:
+        request = Request(url, headers={'User-Agent':'World Rates economic dashboard', 'Accept':'text/html' if url == policy_daily.SA_REPO else '*/*'})
     elif url == policy_daily.CO_SDMX:
         request = Request(url, headers={'Accept':'application/vnd.sdmx.genericdata+xml;version=2.1',
                                         'User-Agent':'World Rates economic dashboard'})
@@ -172,6 +172,7 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'Saudi Arabia': ('Saudi Central Bank', policy_daily.SA_REPO, policy_daily.saudi_repo),
     'South Korea': ('Bank of Korea', policy_daily.KR_ECOS, policy_daily.korea),
     'India': ('Reserve Bank of India', policy_daily.IN_URL, policy_daily.india),
     'Turkey': ('Central Bank of the Republic of Türkiye', policy_daily.TR_URL, policy_daily.turkey),
@@ -306,6 +307,13 @@ def policy_snapshot(previous=None, download=_download, checks=None):
                 if cached.get('rows') and cached['rows'][-1][0] > latest:
                     raise ValueError('National and BIS feeds end before the saved observation')
                 result[country] = extend_policy(history, observations, country, url)
+                if country == 'Saudi Arabia':
+                    # SAMA publishes dated decisions as well as confirming the standing target.
+                    entry = result[country]
+                    official = _series(observations)
+                    if official['lastChange'] and entry['rows'][-1][0] == official['lastChange']['date']:
+                        entry['lastChange'] = official['lastChange']
+                    result[country] = verify_target(entry, observations[-1][1], url)
                 checks[country+" direct"] = True
             except SOURCE_ERRORS as error:
                 checks[country+" direct"] = False
@@ -313,6 +321,9 @@ def policy_snapshot(previous=None, download=_download, checks=None):
                 recent = result.get(country, {}).get('rows', [])
                 if cached.get('rows') and (not recent or cached['rows'][-1][0] > recent[-1][0]):
                     result[country] = dict(cached, available=False)
+                if country == 'Saudi Arabia' and country in result:
+                    result[country].pop('currentTargetVerifiedAt', None)
+                    result[country].pop('currentTargetSource', None)
                 logging.warning('%s national policy source unavailable: %s', country, error)
         # Do not reuse a previously cached verification after a failed official check.
         for country, future in targets.items():

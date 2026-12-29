@@ -11,6 +11,8 @@ from http.client import HTTPException
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from indonesia_labor import TableRows
+
 MA_URL = 'https://www.bkam.ma/en'
 CO_URL = 'https://totoro.banrep.gov.co/estadisticas-economicas/faces/pages/Buscador.xhtml'
 
@@ -254,3 +256,32 @@ def serbia_current_target(raw):
     if len(rates) != 1:
         raise ValueError('No unique National Bank of Serbia key policy rate')
     return float(rates.pop())
+
+
+SA_REPO = 'https://www.sama.gov.sa/en-US/MonetaryPolicy/MonetaryPolicyTools/Pages/RepoRate.aspx'
+
+
+def saudi_repo(raw, today):
+    """Read the effective decisions from SAMA's official repo table."""
+    html = raw.decode('utf-8-sig')
+    table = re.search(r'<table\b[^>]*\bsummary="Official Repo Rate\s*"[^>]*>(.*?)</table>', html, re.I | re.S)
+    if not table:
+        raise ValueError('Official SAMA repo table missing')
+    header, _, body = table[1].partition('</thead>')
+    fields = re.findall(r'\bname="([^"]+)"\s+CTXNum=', header)
+    if fields[:3] != ['SAMAPublishDate', 'SAMAOfficialRepoRate', 'SAMARateChangePoint']:
+        raise ValueError('Unexpected SAMA repo table columns')
+    parser = TableRows()
+    parser.feed(body)
+    rates = {}
+    for row in parser.rows:
+        if len(row) != len(fields) + 1:
+            raise ValueError('Incomplete SAMA repo decision')
+        day = datetime.strptime(row[1], '%d/%m/%Y').date()
+        rate = float(row[2])
+        if day <= today:
+            if not math.isfinite(rate) or rates.setdefault(day, rate) != rate:
+                raise ValueError('Invalid SAMA repo rate')
+    if not rates:
+        raise ValueError('No effective SAMA repo decision')
+    return [(d.isoformat(), rate, rate) for d, rate in sorted(rates.items())]
