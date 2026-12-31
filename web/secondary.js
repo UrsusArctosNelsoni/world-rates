@@ -194,6 +194,7 @@ function connections(ctx) {
     return ['<strong data-connection-status="'+safe(label)+'">'+safe(label)+'</strong>',safe(reason)];
   };
   const currentTargetSources={'South Korea':'https://www.bok.or.kr/eng/main/main.do',
+    'Hungary':'https://www.mnb.hu/en',
     'Saudi Arabia':'https://www.sama.gov.sa/en-US/MonetaryPolicy/MonetaryPolicyTools/Pages/RepoRate.aspx',
     'Serbia':'https://www.nbs.rs/en/ciljevi-i-funkcije/monetarna-politika/kamatne-stope/index.html'};
   const markets=(data,isPolicy)=>{

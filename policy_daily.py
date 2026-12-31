@@ -285,3 +285,37 @@ def saudi_repo(raw, today):
     if not rates:
         raise ValueError('No effective SAMA repo decision')
     return [(d.isoformat(), rate, rate) for d, rate in sorted(rates.items())]
+
+
+HU_TARGET = 'https://www.mnb.hu/en'
+NO_POLICY = 'https://data.norges-bank.no/api/data/IR/B.KPRA.SD.R?format=csv&locale=en&lastNObservations=40'
+
+
+def hungary_current_target(raw):
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    quotes = set(re.findall(r'Central bank base rate (\d{1,2} [A-Za-z]+ \d{4}) '
+                            r'(\d+(?:\.\d+)?)\s*% Central bank base rate history', text, re.I))
+    if len(quotes) != 1:
+        raise ValueError('Missing or conflicting MNB current base rate')
+    label, rate = quotes.pop()
+    if datetime.strptime(label, '%d %B %Y').date() > date.today():
+        raise ValueError('Future MNB effective date')
+    return float(rate)
+
+
+def norway_policy(raw, today):
+    observations = {}
+    for row in csv.DictReader(io.StringIO(raw.decode('utf-8-sig')), delimiter=';'):
+        if tuple(row[k] for k in ('FREQ','INSTRUMENT_TYPE','TENOR','UNIT_MEASURE','COLLECTION')) != (
+                'B','KPRA','SD','R','E'):
+            continue
+        day = date.fromisoformat(row['TIME_PERIOD'])
+        rate = float(row['OBS_VALUE'])
+        if day <= today:
+            if not math.isfinite(rate) or observations.setdefault(day, rate) != rate:
+                raise ValueError('Invalid Norges Bank policy observation')
+    if not observations:
+        raise ValueError('No dated Norges Bank policy observations')
+    return [(d.isoformat(), rate, rate) for d, rate in sorted(observations.items())]

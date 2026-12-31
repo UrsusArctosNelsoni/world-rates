@@ -13,6 +13,8 @@ import sovereign_curves
 from sources import normalize
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.request import urlopen
+import math
 from sources import ECB_BASE, ECB_TAIL, ECB_METHOD, MARKETS, metadata, observations, ecb_snapshot, european_benchmark
 
 ROOT = Path(__file__).resolve().parent
@@ -54,20 +56,43 @@ def refresh(market, previous, loader=observations, seed=None):
     result["tenors"] = sorted({float(t) for row in result["rows"] for t in row["yields"]})
     return result
 
+def published_italy_cache():
+    """Clean deployments may only have the older bundled national-curve seed."""
+    with urlopen('https://world-rates-nu.vercel.app/yields.json', timeout=12) as response:
+        entry = json.load(response)['Italy']
+    source, url, _ = sovereign_curves.SOURCES['Italy']
+    if entry.get('source') != source or entry.get('url') != url or entry.get('frequency') != 'monthly':
+        raise ValueError('Unrecognised Italian curve provenance')
+    rows = entry['rows']
+    previous_day = ''
+    for row in rows:
+        day = date.fromisoformat(row['date'])
+        if (day > date.today() or row['date'] <= previous_day or not row['yields']
+                or not all(math.isfinite(value) for value in row['yields'].values())):
+            raise ValueError('Invalid published Italian curve')
+        previous_day = row['date']
+    if not rows:
+        raise ValueError('Empty published Italian curve')
+    return entry
+
+
 def refresh_market(market, previous, seed=None):
     if market not in sovereign_curves.LOADERS:
         return refresh(market, previous, seed=seed)
 
     source, url, method = sovereign_curves.SOURCES[market]
+    snapshots = [s for s in (previous, seed) if s and s.get('source') == source and s.get('rows')]
+    newest = max(snapshots, key=lambda s: s['rows'][-1]['date'], default=None)
     try:
         rows = normalize(sovereign_curves.LOADERS[market](date.today()))
+        if market == 'Italy' and newest and rows[-1]['date'] < newest['rows'][-1]['date']:
+            raise ValueError('Italian curve export ends before the saved observation')
         if not any(len(row['yields']) >= 2 for row in rows):
             raise ValueError('No multi-maturity curve received')
     except (OSError, ValueError, KeyError, StopIteration, BadZipFile, ParseError, HTTPException, IndexError, CSVError) as error:
         print(f'{market} national curve: {error}', file=sys.stderr)
-        for cached in (previous, seed):
-            if cached and cached.get('source') == source and cached.get('rows'):
-                return dict(cached, available=False, notice='National curve refresh failed. Showing the last dated curve.')
+        if newest:
+            return dict(newest, available=False, notice='National curve refresh failed. Showing the last dated curve.')
         if market in ('Brazil', 'Singapore'):
             return dict(source=source, url=url, methodology=method, frequency='daily',
                         available=False, rows=[], tenors=[])
@@ -120,6 +145,14 @@ def main():
     curve_seeds = ROOT / 'data' / 'national-curve-fallback.json.gz'
     if curve_seeds.exists():
         seeds.update(json.loads(gzip.decompress(curve_seeds.read_bytes())))
+    try:
+        published = published_italy_cache()
+        local = previous.get('Italy', {})
+        if (local.get('source') != published['source'] or not local.get('rows')
+                or local['rows'][-1]['date'] < published['rows'][-1]['date']):
+            previous['Italy'] = published
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f'Italian published yield cache unavailable: {error}', file=sys.stderr)
     with ThreadPoolExecutor(max_workers=5) as pool:
         markets = dict(zip(MARKETS, pool.map(lambda m: refresh_market(m, previous.get(m), seed=seeds.get(m)), MARKETS)))
     payload = json.dumps(markets, allow_nan=False).replace('<', r'\u003c')

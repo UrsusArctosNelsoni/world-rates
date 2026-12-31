@@ -3,7 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import sovereign_curves
-from refresh import refresh_market
+from refresh import published_italy_cache, refresh_market
 from sovereign_curves import bono_yield
 
 
@@ -25,6 +25,32 @@ class NationalCurveTests(TestCase):
         self.assertFalse(result['available'])
         self.assertEqual(result['fetched'], 'old')
         self.assertEqual(result['rows'], seed['rows'])
+
+    def test_italy_caches_newest_official_curve_on_failed_or_regressed_export(self):
+        src = sovereign_curves.SOURCES['Italy'][0]
+        older = {'source': src, 'rows': [{'date': '2026-10-31', 'yields': {'3': 3.7, '10': 4.6}}]}
+        newer = {'source': src, 'rows': [{'date': '2026-11-30', 'yields': {'3': 3.6, '10': 4.5}}]}
+        for local, seed in ((None, newer), (older, newer), (newer, older)):
+            for load in (lambda _: [], lambda _: [(date(2026, 10, 31), {3: 3.7, 10: 4.6})]):
+                with patch.dict(sovereign_curves.LOADERS, {'Italy': load}):
+                    result = refresh_market('Italy', local, seed)
+                self.assertFalse(result['available'])
+                self.assertEqual(result['rows'], newer['rows'])
+
+    def test_published_italy_cache_requires_same_series_and_valid_dates(self):
+        import io
+        import json
+        source, url, _ = sovereign_curves.SOURCES['Italy']
+        valid = dict(source=source, url=url, frequency='monthly',
+                     rows=[{'date':'2026-11-30', 'yields':{'10':4.5}}])
+        def get(series):
+            with patch('refresh.urlopen', return_value=io.BytesIO(json.dumps({'Italy':series}).encode())):
+                return published_italy_cache()
+        self.assertEqual(get(valid), valid)
+        for invalid in (dict(valid, source='Other'), dict(valid, frequency='daily'),
+                        dict(valid, rows=[{'date':'2999-12-31','yields':{'10':4.0}}])):
+            with self.assertRaises(ValueError):
+                get(invalid)
 
     def test_live_curve_replaces_backup_and_preserves_same_source_history(self):
         today = date.today()

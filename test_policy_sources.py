@@ -92,6 +92,22 @@ class PolicySourcesTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy_daily.saudi_repo(bad, cutoff)
 
+    def test_hungarian_target_is_the_effective_base_rate(self):
+        html = b'Central bank base rate 26 August 2026 5.5 % Central bank base rate history'
+        self.assertEqual(policy_daily.hungary_current_target(html), 5.5)
+        for invalid in (html.replace(b'2026', b'2999'), html.replace(b'base rate', b'deposit rate'),
+                        html + b' ' + html.replace(b'5.5', b'4.5')):
+            with self.assertRaises(ValueError):
+                policy_daily.hungary_current_target(invalid)
+
+    def test_norway_uses_only_dated_policy_deposit_rate(self):
+        data = (b'FREQ;INSTRUMENT_TYPE;TENOR;UNIT_MEASURE;COLLECTION;TIME_PERIOD;OBS_VALUE\n'
+                b'B;KPRA;OL;R;E;2026-12-30;5.5\nB;KPRA;RR;R;E;2026-12-30;3.5\n'
+                b'B;KPRA;SD;R;E;2026-12-30;4.5\nB;KPRA;SD;R;E;2027-01-04;7.0\n')
+        self.assertEqual(policy_daily.norway_policy(data, date(2026, 12, 31)), [('2026-12-30', 4.5, 4.5)])
+        with self.assertRaises(ValueError):
+            policy_daily.norway_policy(data + b'B;KPRA;SD;R;E;2026-12-30;9.5\n', date(2026, 12, 31))
+
     def test_saudi_published_change_and_newer_bis_precedence(self):
         record = dict(available=True, rows=[['2026-11-30', 4.5, 4.5]], nationalSource='SAMA', url='BIS')
         apply_published_decisions({'Saudi Arabia': record}, date(2026, 12, 15))

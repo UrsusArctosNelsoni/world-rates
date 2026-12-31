@@ -172,6 +172,7 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'Norway': ('Norges Bank', policy_daily.NO_POLICY, policy_daily.norway_policy),
     'Saudi Arabia': ('Saudi Central Bank', policy_daily.SA_REPO, policy_daily.saudi_repo),
     'South Korea': ('Bank of Korea', policy_daily.KR_ECOS, policy_daily.korea),
     'India': ('Reserve Bank of India', policy_daily.IN_URL, policy_daily.india),
@@ -278,7 +279,8 @@ def policy_snapshot(previous=None, download=_download, checks=None):
         direct = {country:pool.submit(_direct,country,download) for country in ('United States','Canada')}
         national = {country:pool.submit(national_observations, country, download, date.today()) for country in NATIONAL
                     if country != 'South Korea' or os.environ.get('BOK_ECOS_API_KEY')}
-        current_sources = {'South Korea': (policy_daily.KR_URL, policy_daily.korea_current_target),
+        current_sources = {'Hungary': (policy_daily.HU_TARGET, policy_daily.hungary_current_target),
+                           'South Korea': (policy_daily.KR_URL, policy_daily.korea_current_target),
                            'Serbia': (policy_daily.RS_TARGET, policy_daily.serbia_current_target)}
         def current_target(url, parse):
             return parse(download(url))
