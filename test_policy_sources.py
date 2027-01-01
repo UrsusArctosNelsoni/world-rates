@@ -1,11 +1,65 @@
 import unittest
 import json
-from datetime import date
+import io
+from datetime import date, datetime
 from unittest.mock import patch
 import policy_daily
 from policy_sources import _direct, apply_published_decisions, _parse_bis_rows, _series, policy_snapshot
 
 class PolicySourcesTests(unittest.TestCase):
+    def test_rba_uses_dated_cash_target_only(self):
+        raw = (b"Series ID,OTHER,FIRMMCRTD\n29-Dec-2026,5,4.85\n30-Dec-2026,5,\n"
+               b"01-Jan-2027,5,5.25\n")
+        self.assertEqual(policy_daily.australia_cash(raw, date(2026, 12, 31)),
+                         [('2026-12-29', 4.85, 4.85)])
+        with self.assertRaises(ValueError):
+            policy_daily.australia_cash(raw + b"29-Dec-2026,5,4.83\n", date(2026, 12, 31))
+
+    def test_hkma_requires_success_and_discount_window_base_rate(self):
+        data = {'header': {'success': True, 'err_code':'0000'},
+                'result': {'records': [{'end_of_date':'2026-12-31', 'disc_win_base_rate':4.5, 'hibor':2.6}]}}
+        self.assertEqual(policy_daily.hong_kong_base(json.dumps(data), date(2027, 1, 1)),
+                         [('2026-12-31', 4.5, 4.5)])
+        data['result']['records'] = None
+        with self.assertRaises(ValueError):
+            policy_daily.hong_kong_base(json.dumps(data), date(2027, 1, 1))
+
+    def test_rbi_current_requires_dated_policy_repo(self):
+        page = b"Policy Rates Rate Current (*As on January 1, 2027) Policy Repo Rate 6.00% SDF Rate 5.75%"
+        self.assertEqual(policy_daily.india_current(page, date(2027, 1, 2)), [('2027-01-01', 6., 6.)])
+        with self.assertRaises(ValueError):
+            policy_daily.india_current(page, date(2026, 12, 31))
+        with self.assertRaises(ValueError):
+            policy_daily.india_current(page.replace(b'Policy Repo', b'Reverse Repo'), date(2027, 1, 2))
+
+    def test_india_daily_refresh_preserves_intervening_official_history(self):
+        from policy_sources import NATIONAL
+        from unittest.mock import Mock
+        base = _series([('2026-12-17', 6., 6.)], source='BIS')
+        previous = _series([('2026-12-17', 6., 6.), ('2026-12-18', 6., 6.)],
+                           nationalSource='Reserve Bank of India')
+        download = Mock(return_value=b"Policy Rates Rate Current (*As on December 21, 2026) Policy Repo Rate 6%")
+        with patch.dict(NATIONAL, {'India': NATIONAL['India']}, clear=True), \
+                patch('policy_sources.parse_bis', return_value={'India':base}), \
+                patch('policy_sources._direct', return_value=None):
+            checks = {}
+            result = policy_snapshot({'India':previous}, download, checks)['India']
+        self.assertTrue(checks['India direct'])
+        self.assertEqual([r[0] for r in result['rows']], ['2026-12-17','2026-12-18','2026-12-21'])
+        self.assertEqual(result['url'], policy_daily.IN_CURRENT)
+
+    def test_bot_uses_mpc_dates_and_official_rate_column(self):
+        from openpyxl import Workbook
+        book = Workbook()
+        sheet = book.active
+        sheet.append(['Date', 'Meeting', 'Decision', 'Policy rate (%)'])
+        for day, meeting, rate in [(datetime(2006, 1, 1), 'MPC', 9), (datetime(2026, 12, 23), 'MPC', 1),
+                                   (datetime(2026, 12, 24), 'Other', 4), (datetime(2027, 2, 1), 'MPC', 7)]:
+            sheet.append([day, meeting, 'Hold', rate])
+        buf = io.BytesIO()
+        book.save(buf)
+        self.assertEqual(policy_daily.thailand_decisions(buf.getvalue(), date(2027, 1, 1)), [('2026-12-23', 1., 1.)])
+
     def test_ecos_requires_the_dated_percent_base_rate(self):
         row = dict(STAT_CODE='722Y001', ITEM_CODE1='0101000', ITEM_NAME1='Bank of Korea Base Rate',
                    UNIT_NAME='Percent Per Annum', TIME='20261221', DATA_VALUE='3.25')

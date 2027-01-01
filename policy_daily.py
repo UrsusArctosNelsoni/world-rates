@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from xml.etree.ElementTree import ParseError, fromstring
 from http.client import HTTPException
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 from zoneinfo import ZoneInfo
 
 from indonesia_labor import TableRows
@@ -319,3 +319,84 @@ def norway_policy(raw, today):
     if not observations:
         raise ValueError('No dated Norges Bank policy observations')
     return [(d.isoformat(), rate, rate) for d, rate in sorted(observations.items())]
+
+
+AU_CASH = 'https://www.rba.gov.au/statistics/tables/csv/f1-data.csv'
+HK_BASE = ('https://api.hkma.gov.hk/public/market-data-and-statistics/'
+           'daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=45')
+IN_CURRENT = 'https://www.rbi.org.in/current-rates'
+TH_RATES = 'https://www.bot.or.th/en/our-roles/monetary-policy/mpc-publication/policy-interest-rate.html'
+
+
+def dated_rates(pairs, today):
+    values = {}
+    for day, value in pairs:
+        if day <= today and value not in ('', None):
+            rate = float(value)
+            if not math.isfinite(rate) or values.setdefault(day, rate) != rate:
+                raise ValueError('Invalid or conflicting policy observation')
+    if not values:
+        raise ValueError('No dated policy observations')
+    return [(day.isoformat(), rate, rate) for day, rate in sorted(values.items())]
+
+
+def australia_cash(raw, today):
+    rows = csv.reader(io.StringIO(raw.decode('utf-8-sig')))
+    header = next((r for r in rows if r and r[0].strip() == 'Series ID'), [])
+    index = header.index('FIRMMCRTD')  # Cash rate target; adjacent rates describe the money market.
+    return dated_rates(((datetime.strptime(r[0], '%d-%b-%Y').date(), r[index])
+                        for r in rows if len(r) > index and r[0][:1].isdigit()), today)
+
+
+def hong_kong_base(raw, today):
+    data = json.loads(raw)
+    try:
+        if data['header']['success'] is not True or data['header']['err_code'] != '0000':
+            raise ValueError('HKMA base-rate request failed')
+        return dated_rates(((date.fromisoformat(r['end_of_date']), r['disc_win_base_rate'])
+                            for r in data['result']['records']), today)
+    except (KeyError, TypeError) as exc:
+        raise ValueError('Malformed HKMA base-rate response') from exc
+
+
+def india_current(raw, today):
+    page = VisibleText()
+    page.feed(raw.decode('utf-8-sig'))
+    text = ' '.join(' '.join(page.parts).split())
+    quotes = set(re.findall(r'Policy Rates Rate Current\s*\(\*?\s*As on '
+                            r'([A-Za-z]+ \d{1,2}, \d{4})\)\s*Policy Repo Rate\s+'
+                            r'(\d+(?:\.\d+)?)\s*%', text, re.I))
+    if len(quotes) != 1:
+        raise ValueError('Missing or conflicting dated RBI policy repo rate')
+    label, rate = quotes.pop()
+    return dated_rates([(datetime.strptime(label, '%B %d, %Y').date(), rate)], today)
+
+
+def thailand_decisions(raw, today):
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise ValueError('Thai policy workbook reader unavailable') from exc
+    book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        rows = iter(book.active.values)
+        header = next(rows, ())
+        day = header.index('Date')
+        meeting = header.index('Meeting')
+        rate = next((i for i, cell in enumerate(header) if 'Policy rate (%)' in ' '.join(str(cell).split())), None)
+        if rate is None:
+            raise ValueError('Thai policy rate percent column missing')
+        return dated_rates(((r[day].date(), r[rate]) for r in rows if isinstance(r[day], datetime)
+                            and r[day].date() >= date(2007, 1, 17) and r[meeting] == 'MPC'), today)
+    finally:
+        book.close()
+
+
+def thailand_workbook(download, today):
+    page = download(TH_RATES).decode('utf-8-sig')
+    prefix = '/content/dam/bot/documents/en/our-roles/monetary-policy/mpc-publication/policy-interest-rate/'
+    links = set(re.findall(r'href=["\'](' + re.escape(prefix) + r'table-mpc-[\w.-]+\.xlsx)["\']', page))
+    if len(links) != 1:
+        raise ValueError('Missing or ambiguous BOT policy workbook')
+    url = urljoin(TH_RATES, links.pop())
+    return url, thailand_decisions(download(url), today)

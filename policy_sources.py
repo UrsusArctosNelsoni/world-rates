@@ -172,6 +172,9 @@ def apply_published_decisions(series, today=None):
         entry['stale'] = (today - date.fromisoformat(day)).days > 14
 
 NATIONAL = {
+    'Australia': ('Reserve Bank of Australia', policy_daily.AU_CASH, policy_daily.australia_cash),
+    'Hong Kong': ('Hong Kong Monetary Authority', policy_daily.HK_BASE, policy_daily.hong_kong_base),
+    'Thailand': ('Bank of Thailand', policy_daily.TH_RATES, policy_daily.thailand_decisions),
     'Norway': ('Norges Bank', policy_daily.NO_POLICY, policy_daily.norway_policy),
     'Saudi Arabia': ('Saudi Central Bank', policy_daily.SA_REPO, policy_daily.saudi_repo),
     'South Korea': ('Bank of Korea', policy_daily.KR_ECOS, policy_daily.korea),
@@ -206,7 +209,12 @@ def national_observations(country, download, today):
     if country == 'South Korea':
         return policy_daily.korea_daily(download, today, os.environ['BOK_ECOS_API_KEY'])
     if country == 'India':
-        return policy_daily.india_weekly(download, today)
+        try:
+            return policy_daily.IN_CURRENT, policy_daily.india_current(download(policy_daily.IN_CURRENT), today)
+        except SOURCE_ERRORS:
+            return policy_daily.india_weekly(download, today)
+    if country == 'Thailand':
+        return policy_daily.thailand_workbook(download, today)
     if country == 'Colombia':
         try:
             return policy_daily.CO_SDMX, policy_daily.colombia_sdmx(download(policy_daily.CO_SDMX), today)
@@ -308,6 +316,13 @@ def policy_snapshot(previous=None, download=_download, checks=None):
                 latest = max(observations[-1][0], ((history or {}).get('rows') or [['']])[-1][0])
                 if cached.get('rows') and cached['rows'][-1][0] > latest:
                     raise ValueError('National and BIS feeds end before the saved observation')
+                # A single current quote can arrive ahead of the BIS bulk release.
+                # Carry forward national observations collected on previous builds in that gap.
+                if history and history.get('rows') and cached.get('nationalSource') == NATIONAL[country][0]:
+                    end = history['rows'][-1][0]
+                    tail = [row for row in cached.get('rows', []) if end < row[0] < observations[0][0]]
+                    if tail:
+                        history = dict(history, rows=history['rows'] + tail)
                 result[country] = extend_policy(history, observations, country, url)
                 if country == 'Saudi Arabia':
                     # SAMA publishes dated decisions as well as confirming the standing target.
